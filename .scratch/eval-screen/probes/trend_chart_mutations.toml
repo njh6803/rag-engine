@@ -1,0 +1,162 @@
+# eval-screen 21(지표의 흐름 그래프)의 변이. 화면 시험은 구현 전의 빨강이 모듈 없음이거나 구현과 함께 쓴 것이라, 지키는
+# 동작을 골라 겨눈다. 파이썬 변이는 테스트 PostgreSQL 과 Qdrant(compose.test.yml)가 떠 있고 RAG_TEST_* 가 있어야 한다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/trend_chart_mutations.toml
+
+[runner.pure]
+command = ["pnpm", "exec", "vitest", "run", "--project", "node"]
+cwd = "web"
+judge = "vitest"
+
+[runner.pages]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[runner.stories]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-storybook-wide"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "도는 실행도 흐름에 든다"
+tests = ["tests/app/test_evaluation_pairs.py", "-k", "끝난_실행만"]
+expect = "red"
+expect_output = ["Left contains 2 more items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            .where(_in_pairs(pairs), _RUNS.status.not_in(_ACTIVE))'''
+new = '''            .where(_in_pairs(pairs))'''
+
+[[mutation]]
+name = "가장 오래된 실행부터 센다"
+tests = ["tests/app/test_evaluation_pairs.py", "-k", "30개_목록에_12개"]
+expect = "red"
+expect_output = ["At index 0 diff"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''                    order_by=_RUNS.id.desc(),'''
+new = '''                    order_by=_RUNS.id,'''
+
+[[mutation]]
+name = "목록이 30개를 싣는다"
+tests = ["tests/app/test_evaluation_pairs.py", "-k", "30개_목록에_12개"]
+expect = "red"
+expect_output = ["Differing items:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_pairs.py"
+old = '''await runs.list_trend_runs(keys, LIST_TREND_RUNS):'''
+new = '''await runs.list_trend_runs(keys, PAIR_TREND_RUNS):'''
+
+[[mutation]]
+name = "하나라도 리랭크면 리랭크 뒤로 그린다"
+runner = "pure"
+tests = ["apps/admin/format/evaluationTrend.test.ts"]
+expect = "red"
+expect_output = ["expected 'rerank' to be 'fused'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationTrend.ts"
+old = '''completed.every((run) => run.rerank)'''
+new = '''completed.some((run) => run.rerank)'''
+
+[[mutation]]
+name = "값이 하나여도 흐름을 그린다"
+runner = "pages"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "값이 하나뿐이면"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationTrend.ts"
+old = '''points.filter((point) => point.value !== null).length >= 2;'''
+new = '''points.filter((point) => point.value !== null).length >= 1;'''
+
+[[mutation]]
+name = "기준의 점선이 실선이 된다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "기준의 점선과 이름표"]
+expect = "red"
+expect_output = ["expected +0 to be 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''              strokeDasharray="4 4"
+'''
+new = ''''''
+
+[[mutation]]
+name = "값이 없는 실행의 상태 이름을 적지 않는다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "빈 점과 상태 이름"]
+expect = "red"
+expect_output = ["Unable to find an element with the text"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''label={<GapName index={index} count={points.length} name={point.gap} />}'''
+new = '''label={<g />}'''
+
+[[mutation]]
+name = "지표를 바꿔도 주소에 적지 않는다"
+runner = "pages"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "지표를 고르면"]
+expect = "red"
+expect_output = ["expected null to be 'mrr'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''    history.replaceState(history.state, "", url);
+    setMetric(next);'''
+new = '''    setMetric(next);'''
+
+[[mutation]]
+name = "범위 밖의 그래프 class 도 지나간다"
+runner = "stories"
+tests = [".storybook/Preview.stories.tsx"]
+expect = "red"
+expect_output = ["Chart Classes Outside"]
+
+[[mutation.edit]]
+file = "web/packages/ui/src/storybook/preview.tsx"
+old = '''  return used.every((element) => element.closest(CHART_SCOPE) !== null);'''
+new = '''  return used.length >= 0;'''
+
+[[mutation]]
+name = "다른 화면이 Recharts 를 불러도 린트가 모른다"
+runner = "pure"
+tests = ["eslint.config.test.ts", "-t", "그래프 라이브러리"]
+expect = "red"
+expect_output = ["expected false to be true"]
+
+[[mutation.edit]]
+file = "web/eslint.config.mjs"
+old = '''          paths: [{ name: "recharts", message: CHART_ONLY }],'''
+new = '''          paths: [],'''
+
+[[mutation]]
+name = "눈금의 맨 위에서도 이번 이름표를 위로 옮긴다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "눈금의 맨 위에서도"]
+expect = "red"
+expect_output = ["expected 0 to be greater than or equal to 8"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''last >= baseline && above >= LABEL_GAP / 2 ? above'''
+new = '''last >= baseline ? above'''
+
+[[mutation]]
+name = "값이 없는 자리를 건너 선을 잇는다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "선이 끊긴다"]
+expect = "red"
+expect_output = ["but got 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''            activeDot={{ r: 5,'''
+new = '''            connectNulls
+            activeDot={{ r: 5,'''

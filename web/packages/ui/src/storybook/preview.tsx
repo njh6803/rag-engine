@@ -78,12 +78,27 @@ function shadowOf(globals: Record<string, unknown>): ShadowMode | null {
 // 규칙도 없다(1.51.0 의 Icon.mjs·buildLucideIconNode.mjs 를 읽었다). 우리가 쓴 클래스가 아니라 판정에서 뺀다.
 const LIBRARY_CLASS = /^lucide(?:-[a-z0-9-]+)?$/;
 
+// 그래프 라이브러리(Recharts)가 그린 요소에 붙이는 class(`recharts-…`, `xAxis`, `yAxis`). 디자인 토큰 CSS 에 그 규칙이 없다.
+// 어떤 낱말이 붙는지는 프로브 .scratch/eval-screen/probes/chart-library/recharts/out/jsdom-summary.json 의 classNames 다. 그래프 부품이 두른
+// `data-chart-library` 안에서만 뺀다. 다른 부품이 같은 낱말을 쓰면 여전히 오류다(ADR 0036).
+const CHART_CLASS = /^(?:recharts-[a-zA-Z0-9_-]+|xAxis|yAxis)$/;
+const CHART_SCOPE = '[data-chart-library="recharts"]';
+
+/** 그 class 를 쓰는 요소가 모두 그래프 부품 안에 있는지. */
+function onlyInChart(canvas: Element, name: string): boolean {
+  const used = [canvas, ...canvas.querySelectorAll("*")].filter((element) =>
+    element.classList.contains(name),
+  );
+  return used.every((element) => element.closest(CHART_SCOPE) !== null);
+}
+
 /** 디자인 토큰 CSS 의 시트에서 그린 요소의 class 낱말을 판정한다. 문제가 있으면 그 낱말을 든 오류를 던진다. */
 export function judgeClasses(canvas: Element): void {
   const sheets = sheetsDefining("--gray-50", document.styleSheets);
   const problems = [
     ...classesWithoutRules(canvas, sheets)
       .filter((name) => !LIBRARY_CLASS.test(name))
+      .filter((name) => !(CHART_CLASS.test(name) && onlyInChart(canvas, name)))
       .map((name) => `규칙 없는 클래스 ${name}`),
     ...arbitraryClasses(canvas).map((name) => `임의값 클래스 ${name}`),
   ];
