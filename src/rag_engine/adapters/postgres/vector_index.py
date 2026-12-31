@@ -207,21 +207,42 @@ _CLEAR_MARK_FAILURES: Final = sa.text(
     " ORDER BY document_id, index_version_id FOR UPDATE SKIP LOCKED) AS t"
     " WHERE m.document_id = t.document_id AND m.index_version_id = t.index_version_id"
 )
+
+
+def _only_rejected_values_left(counted: str) -> str:
+    """사본의 줄 `c`의 버전에서, `counted`로 좁힌 표시 가운데 '값이 잘못됨'을 빼고 남은 것이
+    없는지의 조건이다. 뺀 것이 있으면 조각이 있는 문서 가운데 표시가 없는 것(사본에 들어간 문서)이
+    하나는 있어야 한다. 없으면 요청의 모양이 통째로 틀린 것이라 빈 사본으로 답하게 된다. 다
+    채웠는지와 버전을 바꿀지가 같은 기준을 쓴다(qdrant-search 명세 "사본 채우기", "버전 전환과
+    물러난 버전 정리")."""
+    marks = (
+        f"SELECT 1 FROM search_copy_marks m WHERE m.index_version_id = c.index_version_id{counted}"
+    )
+    return (
+        f" AND NOT EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid)"
+        f" AND (NOT EXISTS ({marks} AND m.failure_code = :invalid)"
+        " OR EXISTS (SELECT 1 FROM chunks h WHERE h.index_version_id = c.index_version_id"
+        " AND NOT EXISTS (SELECT 1 FROM search_copy_marks x"
+        " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id)))"
+    )
+
+
 _MARK_COPY_FILLED: Final = sa.text(
     "UPDATE search_copies AS c SET filled_at = :now"
     " WHERE c.index_version_id = :index_version_id"
     " AND c.collection_created_at IS NOT NULL AND c.filled_at IS NULL"
-    " AND NOT EXISTS (SELECT 1 FROM search_copy_marks m"
-    " WHERE m.index_version_id = c.index_version_id AND m.left_by_filling"
-    " AND m.failure_code IS DISTINCT FROM :invalid)"
-    # 뺀 표시가 있는데 사본에 들어간 문서가 하나도 없으면 다 채운 것이 아니다.
-    " AND (NOT EXISTS (SELECT 1 FROM search_copy_marks m"
-    " WHERE m.index_version_id = c.index_version_id AND m.left_by_filling"
-    " AND m.failure_code = :invalid)"
-    " OR EXISTS (SELECT 1 FROM chunks h WHERE h.index_version_id = c.index_version_id"
-    " AND NOT EXISTS (SELECT 1 FROM search_copy_marks x"
-    " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id)))"
-    " RETURNING c.fill_started_at"
+    + _only_rejected_values_left(" AND m.left_by_filling")
+    + " RETURNING c.fill_started_at"
+)
+# 전환 검사의 ③. 조각이 없는 버전은 사본을 기다리지 않는다. 조각이 있으면 다 채운 사본이 있고,
+# 채우기가 남긴 것이 아닌 표시까지 '값이 잘못됨'을 빼고는 남지 않아야 한다.
+_COPY_CAUGHT_UP: Final = sa.text(
+    "SELECT NOT EXISTS (SELECT 1 FROM chunks WHERE index_version_id = :index_version_id)"
+    " OR EXISTS (SELECT 1 FROM search_copies c"
+    " WHERE c.index_version_id = :index_version_id"
+    " AND c.format_version = :format_version AND c.filled_at IS NOT NULL"
+    + _only_rejected_values_left("")
+    + ")"
 )
 _OWN_REASONS: Final = sorted(reason.value for reason in DOCUMENT_COPY_REASONS)
 # RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
@@ -1429,7 +1450,21 @@ class PostgresVectorIndex:
             _CLEAR_MARK_FAILURES, {"reasons": sorted(reason.value for reason in reasons)}
         )
 
+    async def is_copy_ready_to_switch(self, index_version_id: UUID) -> bool:
+        ready = await self._connection.scalar(
+            _COPY_CAUGHT_UP,
+            {
+                "index_version_id": index_version_id,
+                "format_version": SEARCH_COPY_FORMAT_VERSION,
+                "invalid": CopyFailureReason.INVALID.value,
+            },
+        )
+        return ready is True
+
     async def try_mark_copy_filled(self, index_version_id: UUID, now: datetime) -> datetime | None:
+        # 표시를 지우는 작업 단위는 이 줄을 이미 잠갔다. 잠그지 않고 온 1분마다의 검사가 그 작업
+        # 단위를 기다려, 지우는 중인 표시를 남은 것으로 보지 않게 한다.
+        await self._lock_search_copy(index_version_id)
         result = await self._connection.execute(
             _MARK_COPY_FILLED,
             {
@@ -1485,6 +1520,27 @@ class PostgresVectorIndex:
             sa.select(states.c.status, sa.func.count())
             .where(states.c.index_version_id == index_version_id)
             .group_by(states.c.status)
+        )
+        return {IndexStateStatus(status): count for status, count in rows}
+
+    async def count_progress_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
+        # 상태와 표시를 한 문장으로 읽는다. 나눠 읽으면 그 사이에 끝난 색인이 두 번 세인다.
+        states = tables.document_index_states
+        marks = tables.search_copy_marks
+        unreflected = sa.and_(
+            states.c.status == IndexStateStatus.INDEXED.value,
+            sa.exists().where(
+                marks.c.document_id == states.c.document_id,
+                marks.c.index_version_id == states.c.index_version_id,
+            ),
+        )
+        counted = sa.case(
+            (unreflected, IndexStateStatus.PENDING.value), else_=states.c.status
+        ).label("counted")
+        rows = await self._connection.execute(
+            sa.select(counted, sa.func.count())
+            .where(states.c.index_version_id == index_version_id)
+            .group_by(sa.literal_column("counted"))
         )
         return {IndexStateStatus(status): count for status, count in rows}
 

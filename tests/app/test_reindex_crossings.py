@@ -6,6 +6,8 @@ Decisions의 동시성 교차, 티켓 14).
 둔다.
 """
 
+import pytest
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import (
     FlakyUnitOfWork,
@@ -29,6 +31,9 @@ from rag_engine.app.retry_policy import RetryPolicy
 from rag_engine.domain.entities import IndexStateStatus, IndexVersionStatus, IngestAction, Job
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = docx_bytes("제2조 출장", "출장비는 실비로 정산한다.")
@@ -130,6 +135,7 @@ async def test_현재_버전의_모델이_거부해도_만드는_중인_버전�
     )
 
     await process_job(pipeline.deps(embedder_for=rejecting), await pipeline.claim())
+    await reflect(pipeline)
 
     (row,) = await pipeline.job_rows(ingested.document_id)
     assert (row.status, row.last_error_code) == ("failed", "embedding_rejected")
@@ -164,6 +170,7 @@ async def test_재색인_중_들어온_문서가_소진되면_전환_뒤에도_r
     assert await state_status(pipeline, late.document_id, building) is IndexStateStatus.FAILED
     assert await version_of(pipeline, IndexVersionStatus.BUILDING) is not None
     await index_document(pipeline.deps(), kept_job)
+    await reflect(pipeline)
     current = await current_version(pipeline)
     assert current.id == building.id
     assert await state_status(pipeline, late.document_id, current) is IndexStateStatus.FAILED
@@ -181,6 +188,7 @@ async def test_재색인_중_들어온_새_문서는_작업이_끝나면_새_현
 
     for _ in range(2):
         await index_document(pipeline.deps(), await pipeline.claim())
+    await reflect(pipeline)
 
     current = await current_version(pipeline)
     assert current.id != pipeline.version.id

@@ -43,8 +43,10 @@ expect_output = ["잠금을 기다리지 않고 끝났다"]
 [[mutation.edit]]
 file = "src/rag_engine/app/version_switch.py"
 old = '''    await transaction.catalog.lock_knowledge_bases([version.knowledge_base_id], LockMode.UPDATE)
+    locked = await transaction.catalog.get_index_version(version.id)
 '''
 new = '''    _ = LockMode.UPDATE
+    locked = await transaction.catalog.get_index_version(version.id)
 '''
 
 [[mutation]]
@@ -172,9 +174,9 @@ new = '''
 
 [[mutation]]
 name = "색인 작업이 건설 중인 판에 쓴 뒤 전환 검사를 하지 않는다"
-tests = ["tests/app/test_reindex.py"]
+tests = ["tests/app/test_switch_waits_for_copy.py"]
 expect = "red"
-expect_output = ["마지막 색인 뒤에도 현재 버전이 옛 버전이다: {UUID("]
+expect_output = ["모두 실패한 뒤에도 만드는 중인 버전이 남았다"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/index_document.py"

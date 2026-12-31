@@ -19,6 +19,7 @@ import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.gates import Gate, GatedUnitOfWork, Point
 from tests.support.interleaving import rejecting_embedder_for
@@ -58,6 +59,9 @@ from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 RETENTION_DAYS = 30
 LATER = NOW + timedelta(days=1)
@@ -180,6 +184,7 @@ async def _about_to_switch(pipeline: Pipeline, *, other_source: Source | None = 
     last = await _ingest(pipeline, "규정.docx")
     await _work(pipeline)
     started = await start(pipeline)
+    await reflect(pipeline)
     last_job = await _claimed(pipeline, last)
     if await _has_queued_job(pipeline, other):
         await index_document(pipeline.deps(), await pipeline.claim())
@@ -218,6 +223,7 @@ async def test_문서_삭제와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     else:
         gate = Gate("after_archive")
         await _overlap(pipeline, gate, delete(gate), _switch(pipeline, world))
+    await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
 
@@ -241,6 +247,7 @@ async def test_원천_삭제와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     else:
         gate = Gate("after_archive")
         await _overlap(pipeline, gate, delete(gate), _switch(pipeline, world))
+    await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
 
@@ -270,6 +277,7 @@ async def test_원천_복구와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     await _work(pipeline)
     await _delete_source_now(pipeline, source)
     started = await start(pipeline)
+    await reflect(pipeline)
     world = _Switching(started.index_version_id, await _claimed(pipeline, last), removed)
     job = await _restoration_job(pipeline, source)
 
@@ -367,6 +375,7 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
     # 작업자(`_work`)는 작업을 마친 뒤 물러난 버전의 조각을 지운다. 그 조각이 남은 때를 보려고 색인
     # 작업만 부른다.
     await index_document(pipeline.deps(), await pipeline.claim())
+    await reflect(pipeline)
     assert await pipeline.chunk_texts(document_id, first_version)
     await remove_knowledge_base_group(
         pipeline.unit_of_work, joining.id, other.id, request_id=new_id(), now=NOW
@@ -598,13 +607,20 @@ async def test_갱신일만_바뀐_수집과_버전_전환이_겹쳐도_물러�
     if first == "전환":
         gate = Gate("after_switch")
         await _overlap(pipeline, gate, _switch(pipeline, world, gate), touch())
+        # 먼저 끝난 전환 뒤에 온 수집은 새 현재 버전에 표시를 남긴다.
+        assert (world.other_id, world.building_id) in await marked(pipeline.engine)
     else:
         gate = Gate("after_chunk_copies")
         await _overlap(pipeline, gate, touch(gate), _switch(pipeline, world))
+        # 먼저 끝난 수집이 새 버전에 표시를 남겨, 그것을 반영할 때까지 바뀌지 않는다.
+        async with pipeline.unit_of_work.begin() as transaction:
+            waiting = await transaction.catalog.get_index_version(world.building_id)
+        assert waiting is not None and waiting.status is IndexVersionStatus.BUILDING
+        assert (world.other_id, world.building_id) in await marked(pipeline.engine)
+        await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
     assert await marks_on_retired(pipeline.engine) == set()
-    assert (world.other_id, world.building_id) in await marked(pipeline.engine)
 
 
 @pytest.mark.parametrize("first", ["삭제", "갱신일만 바뀐 수집"])

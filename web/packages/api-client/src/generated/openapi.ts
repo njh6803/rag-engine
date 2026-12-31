@@ -1838,8 +1838,9 @@ export interface components {
     } & components["schemas"]["IngestFields"];
     /**
      * BuildProgressResponse
-     * @description 만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에
-     *     든 문서는 만드는 중인 버전에 색인 상태가 없어 세지 않는다.
+     * @description 만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 색인 상태가 성공이어도 검색
+     *     사본에 아직 반영하지 못한 문서는 `pending`으로 센다. 재색인을 시작한 뒤에 지식베이스에 든 문서는
+     *     만드는 중인 버전에 색인 상태가 없어 세지 않는다.
      */
     BuildProgressResponse: {
       /**

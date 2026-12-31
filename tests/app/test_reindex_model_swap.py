@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import DIMENSIONS, Pipeline, stub_client_for
 from tests.support.reindex import (
@@ -23,6 +24,9 @@ from rag_engine.adapters.tei import TeiEmbedderPool
 from rag_engine.domain.entities import IndexStateStatus, JobStatus
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 NEW_MODEL = "org/other-model"
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
@@ -62,6 +66,7 @@ async def test_임베딩_모델이나_차원을_바꾸고_재색인하면_새_�
     started = await start(pipeline)
 
     await _작업_하나를_돌린다(pipeline)
+    await reflect(pipeline)
 
     last = (await pipeline.job_rows(document_id))[-1]
     assert (last.status, last.attempts, last.last_error_code) == (JobStatus.SUCCEEDED, 1, None)
@@ -80,6 +85,7 @@ async def test_그룹이_지식베이스_둘에_들어도_한쪽의_재색인은
     started = await start(pipeline)
 
     await _작업_하나를_돌린다(pipeline)
+    await reflect(pipeline)
 
     current = await current_version(pipeline)
     assert current.id == started.index_version_id

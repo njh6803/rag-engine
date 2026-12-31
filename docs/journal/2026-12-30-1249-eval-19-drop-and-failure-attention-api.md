@@ -94,7 +94,7 @@ CodeRabbit CLI가 이 클라우드 컨테이너에 없어(`which coderabbit`이 
 - 승인(회차). 서버 API의 시험을 구현 뒤에 썼다. `surface-tests-after-implementation` 23회차.
 - 승인(회차). 티켓 상태를 `in-progress`로 바꾸는 것이 첫 편집이어야 하는데 늦었다.
   `ticket-status-set-after-coding` 2회차.
-- 승인(회차). 변이 표의 표지 둘이 `dev`에서 이미 어긋나 있었다. `mutation-table-turns-green-unnoticed` 3회차.
+- 승인(회차). 변이 표의 표지 둘이 `dev`에서 이미 어긋나 있었다. `mutation-table-turns-green-unnoticed` 4회차(3회차는 PR 354가 먼저 적었다).
 - 기각. 일지의 "변이로 모두 확인했다"는 넓은 문장은 셀프 리뷰 두 축이 잡았다. 리뷰가 제 몫을 한 것이다.
 - 기각. 40줄 넘는 heredoc, 맨 `python3`, 하위 폴더로의 `cd`, 파이프 뒤의 종료 코드는 이미 있는 훅이 그 자리에서
   알렸다.

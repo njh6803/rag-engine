@@ -11,6 +11,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
@@ -32,6 +33,9 @@ from rag_engine.domain.entities import Group, IndexState, IndexStateStatus
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.identifiers import new_id
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 휴가 = docx_bytes("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
 출장 = docx_bytes("제2조 출장", "출장비는 실비로 정산한다.")
@@ -238,6 +242,7 @@ async def test_버전이_먼저_전환돼도_넣은_그룹의_남은_문서는_�
     held_job = await pipeline.claim()
     assert held_job.document_id not in {first, second}
     await process_job(pipeline.deps(), held_job)
+    await reflect(pipeline)
     switched = await current_version(pipeline)
     assert switched.id == building.id
 
@@ -283,6 +288,7 @@ async def test_재색인_시작이_행을_쥐면_그룹_넣기는_기다린_뒤_
     # 재색인 시작은 그때의 소속으로 문서를 골랐으므로 새 그룹의 문서는 아직 색인 상태가 없다.
     assert await state_status(pipeline, moved, building) is None
     await _work_until_idle(pipeline)
+    await reflect(pipeline)
     switched = await current_version(pipeline)
     assert await state_status(pipeline, moved, switched) is IndexStateStatus.INDEXED
 
