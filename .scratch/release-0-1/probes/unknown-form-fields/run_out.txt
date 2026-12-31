@@ -1,0 +1,46 @@
+fastapi 0.162.2, pydantic 2.14.3
+== 지금
+  맞는 요청: 200 {"파일":"규정.pdf","그룹":"01890a5d-ac96-774b-bcce-b302099a8057"}
+  이름을 잘못 적은 칸 grop: 200 {"파일":"규정.pdf","그룹":null}
+  뒤 기능의 칸 targets: 200 {"파일":"규정.pdf","그룹":null}
+  파일을 두 번: 200 {"파일":"규정.pdf","그룹":null}
+== 막기만 함
+  맞는 요청: 422 {"detail":[{"type":"extra_forbidden","loc":["body","file"],"msg":"Extra inputs are not permitted","input":{"filename":"규정.pdf","file":{"_file":{},"_max_size":1048576,"_rolled":false,"_TemporaryFileArgs":{"mode":"w+b","buffering":-
+  이름을 잘못 적은 칸 grop: 422 {"detail":[{"type":"extra_forbidden","loc":["body","file"],"msg":"Extra inputs are not permitted","input":{"filename":"규정.pdf","file":{"_file":{},"_max_size":1048576,"_rolled":false,"_TemporaryFileArgs":{"mode":"w+b","buffering":-
+  뒤 기능의 칸 targets: 422 {"detail":[{"type":"extra_forbidden","loc":["body","file"],"msg":"Extra inputs are not permitted","input":{"filename":"규정.pdf","file":{"_file":{},"_max_size":1048576,"_rolled":false,"_TemporaryFileArgs":{"mode":"w+b","buffering":-
+  파일을 두 번: 422 {"detail":[{"type":"extra_forbidden","loc":["body","file"],"msg":"Extra inputs are not permitted","input":[{"filename":"규정.pdf","file":{"_file":{},"_max_size":1048576,"_rolled":false,"_TemporaryFileArgs":{"mode":"w+b","buffering":
+== 파일도 모델에
+  맞는 요청: 200 {"파일":"규정.pdf","그룹":"01890a5d-ac96-774b-bcce-b302099a8057"}
+  이름을 잘못 적은 칸 grop: 422 {"detail":[{"type":"extra_forbidden","loc":["body","grop"],"msg":"Extra inputs are not permitted","input":"01890a5d-ac96-774b-bcce-b302099a8057"}]}
+  뒤 기능의 칸 targets: 422 {"detail":[{"type":"extra_forbidden","loc":["body","targets"],"msg":"Extra inputs are not permitted","input":"{\"people\": [\"kim\"]}"}]}
+  파일을 두 번: 200 {"파일":"규정.pdf","그룹":null}
+== 문서 지우기, 지금
+  맞는 요청: 200 {"키":"규정.pdf","원천":"hr"}
+  이름을 잘못 적은 값 sorce: 200 {"키":"규정.pdf","원천":null}
+  source를 본문에 실음(길이 15): 200 {"키":"규정.pdf","원천":null}
+  빈 객체 {}를 실음(길이 2): 200 {"키":"규정.pdf","원천":null}
+  빈 본문(길이 적지 않음): 200 {"키":"규정.pdf","원천":null}
+== 문서 지우기, 모델에 모아 막음
+  맞는 요청: 200 {"키":"규정.pdf","원천":"hr"}
+  이름을 잘못 적은 값 sorce: 422 {"detail":[{"type":"extra_forbidden","loc":["query","sorce"],"msg":"Extra inputs are not permitted","input":"hr"}]}
+  source를 본문에 실음(길이 15): 200 {"키":"규정.pdf","원천":null}
+  빈 객체 {}를 실음(길이 2): 200 {"키":"규정.pdf","원천":null}
+  빈 본문(길이 적지 않음): 200 {"키":"규정.pdf","원천":null}
+== 문서 지우기, 확인 하나를 건다
+  맞는 요청: 200 {"키":"규정.pdf","원천":"hr"}
+  이름을 잘못 적은 값 sorce: 422 {"detail":[{"type":"extra_forbidden","loc":["query","sorce"],"msg":"Extra inputs are not permitted"}]}
+  source를 본문에 실음(길이 15): 422 {"detail":[{"type":"extra_forbidden","loc":["body"],"msg":"Extra inputs are not permitted"}]}
+  빈 객체 {}를 실음(길이 2): 422 {"detail":[{"type":"extra_forbidden","loc":["body"],"msg":"Extra inputs are not permitted"}]}
+  빈 본문(길이 적지 않음): 200 {"키":"규정.pdf","원천":null}
+== 계약 파일에 실릴 본문의 additionalProperties와 칸
+  지금: multipart/form-data Body_now_now_post additionalProperties=None 물려받는 모델=['IngestFields'] 칸=['file', 'group', 'key', 'metadata', 'source', 'updated_at']
+  막기만 함: multipart/form-data Body_forbid_forbid_post additionalProperties=None 물려받는 모델=['StrictFields'] 칸=['file', 'group', 'key', 'metadata', 'source', 'updated_at']
+  파일도 모델에: multipart/form-data StrictFieldsWithFile additionalProperties=False 물려받는 모델=[] 칸=['file', 'group', 'key', 'metadata', 'source', 'updated_at']
+== 계약 파일에 실릴 문서 지우기의 매개변수
+  지금: key(query, 필수 True), source(query, 필수 False)
+  모델에 모아 막음: key(query, 필수 True), source(query, 필수 False)
+  확인 하나를 건다: key(query, 필수 True), source(query, 필수 False)
+== 제품의 경로마다 읽은 이름과 계약 파일의 매개변수
+  이름이 같은 동작 105개(/api/v1 아래 104개, 그 밖 1개), 다른 동작 0개 []
+== 제품의 경로 가운데 본문을 받지 않는 것(/api/v1 아래)
+  75개(DELETE 13, GET 40, POST 20, PUT 2), 본문을 받는지가 계약 파일과 다른 동작 0개 []

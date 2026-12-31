@@ -9,6 +9,8 @@
 
 환경 변수 `TEI_STUB_EMBED_DELAY_SECONDS`가 0보다 크면 임베딩 요청마다 그만큼 기다린 뒤 답한다. 올린
 문서의 상태가 "수집 중"으로 머무는 시간을 만들어 브라우저 시험이 그 상태를 놓치지 않게 한다.
+띄운 뒤에 기다림을 바꾸려면 `PUT /control/embedding-delay?seconds=<초>`를 부른다(TEI에 없는
+시험용 끝점). 평가 장면이 평가가 "평가 중"으로 머무는 시간을 늘릴 때 쓴다.
 """
 
 import os
@@ -30,14 +32,19 @@ def main(argv: list[str]) -> None:
     stub = TeiStub(dimensions=DEFAULT_DIMENSIONS)
     if len(argv) == 2:
         stub.model_id = argv[1]
-    if delay > 0:
+    waiting = {"seconds": delay}
 
-        def wait(requests_so_far: int) -> None:
-            # 이벤트 루프를 막는 대기다. 이 프로세스는 e2e 하나만 쓰므로 요청이 겹치지 않는다.
-            del requests_so_far
-            time.sleep(delay)
+    def wait(requests_so_far: int) -> None:
+        # 이벤트 루프를 막는 대기다. 이 프로세스는 e2e 하나만 쓰고, 그사이 온 다른 요청은 대기가
+        # 끝난 뒤에 받는다.
+        del requests_so_far
+        time.sleep(waiting["seconds"])
 
-        stub.on_embeddings = wait
+    async def set_delay(seconds: float) -> None:
+        waiting["seconds"] = seconds
+
+    stub.on_embeddings = wait
+    stub.app.add_api_route("/control/embedding-delay", set_delay, methods=["PUT"])
     uvicorn.run(stub.app, host="127.0.0.1", port=int(argv[0]), log_level="warning")
 
 
