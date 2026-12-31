@@ -173,3 +173,45 @@ file = "web/apps/admin/format/evaluationTrend.ts"
 old = '''  return [low - pad, high + pad];'''
 new = '''  const half = Math.max(high - low, 0.02) / 2;
   return [(high + low) / 2 - half, (high + low) / 2 + half];'''
+
+[[mutation]]
+name = "그래프의 키보드 탐색을 끈다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "키보드로 초점을 옮기면"]
+expect = "red"
+expect_output = ['Unable to find role="status"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''          margin={MARGIN}
+'''
+new = '''          margin={MARGIN}
+          accessibilityLayer={false}
+'''
+
+[[mutation]]
+name = "마우스로 눌러도 초점이 옮는다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "마우스로 누르면"]
+expect = "red"
+expect_output = ["to be <body>"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''            event.preventDefault();
+'''
+new = '''            event.stopPropagation();
+'''
+
+[[mutation]]
+name = "값이 없는 실행의 말풍선을 숨긴다"
+runner = "pages"
+tests = ["apps/admin/components/molecules/TrendChart.test.tsx", "-t", "키보드로 초점을 옮기면"]
+expect = "red"
+expect_output = ['Unable to find role="status"']
+
+[[mutation.edit]]
+file = "web/apps/admin/components/molecules/TrendChart.tsx"
+old = '''            filterNull={false}
+'''
+new = ''''''

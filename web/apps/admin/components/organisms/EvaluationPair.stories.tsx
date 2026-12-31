@@ -175,7 +175,7 @@ export const Default: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("table", { name: "지난 평가 실행" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "비교" })).toBeVisible();
-    const chart = canvas.getByRole("img", { name: /^사내 규정 질의의 적중률@5\./u });
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 적중률@5\./u });
     // 기준의 점선과, 값이 없는 실행의 상태 이름이 그려진다.
     await expect(chart.querySelector('line[stroke-dasharray="4 4"]')).not.toBeNull();
     await expect(within(chart).getByText("취소됨")).toBeInTheDocument();
@@ -189,7 +189,7 @@ export const MetricSwitched: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("tab", { name: "MRR" }));
-    const chart = canvas.getByRole("img", { name: /^사내 규정 질의의 MRR\./u });
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 MRR\./u });
     await expect(within(chart).getByText("기준 0.781")).toBeInTheDocument();
     // 점에 올리면 그 실행의 날짜와 값이 말풍선에 뜬다.
     const surface = chart.querySelector(".recharts-surface");
@@ -202,6 +202,26 @@ export const MetricSwitched: Story = {
       coords: { clientX: left + 56, clientY: top + height / 2 },
     });
     await waitFor(() => expect(chart).toHaveTextContent("12-02 0.781"));
+  },
+};
+
+/** 키보드만으로 그래프의 값을 읽는다. 초점 테두리가 보이고 좌우 화살표가 실행을 옮긴다. 초점 모양이라 사진으로 찍지 않는다. */
+export const Keyboard: Story = {
+  tags: ["judgment"],
+  render: () => <Scene rows={ROWS} baseline={BASELINE} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chart = canvas.getByRole("group", { name: /^사내 규정 질의의 적중률@5\./u });
+    const surface = within(chart).getByRole("application");
+    canvas.getByRole("tab", { name: "적중률@5" }).focus();
+    // 그래프를 감싼 가로로 미는 영역이 먼저 초점을 받고, 한 번 더 누르면 그래프로 들어간다.
+    await userEvent.tab();
+    await userEvent.tab();
+    await expect(surface).toHaveFocus();
+    await expect(getComputedStyle(surface).outlineStyle).toBe("solid");
+    await waitFor(() => expect(chart).toHaveTextContent("12-02 0.901"));
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(chart).toHaveTextContent("12-07 0.904"));
   },
 };
 
@@ -218,7 +238,7 @@ export const Perfect: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const chart = within(canvasElement).getByRole("img");
+    const chart = within(canvasElement).getByRole("group");
     await expect(within(chart).getByText("이번 1.000")).toBeInTheDocument();
   },
 };
@@ -245,7 +265,7 @@ export const Dropped: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const chart = within(canvasElement).getByRole("img");
+    const chart = within(canvasElement).getByRole("group");
     await expect(within(chart).getByText("시작하지 않음")).toBeInTheDocument();
     await expect(within(chart).getByText("이번 0.805")).toBeInTheDocument();
   },
@@ -267,7 +287,7 @@ export const Crowded: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const chart = within(canvasElement).getByRole("img");
+    const chart = within(canvasElement).getByRole("group");
     await expect(within(chart).getAllByText("실패")).toHaveLength(2);
   },
 };

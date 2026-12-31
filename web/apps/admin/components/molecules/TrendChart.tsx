@@ -2,7 +2,9 @@
 // Recharts 를 부르는 곳은 이 파일뿐이다(eslint.config.mjs 가 다른 곳의 import 를 막는다). 쓰는 쪽은 점과 글만 넘긴다.
 // - 움직임은 끈다. 사진 비교가 흔들리지 않게 한다.
 // - 말풍선의 원본 데이터(payload)는 타입이 any 라 읽지 않고, 가로 자리의 번호로 우리가 가진 점을 찾는다(원칙 II).
-// - 그림은 화면 낭독기에 글 하나로 읽힌다(`role="img"`). 그래서 키보드 탐색(accessibilityLayer)은 끈다.
+// - 화면 낭독기는 날짜와 값이 다 든 글 하나를 읽는다. 큰 그래프는 묶음(`group`)의 이름으로, 작은 그래프는 그림(`img`)의
+//   이름으로 단다. 큰 그래프는 키보드 탐색(accessibilityLayer)을 켜서 초점을 두면 말풍선이 뜨고 좌우 화살표로 옮긴다.
+//   마우스로 누르는 것은 초점을 옮기지 않는다. 옮기면 마우스를 뗀 뒤에도 첫 점의 말풍선이 남는다.
 // - `data-chart-library` 는 스토리 시험의 class 판정이 Recharts 의 class 를 받는 범위다. 화면에서는 이 부품만 둔다(판정
 //   스토리가 그 범위를 흉내 낸다).
 import {
@@ -134,14 +136,21 @@ export function TrendChart({ points, baseline, text }: TrendChartProps) {
   const last = points.at(-1)?.value ?? null;
   const lift = baseline === null || last === null ? 0 : lastLabelShift(last, baseline, scale);
   return (
-    <div data-chart-library="recharts" role="img" aria-label={text}>
+    <div data-chart-library="recharts" role="group" aria-label={text}>
       <ResponsiveContainer
         width="100%"
         height={HEIGHT}
         minWidth={MIN_WIDTH}
         initialDimension={{ width: WIDTH, height: HEIGHT }}
       >
-        <LineChart data={rows} margin={MARGIN} accessibilityLayer={false}>
+        <LineChart
+          data={rows}
+          margin={MARGIN}
+          aria-label="좌우 화살표 키로 실행을 옮긴다"
+          onMouseDown={(_, event) => {
+            event.preventDefault();
+          }}
+        >
           <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="index"
@@ -165,6 +174,8 @@ export function TrendChart({ points, baseline, text }: TrendChartProps) {
           />
           <Tooltip
             isAnimationActive={false}
+            // 값이 없는 실행에도 말풍선을 띄워 상태 이름을 보인다. 켜 두면 Recharts 가 빈 값의 말풍선을 숨긴다.
+            filterNull={false}
             cursor={{ stroke: "var(--border-control)" }}
             content={({ active, label }) => {
               const found = points[Number(label)];
@@ -172,7 +183,10 @@ export function TrendChart({ points, baseline, text }: TrendChartProps) {
                 return null;
               }
               return (
-                <div className="rounded-m border border-border bg-bg-raised px-3 py-2 text-small text-text shadow-float">
+                <div
+                  role="status"
+                  className="rounded-m border border-border bg-bg-raised px-3 py-2 text-small text-text shadow-float"
+                >
                   <span className="font-mono">{names[Number(label)]}</span>{" "}
                   <span className="font-medium">
                     {found.value === null ? found.gap : valueText(found.value)}

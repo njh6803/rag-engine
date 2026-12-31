@@ -2,7 +2,8 @@
 // 본다. jsdom 에는 크기를 재는 것이 없어 Recharts 가 처음 크기(976×220)로 그린다. 실제 브라우저의 모양은 스토리 시험과 사진
 // 비교가 본다.
 
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { trendPoints, trendText } from "../../format/evaluationTrend";
 import { aTrendRun, atLocal } from "../../testing/evaluationRuns";
@@ -34,7 +35,7 @@ describe("짝 화면의 그래프", () => {
   test("화면 낭독기는 날짜와 값과 상태 이름과 기준이 든 글 하나를 읽는다", () => {
     render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
 
-    expect(screen.getByRole("img").getAttribute("aria-label")).toBe(
+    expect(screen.getByRole("group").getAttribute("aria-label")).toBe(
       "영업 문의 질의의 적중률@5. 12-16 0.854, 12-17 0.866, 12-19 시작하지 않음, 12-23 0.805. 기준 0.854",
     );
   });
@@ -42,7 +43,7 @@ describe("짝 화면의 그래프", () => {
   test("기준의 점선과 이름표, 가장 최근 값의 이름표를 그린다", () => {
     render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
 
-    const chart = screen.getByRole("img");
+    const chart = screen.getByRole("group");
     expect(dashed(chart, "4 4")).toBe(1);
     expect(within(chart).getByText("기준 0.854")).toBeTruthy();
     expect(within(chart).getByText("이번 0.805")).toBeTruthy();
@@ -51,7 +52,7 @@ describe("짝 화면의 그래프", () => {
   test("기준이 없으면 점선이 없다", () => {
     render(<TrendChart points={POINTS} baseline={null} text={TEXT} />);
 
-    const chart = screen.getByRole("img");
+    const chart = screen.getByRole("group");
     expect(dashed(chart, "4 4")).toBe(0);
     expect(within(chart).queryByText(/^기준 /u)).toBeNull();
   });
@@ -59,7 +60,7 @@ describe("짝 화면의 그래프", () => {
   test("값이 없는 실행은 가로축 위의 빈 점과 상태 이름이다", () => {
     render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
 
-    const chart = screen.getByRole("img");
+    const chart = screen.getByRole("group");
     expect(within(chart).getByText("시작하지 않음")).toBeTruthy();
     const hollow = chart.querySelectorAll('circle[fill="var(--bg-raised)"][r="4"]');
     expect(hollow).toHaveLength(1);
@@ -73,7 +74,38 @@ describe("짝 화면의 그래프", () => {
     );
     render(<TrendChart points={points} baseline={0.854} text="글" />);
 
-    expect(within(screen.getByRole("img")).queryByText(/^이번 /u)).toBeNull();
+    expect(within(screen.getByRole("group")).queryByText(/^이번 /u)).toBeNull();
+  });
+
+  test("키보드로 초점을 옮기면 말풍선이 뜨고, 좌우 화살표로 실행을 옮기고, 떠나면 닫힌다", async () => {
+    const user = userEvent.setup();
+    render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
+
+    await user.tab();
+    expect((await screen.findByRole("status")).textContent).toBe("12-16 0.854");
+
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe("12-19 시작하지 않음");
+    });
+
+    await user.tab();
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+  });
+
+  test("마우스로 누르면 초점이 옮지 않아, 마우스를 뗀 뒤에 말풍선이 남지 않는다", async () => {
+    const user = userEvent.setup();
+    render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
+
+    await user.click(screen.getByRole("application"));
+    await user.unhover(screen.getByRole("application"));
+
+    expect(document.activeElement).toBe(document.body);
+    await waitFor(() => {
+      expect(screen.queryByRole("status")).toBeNull();
+    });
   });
 
   test("지표를 바꾸면 그 지표의 값을 그린다", () => {
@@ -82,7 +114,7 @@ describe("짝 화면의 그래프", () => {
 
     rerender(<TrendChart points={mrr} baseline={0.734} text="MRR 글" />);
 
-    const chart = screen.getByRole("img", { name: "MRR 글" });
+    const chart = screen.getByRole("group", { name: "MRR 글" });
     expect(within(chart).getByText("기준 0.734")).toBeTruthy();
     expect(within(chart).getByText("이번 0.685")).toBeTruthy();
   });
@@ -96,7 +128,7 @@ describe("짝 화면의 그래프", () => {
     const points = trendPoints([done(16, base), done(23, latest)], "fused", "hit_at_5");
     render(<TrendChart points={points} baseline={base} text="글" />);
 
-    const chart = screen.getByRole("img");
+    const chart = screen.getByRole("group");
     const height = (name: RegExp) =>
       Number(within(chart).getByText(name).closest("text")?.getAttribute("y"));
     const now = height(/^이번 /u);
@@ -108,7 +140,7 @@ describe("짝 화면의 그래프", () => {
   test("값이 없는 실행의 자리에서 선이 끊긴다", () => {
     render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
 
-    const line = screen.getByRole("img").querySelector("path.recharts-line-curve");
+    const line = screen.getByRole("group").querySelector("path.recharts-line-curve");
     // 선 하나의 경로에서 새 조각은 `M` 으로 시작한다. 시작하지 않은 실행의 앞과 뒤가 두 조각이다.
     expect(line?.getAttribute("d")?.match(/M/gu)).toHaveLength(2);
   });
@@ -116,7 +148,7 @@ describe("짝 화면의 그래프", () => {
   test("세로 눈금은 값을 담는다", () => {
     render(<TrendChart points={POINTS} baseline={0.854} text={TEXT} />);
 
-    const chart = screen.getByRole("img");
+    const chart = screen.getByRole("group");
     for (const tick of ["0.78", "0.80", "0.82", "0.84", "0.86", "0.88"]) {
       expect(within(chart).getByText(tick)).toBeTruthy();
     }

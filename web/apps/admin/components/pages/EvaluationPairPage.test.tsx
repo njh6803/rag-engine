@@ -513,7 +513,7 @@ describe("지표의 흐름", () => {
     aTrendRun("첫째", { at: atLocal(12, 2, 3, 0), rerank: 0.901 }),
     aTrendRun("둘째", { at: atLocal(12, 7, 3, 0), rerank: 0.915 }),
   ];
-  const chart = (name: RegExp) => screen.findByRole("img", { name });
+  const chart = (name: RegExp) => screen.findByRole("group", { name });
 
   test("짝의 응답에 든 실행을 그리고 단계와 기준의 말을 적는다", async () => {
     open({ trend: TREND });
