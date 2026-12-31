@@ -1,11 +1,17 @@
-// 끝난 평가의 "요약" 탭(eval-screen 명세 "화면"의 "결과", 그려 둔 보드 run, run-m). 큰 숫자 다섯, 단계마다·문체마다·꼬리표마다의
-// 표, "지표의 뜻", 문서만 적은 기대 근거의 알림이다. 숫자는 마지막 단계의 값이고, 화살표는 기준 실행과 함께 든 질의로 견준
+// 끝난 평가의 "요약" 탭(eval-screen 명세 "화면"의 "결과", 그려 둔 보드 run, run-m, judged). 큰 숫자 다섯, 판정이 끝났으면 참고
+// 숫자 둘, 단계마다·문체마다·꼬리표마다의 표, "지표의 뜻", 문서만 적은 기대 근거의 알림이다. 숫자는 마지막 단계의 값이고, 화살표는 기준 실행과 함께 든 질의로 견준
 // 차이다. 좁은 폭에서는 같은 표를 CSS 로 세로로 쌓고, 표의 뜻이 CSS 에 흔들리지 않게 역할(role)을 적는다. 서버 요청은 모르고
 // 처리기로 받는다.
 
 import { Alert } from "@rag-engine/ui";
 import { useId, useState, type ReactNode } from "react";
 import type { EvaluationRun, StageMetrics } from "../../api/evaluations/runs";
+import {
+  agreementText,
+  JUDGED_RANKS,
+  relevantText,
+  type ReferenceNumber,
+} from "../../format/evaluationJudgments";
 import { STYLE_LABEL } from "../../format/evaluations";
 import { compareHref } from "../../format/evaluationPairs";
 import {
@@ -403,11 +409,60 @@ function groupRows(run: EvaluationRun): {
   };
 }
 
+/** 참고 숫자 하나. 값이 없으면 숫자의 자리에 까닭을 적는다. */
+function ReferenceBox({
+  label,
+  number,
+  note,
+}: {
+  readonly label: string;
+  readonly number: ReferenceNumber;
+  readonly note: string;
+}) {
+  return (
+    <div className={`${BOX} flex min-w-cell-min flex-1 flex-col gap-1 p-4`}>
+      <span className="text-small text-text-muted">{label}</span>
+      {number.value === null ? (
+        <span className="text-body">{number.reason}</span>
+      ) : (
+        <span className="font-mono text-title">{number.value}</span>
+      )}
+      <span className="text-small text-text-muted">{note}</span>
+    </div>
+  );
+}
+
+/** 판정이 끝난 실행의 참고 숫자 둘. 지표는 판정으로 바뀌지 않는다. */
+function Judged({ run }: { readonly run: EvaluationRun }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <Heading id={id}>LLM 관련성 판정</Heading>
+        <p className="text-small text-text-muted">{`${STAGE_LABEL[finalStage(run.rerank)]} 위쪽 ${String(JUDGED_RANKS)}개 조각이 질의와 관련 있는지 LLM이 본 결과입니다. 참고용 숫자이고 위의 지표에는 들지 않습니다.`}</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <ReferenceBox
+          label="관련 있다고 본 비율"
+          number={relevantText(run.judgment)}
+          note="위쪽 10개 가운데 관련 있는 조각"
+        />
+        <ReferenceBox
+          label="기대 근거와 같은 판단"
+          number={agreementText(run.judgment)}
+          note="기대 근거가 든 조각을 LLM도 관련 있다고 봄"
+        />
+      </div>
+    </section>
+  );
+}
+
 export function EvaluationSummary({ run, onShowMissed }: EvaluationSummaryProps) {
   const { styles, tags } = groupRows(run);
   const documentOnly = run.document_only_evidence_count;
   return (
     <div className="flex flex-col gap-6">
+      {run.judgment.status === "completed" ? <Judged run={run} /> : null}
       <StageTable run={run} />
       <div className="flex flex-col gap-6 wide:flex-row wide:flex-wrap wide:items-start">
         <GroupTable title="문체마다" column="문체" rows={styles} onShowMissed={onShowMissed} />

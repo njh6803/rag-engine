@@ -1,9 +1,10 @@
 // 끝난 평가의 "그때의 설정" 탭(eval-screen 명세 "화면"의 "결과", 그려 둔 보드 run-settings). 평가가 돌 때의 지식베이스 설정과 평가
-// 세트, 누가 언제 시작했는지다. LLM 판정의 줄은 판정의 티켓이 더한다. 서버 요청은 모른다.
+// 세트, 누가 언제 시작했는지, LLM 판정을 걸어 두었는지와 어떻게 됐는지다. 서버 요청은 모른다.
 
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { EvaluationRun } from "../../api/evaluations/runs";
+import { judgeSettingText } from "../../format/evaluationJudgments";
 import { finalStage, STAGE_LABEL, starterText } from "../../format/evaluationResults";
 import { minScoreText, strategyLabel } from "../../format/knowledgeBases";
 import { clock, count, monthDayTime } from "../../format/time";
@@ -104,6 +105,7 @@ function SetAndStart({ run }: { readonly run: EvaluationRun }) {
         <Row term="돈 시간">{ranSentence(run.started_at, run.finished_at)}</Row>
       )}
       <Row term="잰 곳까지">{STAGE_LABEL[finalStage(run.rerank)]}</Row>
+      <Row term="LLM 판정">{judgeSettingText(run)}</Row>
     </Box>
   );
 }
