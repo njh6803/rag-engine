@@ -97,3 +97,33 @@ new = '''
     logger.debug("search_query %s", request.query)
     reading = _QueryReading(deps, request)
 '''
+
+[[mutation]]
+name = "다시 묻다가 컬렉션이 없으면 앞서 물은 시간을 버린다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["3번 물었는데 더한 시간이"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+            raise CopyMissing(qdrant_ms + missing.qdrant_ms) from None
+'''
+new = '''
+            raise CopyMissing(missing.qdrant_ms) from None
+'''
+
+[[mutation]]
+name = "Qdrant에 물은 시간이 SQL 칸에 겹쳐 든다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["3단계의 합이 전체를"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+    sql_ms = max(0.0, elapsed_ms - reading.reading_ms - (diagnosis.qdrant_ms or 0.0))
+'''
+new = '''
+    sql_ms = max(0.0, elapsed_ms - reading.reading_ms)
+'''

@@ -347,6 +347,7 @@ async def test_색인_작업의_나눠_보내기가_거절당하면_조각_표�
     assert len(await copy_world.expected()) == 201
     # 먼저 들어간 새 조각은 거절당한 뒤에 지웠고, 그때까지는 옛 내용이 검색된다.
     assert seen, "지우기의 뒤에 검색해 보지 못했다"
+    assert all(seen), "옛 조각까지 지워져 검색에서 문서가 사라졌다"
     assert all(OLD_TEXT in text for texts in seen for text in texts)
     assert set(await copy_world.stored()) <= set(old)
     assert await _texts_found(copy_world) == []

@@ -226,7 +226,11 @@ async def _ask_until_enough(
     ranked = _Ranked((), (), {})
     qdrant_ms = 0.0
     for asked in range(1, _MOST_ASKS + 1):
-        answer, asked_ms = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+        try:
+            answer, asked_ms = await _ask(deps, copy_id, replace(sent, candidates=limit), deadline)
+        except CopyMissing as missing:
+            # 앞서 물은 시간까지 실어 올린다. 다시 읽고 찾는 쪽이 이 값을 더한다.
+            raise CopyMissing(qdrant_ms + missing.qdrant_ms) from None
         qdrant_ms += asked_ms
         by_vector = _ordered(answer.by_vector)
         by_words = _ordered(answer.by_words)

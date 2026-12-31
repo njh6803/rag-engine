@@ -29,7 +29,13 @@ from rag_engine.app.search import (
 )
 from rag_engine.domain.diag_activity import SearchLatencyReport
 from rag_engine.domain.entities import SearchLatency, SearchTiming
-from rag_engine.domain.errors import ErrorCode, RagEngineError, TransientFailure
+from rag_engine.domain.errors import (
+    CopyFailureReason,
+    ErrorCode,
+    RagEngineError,
+    SearchCopyError,
+    TransientFailure,
+)
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, Reranker
 from rag_engine.worker.processing import run_once
@@ -310,4 +316,47 @@ async def test_Qdrant에_물은_시간은_되풀이까지_더해_한_칸에_적�
     assert row.qdrant_ms == pytest.approx(found.timings.qdrant_ms), (
         f"표의 Qdrant 칸이 {row.qdrant_ms}이다"
     )
-    assert row.sql_ms < 200
+    # 확인 SQL의 칸에 Qdrant에 물은 시간이 겹쳐 들면 단계의 합이 전체를 넘는다. 기계의 빠르기에
+    # 기대지 않는 비교다.
+    assert row.qdrant_ms is not None
+    stages = (row.embedding_ms, row.sql_ms, row.qdrant_ms)
+    assert sum(stages) <= row.total_ms, (
+        f"{len(stages)}단계의 합이 전체를 넘는다: {stages}, 전체 {row.total_ms}ms"
+    )
+
+
+async def test_다시_묻다가_컬렉션이_없어도_앞서_물은_시간을_버리지_않는다(
+    pipeline: Pipeline, copy_world: CopyWorld
+) -> None:
+    await _index_one_document(pipeline)
+    await reflect(pipeline)
+    asks = 0
+
+    async def slow() -> None:
+        nonlocal asks
+        asks += 1
+        await asyncio.sleep(0.1)
+
+    # 첫 물음은 답을 받고 조각이 지워져 다시 묻는다. 둘째는 컬렉션이 없다고 실패하고, 셋째는 다시
+    # 읽은 뒤의 물음이다.
+    async def second() -> None:
+        await slow()
+        copy_world.faulty.before(Operation.SEARCH_CANDIDATES, slow)
+        raise SearchCopyError(CopyFailureReason.MISSING)
+
+    async def first() -> None:
+        await slow()
+        async with pipeline.engine.begin() as connection:
+            await connection.execute(sa.text("DELETE FROM chunks"))
+        copy_world.faulty.before(Operation.SEARCH_CANDIDATES, second)
+
+    copy_world.faulty.before(Operation.SEARCH_CANDIDATES, first)
+
+    found = await _search(pipeline, _Store())
+    await settle_timing_writes()
+
+    assert asks == 3
+    assert found.timings.qdrant_ms is not None
+    assert found.timings.qdrant_ms >= 300, (
+        f"{asks}번 물었는데 더한 시간이 모자라다: {found.timings.qdrant_ms}ms"
+    )
