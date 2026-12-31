@@ -1,9 +1,8 @@
-"""맞추기 작업이 쓰는 세 질의(group-kb 티켓 04).
+"""맞추기 작업이 쓰는 두 질의(group-kb 티켓 04).
 
 - `DocumentStore.list_document_ids_missing_state`: 그 지식베이스에 든 그룹의 지워지지 않은 문서
   가운데 살아 있는 버전(현재, 만드는 중) 어딘가에 색인 상태가 없는 문서의 ID를 ID 차례로 낸다. 색인
   상태가 `failed`로 적힌 문서는 상태가 있으므로 내지 않는다.
-- `VectorIndex.has_version_index`: 그 버전의 벡터 색인이 만들어져 있는지 본다.
 - `VectorIndex.delete_chunks_outside_groups`: 주어진 버전의 조각 가운데 그룹이 그 지식베이스에 들어
   있지 않은 것을 묶음씩 지운다. 다른 작업 단위가 잠근 조각은 건너뛴다.
 """
@@ -107,24 +106,6 @@ async def test_커서와_개수로_나눠_낸다(pipeline: Pipeline) -> None:
 
     assert [first, second, third] == [expected[:2], expected[2:4], expected[4:]]
     assert await _missing(pipeline, after=expected[-1], limit=2) == []
-
-
-# has_version_index ----------------------------------------------------------------------
-
-
-async def test_벡터_색인이_만들어진_버전만_있다고_답한다(pipeline: Pipeline) -> None:
-    fresh = replace(
-        make_index_version(pipeline.knowledge_base, IndexVersionStatus.BUILDING),
-        embedding_dimensions=DIMENSIONS,
-    )
-    async with pipeline.unit_of_work.begin() as transaction:
-        await transaction.catalog.add_index_version(fresh)
-        before = await transaction.index.has_version_index(fresh.id)
-        await transaction.index.create_version_index(fresh)
-        after = await transaction.index.has_version_index(fresh.id)
-        existing = await transaction.index.has_version_index(pipeline.version.id)
-
-    assert (before, after, existing) == (False, True, True)
 
 
 # delete_chunks_outside_groups -----------------------------------------------------------

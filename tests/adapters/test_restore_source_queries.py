@@ -164,7 +164,6 @@ async def _knowledge_base(
         await transaction.catalog.add_knowledge_base(knowledge_base)
         await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
         await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
     return version
 
 

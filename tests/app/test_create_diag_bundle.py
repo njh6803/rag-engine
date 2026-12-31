@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 import pytest
 from tests.records import make_index_version, make_knowledge_base
 from tests.support.diag_activity import FakeActivity
+from tests.support.diag_search_copy import ProbedSearchCopy
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
@@ -61,6 +62,7 @@ MARKER = "표지-ZXQ-비밀"
 ALL_CHECKS = [
     CheckName.DATABASE,
     CheckName.MIGRATION,
+    CheckName.QDRANT,
     CheckName.INDEX,
     CheckName.EMBEDDING,
     CheckName.RERANKER,
@@ -311,6 +313,7 @@ def _deps(
         sources=FakeSources(),
         connectors=FakeConnections(),
         knowledge_base_reports=reports or FakeReports(),
+        search_copy=ProbedSearchCopy(),
         migration_chain=CHAIN,
         addresses=addresses or FakeAddresses(),
         database_url=DATABASE_URL,
@@ -387,6 +390,13 @@ async def test_데이터베이스에_닿으면_정상_점검과_릴리스가_든
             "code": "ok",
             "message": "정상입니다.",
             "details": {"applied": "cc33", "expected": "cc33"},
+        },
+        {
+            "name": "qdrant",
+            "status": "ok",
+            "code": "ok",
+            "message": "정상입니다.",
+            "details": {"host": "qdrant", "port": 6333, "stage": None, "version": "1.20.0"},
         },
         {
             "name": "index",
@@ -720,6 +730,7 @@ async def test_쓰지_못하면_폴더_오류가_올라오고_점검_결과를_�
     assert [(check.name, check.code) for check in error.checks] == [
         (CheckName.DATABASE, ResultCode.OK),
         (CheckName.MIGRATION, ResultCode.OK),
+        (CheckName.QDRANT, ResultCode.OK),
         (CheckName.INDEX, ResultCode.OK),
         (CheckName.EMBEDDING, ResultCode.OK),
         (CheckName.RERANKER, ResultCode.UNUSED),
@@ -750,10 +761,12 @@ async def test_쓰지_못한_오류에도_예상하지_못한_오류와_치우�
     ]
     # 데이터베이스 점검이 터지면 마이그레이션, 색인, 원천 폴더 점검은 읽지 않고 막힌 것으로 낸다
     # (티켓 06, 07, 09). 임베딩과 리랭커는 주소를 읽지 못해도 설정의 주소로 물러서고, 설정에
-    # 없으면 설정되지 않음과 쓰지 않음으로 낸다(티켓 08).
+    # 없으면 설정되지 않음과 쓰지 않음으로 낸다(티켓 08). Qdrant 연결 점검은 데이터베이스를 읽지
+    # 않고 물어서 아는 것까지 본다(qdrant-search 티켓 23).
     assert [check.code for check in error.checks] == [
         ResultCode.INTERNAL_ERROR,
         ResultCode.BLOCKED_BY_DATABASE,
+        ResultCode.OK,
         ResultCode.BLOCKED_BY_DATABASE,
         ResultCode.NOT_CONFIGURED,
         ResultCode.UNUSED,
@@ -1107,9 +1120,9 @@ async def test_생성_전체의_한도가_먼저_차면_데이터베이스를_�
     )
 
     # 관리자 페이지 점검은 데이터베이스를 기다리지 않아 한도 안에 끝난다(티켓 11).
-    assert [check.code for check in created.checks] == [*[ResultCode.TIMED_OUT] * 6, ResultCode.OK]
-    # 끝내지 못한 여섯은 모두 생성 전체의 한도 문장이다.
-    assert {check.message for check in created.checks[:6]} == {created.checks[0].message}
+    assert [check.code for check in created.checks] == [*[ResultCode.TIMED_OUT] * 7, ResultCode.OK]
+    # 끝내지 못한 일곱은 모두 생성 전체의 한도 문장이다.
+    assert {check.message for check in created.checks[:7]} == {created.checks[0].message}
     assert schema.reads == 0
 
 
@@ -1133,8 +1146,8 @@ async def test_읽는_중에_생성_전체의_한도가_차면_읽기를_취소�
 
 
 def _index(created: DiagBundleCreated) -> CheckResult:
-    assert created.checks[2].name is CheckName.INDEX
-    return created.checks[2]
+    assert created.checks[3].name is CheckName.INDEX
+    return created.checks[3]
 
 
 def _facts(folder: FakeFolder) -> JsonValue:
@@ -1364,7 +1377,7 @@ async def test_보고를_읽는_중_생성_전체의_한도가_차면_취소하�
 
 def _services(created: DiagBundleCreated) -> tuple[CheckResult, CheckResult]:
     assert [check.name for check in created.checks] == ALL_CHECKS
-    return created.checks[3], created.checks[4]
+    return created.checks[4], created.checks[5]
 
 
 def _refused(url: str) -> dict[str, ReachResult]:
@@ -1385,7 +1398,7 @@ async def test_임베딩_서버에_닿지_못해도_묶음을_쓰고_다른_점�
     assert embedding.message.startswith("임베딩 서버(embedding:80)에 닿지 못했습니다(연결 거부).")
     assert reranker.code is ResultCode.UNUSED
     assert [check.code for check in created.checks[:2]] == [ResultCode.OK, ResultCode.OK]
-    assert _checks(_document(folder))[3]["code"] == "embedding_unreachable"
+    assert _checks(_document(folder))[4]["code"] == "embedding_unreachable"
 
 
 async def test_데이터베이스_연결과_마이그레이션이_정상일_때만_지식베이스에서_주소를_읽는다() -> (

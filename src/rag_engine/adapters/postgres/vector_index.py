@@ -1,4 +1,4 @@
-"""`VectorIndex` 어댑터. 버전마다의 HNSW 부분 색인과 조각, 색인 상태, 검색 질의를 맡는다(명세
+"""`VectorIndex` 어댑터. 조각, 색인 상태, 검색 저장소에서 받은 조각의 확인을 맡는다(명세
 "데이터 모델과 스키마", "검색 흐름").
 
 조각을 고치는 메서드 여덟은 고친 (문서, 버전)에 반영 대기 표시를 함께 남긴다. 살아 있는 버전의
@@ -7,15 +7,6 @@
 메서드를 더하면 `tests/adapters/test_search_copy_marks.py`의 세 목록 가운데 하나에
 넣는다.
 
-벡터 열은 차원을 적지 않은 `vector`라서 색인은 버전마다 부분 표현식 색인이다. 질의도 같은 캐스트
-`embedding::vector(D)`를 써야 이 색인을 탄다. 거리는 코사인이다.
-
-검색 질의는 버전과 차원을 문장에 리터럴로 렌더링한다. PostgreSQL 18 문서의 부분 색인 절(11.8)은
-색인의 술어를 계획 시점에 맞추므로 `index_version_id = $1`처럼 매개변수인 조건은 일반 계획에서 부분
-색인을 쓰지 못한다. 문장 하나에 버전 하나가 들어가면 psycopg가 같은 문장을 다섯 번 넘게 돌려 서버에
-준비시키고 일반 계획을 골라도 술어가 상수라 색인을 쓴다. 버전 UUID와 차원은 데이터베이스가 낸 UUID와
-정수라 문자열에 바깥 글이 끼지 않는다. 질의 벡터와 키워드와 후보 수는 매개변수다.
-
 삭제 보관함(`archived_chunks`)은 조각 표의 칸에 보관 시각만 더한 것이다. 보관(`archive_chunks`)은
 문서의 조각을 삭제 보관함으로 옮기고, 되돌림(`restore_archived_chunks`)은 만든 내용 해시가 같은
 보관 조각을 복사 칸을 문서의 지금 값으로 쓰며 검색 표로 복사한다.
@@ -23,8 +14,8 @@
 조각을 고치는 메서드는 조각 표를 쓰기 전에, 표시를 남길 버전 행을 `FOR SHARE`(함께 읽는
 잠금)로 ID 순으로 먼저 잡는다(qdrant-search 명세 "반영 대기 표시"). 버전을 바꾸거나 물릴 수 있는
 작업 단위는 그 행을 `FOR NO KEY UPDATE`로 잡으므로(`Catalog.lock_live_index_versions`) 이 잠금과
-서로를 기다린다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은 채 조각 표를 기다리는 일(조각을
-옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를 기다린다. 한 작업 단위가 조각을 여러 번
+서로를 기다린다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은 채 그 조각의 행을 기다리는
+일(조각을 옮기는 문서 삭제)과 서로를 기다린다. 한 작업 단위가 조각을 여러 번
 쓰면서 잠그지 않은 지식베이스의 버전까지 고칠 수 있으면, 부르는 쪽이 첫 쓰기 전에 그 버전 행을
 잡는다(`lock_for_group_change`).
 
@@ -46,9 +37,7 @@
 
 import re
 from collections import Counter
-from collections.abc import AsyncGenerator, Collection, Iterable, Sequence
-from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -67,7 +56,6 @@ from rag_engine.adapters.postgres.overall_status import (
 )
 from rag_engine.domain.entities import (
     BlockKind,
-    CandidateScan,
     Chunk,
     ChunkCheck,
     ChunkListing,
@@ -75,7 +63,6 @@ from rag_engine.domain.entities import (
     ChunkSummary,
     ConfirmedChunk,
     ConfirmedChunks,
-    DiagnosedHit,
     Document,
     DocumentStatus,
     FailedDocumentTally,
@@ -86,11 +73,7 @@ from rag_engine.domain.entities import (
     IndexVersionStatus,
     OverallStatus,
     ReindexMisses,
-    SearchCandidates,
-    SearchDiagnosis,
     SearchFilter,
-    SearchHit,
-    SearchQuery,
     StoredChunk,
 )
 from rag_engine.domain.errors import DOCUMENT_COPY_REASONS, CopyFailureReason, ErrorCode
@@ -100,6 +83,7 @@ from rag_engine.domain.search_copy import (
     CopyChunkValues,
     CopyMark,
     CopyTarget,
+    CopyVersionReport,
     DocumentCopyMark,
 )
 
@@ -245,8 +229,6 @@ _COPY_CAUGHT_UP: Final = sa.text(
     + ")"
 )
 _OWN_REASONS: Final = sorted(reason.value for reason in DOCUMENT_COPY_REASONS)
-# RRF의 순위 상수(명세 "검색 흐름"). 점수는 `1/(60+순위)`의 합이다.
-_RRF_RANK_CONSTANT: Final = 60
 # 한 `INSERT` 문장에 넣는 조각 수. 바인딩 값이 문장당 65535개까지이고 조각 하나가 열넷쯤 쓴다.
 _INSERT_BATCH_CHUNKS: Final = 1000
 
@@ -271,155 +253,9 @@ _COUNT_WORDS: Final = sa.text(
 ).columns(words=JSONB)
 
 
-def version_index_name(index_version_id: UUID) -> str:
-    return f"ix_chunks_hnsw_{index_version_id.hex}"
-
-
-def _tsquery(tokens: Sequence[str]) -> str:
-    """토큰을 따옴표로 감싸 OR로 잇는다. 따옴표 안의 `'`와 `\\`는 겹쳐 쓴다."""
-    quoted = ("'" + token.replace("\\", "\\\\").replace("'", "''") + "'" for token in tokens)
-    return " | ".join(quoted)
-
-
-def _vector_literal(vector: Sequence[float]) -> str:
-    return "[" + ",".join(repr(value) for value in vector) + "]"
-
-
-@dataclass(frozen=True, slots=True)
-class _CandidateParts:
-    """`search_sql`과 `diagnosis_sql`이 함께 쓰는 뼈대. 벡터 쪽과 키워드 쪽의 CTE, 둘을 잇는 글,
-    조각 id와 RRF 점수와 키워드 순위와 키워드 점수를 내는 식이다. 두 문장이 다른 곳은 단계의 순위와
-    점수를 고르는 칸, 합친 뒤의 자르기, 마지막 `SELECT`다(명세 "진단용 검색과 단계")."""
-
-    ctes: list[str]
-    joined: str
-    chunk_id: str
-    score: str
-    keyword_rank: str
-    keyword_score: str
-
-
-def _candidate_parts(query: SearchQuery) -> _CandidateParts:
-    version = query.index_version_id
-    knowledge_base = query.knowledge_base_id
-    vector_expression = f"c.embedding::vector({query.dimensions})"
-    # 볼 수 없는 문서의 조각을 내지 않는 방어 조건이다. 조각에 복사한 그룹이 지식베이스의 그룹
-    # 집합에 든다(원칙 V).
-    in_groups = (
-        "c.group_id IN (SELECT group_id FROM knowledge_base_groups"
-        f" WHERE knowledge_base_id = '{knowledge_base}')"
-    )
-    filters = _filter_conditions(query.filter)
-    ctes = [
-        "vec AS (SELECT c.id,"
-        f" {vector_expression} <=> CAST(:vector AS vector) AS distance,"
-        f" row_number() OVER (ORDER BY {vector_expression} <=> CAST(:vector AS vector)) AS rank"
-        f" FROM chunks c WHERE c.index_version_id = '{version}' AND {in_groups}{filters}"
-        f" ORDER BY {vector_expression} <=> CAST(:vector AS vector) LIMIT :candidates)"
-    ]
-    if not query.keywords:
-        return _CandidateParts(
-            ctes=ctes,
-            joined="vec",
-            chunk_id="vec.id",
-            score=f"1.0 / ({_RRF_RANK_CONSTANT} + vec.rank)",
-            keyword_rank="CAST(NULL AS bigint)",
-            keyword_score="CAST(NULL AS float8)",
-        )
-    ctes.append(
-        "kw AS (SELECT c.id,"
-        " ts_rank_cd(c.keywords, q.query) AS relevance,"
-        " row_number() OVER (ORDER BY ts_rank_cd(c.keywords, q.query) DESC, c.id) AS rank"
-        " FROM chunks c, to_tsquery('simple', :keywords) AS q(query)"
-        f" WHERE c.index_version_id = '{version}' AND c.keywords @@ q.query"
-        f" AND {in_groups}{filters}"
-        " ORDER BY ts_rank_cd(c.keywords, q.query) DESC, c.id LIMIT :candidates)"
-    )
-    return _CandidateParts(
-        ctes=ctes,
-        joined="vec FULL OUTER JOIN kw ON vec.id = kw.id",
-        chunk_id="COALESCE(vec.id, kw.id)",
-        score=(
-            f"COALESCE(1.0 / ({_RRF_RANK_CONSTANT} + vec.rank), 0)"
-            f" + COALESCE(1.0 / ({_RRF_RANK_CONSTANT} + kw.rank), 0)"
-        ),
-        keyword_rank="kw.rank",
-        keyword_score="kw.relevance::float8",
-    )
-
-
-def _final_select(query: SearchQuery, extra_columns: str, order_by: str) -> str:
-    """합친 `fused` CTE에 조각, 문서, 원천, 그룹의 칸을 붙이고 질의한 버전이 현재 버전인지 읽는
-    마지막 `SELECT`. 후보가 없어도 `is_current`를 읽도록 한 줄은 늘 나온다.
-
-    지움 표시가 선 원천의 조각은 안쪽 `JOIN`에서 빠진다(원천을 지운 순간부터 그 원천의 문서는 지워진
-    문서로 읽힌다. 후보를 뽑는 질의는 조각 표만 읽는다). 안쪽 결과를 `LEFT JOIN`으로 붙여 한 줄을
-    늘 내므로 후보가 모두 빠져도 `is_current`를 읽는다. `order_by`는 안쪽 칸 이름(`r.`)으로
-    적는다."""
-    return (
-        f" SELECT (SELECT current_index_version_id = '{query.index_version_id}'"
-        f" FROM knowledge_bases WHERE id = '{query.knowledge_base_id}') AS is_current, r.*"
-        " FROM (SELECT 1) AS one LEFT JOIN ("
-        "SELECT c.id, c.document_id, s.name AS source, d.key, d.title, c.text, c.location,"
-        " c.updated_at, c.effective_date, c.access_groups, d.metadata, f.score,"
-        " c.group_id, g.name AS group_name"
-        + extra_columns
-        + " FROM fused f JOIN chunks c ON c.id = f.id"
-        " JOIN documents d ON d.id = c.document_id"
-        " JOIN groups g ON g.id = c.group_id"
-        " JOIN sources s ON s.id = d.source_id AND s.deleted_at IS NULL"
-        ") r ON true"
-        f" ORDER BY {order_by}"
-    )
-
-
-def search_sql(query: SearchQuery) -> str:
-    """후보를 모으는 문장. 매개변수는 `:vector`, `:candidates`, 키워드가 있을 때의 `:keywords`다."""
-    parts = _candidate_parts(query)
-    fused = (
-        f"fused AS (SELECT {parts.chunk_id} AS id, ({parts.score})::float8 AS score"
-        f" FROM {parts.joined} ORDER BY score DESC, id LIMIT :candidates)"
-    )
-    return f"WITH {', '.join([*parts.ctes, fused])}" + _final_select(
-        query, "", "r.score DESC NULLS LAST, r.id"
-    )
-
-
-def diagnosis_sql(query: SearchQuery, scan: CandidateScan) -> str:
-    """진단용 문장. 벡터와 키워드 후보의 합집합을 자르지 않고 단계마다의 순위와 점수를 싣는다.
-    점수가 같은 줄은 `search_sql`과 같은 규칙(조각 id 순)으로 끊어 `fused_rank`를 매긴다. 매개변수는
-    `search_sql`과 같다.
-
-    글 앞에 `scan`을 적은 주석을 붙인다. 계획을 고르는 `enable_indexscan`은 `SET LOCAL`이라 문장
-    글에 나타나지 않는다. psycopg는 같은 문장을 다섯 번 넘게 돌리면 서버에 준비시키고 서버는 그 뒤
-    일반 계획을 쓰는데, 일반 계획은 그 설정이 바뀌어도 다시 짜지 않는다. 두 계획이 같은 글을 쓰면
-    한쪽 계획이 다른 쪽 호출에 눌러앉아 `EXACT`가 색인을 탄다(같은 연결에서 번갈아 불러 재현했다).
-    주석이 다르면 서버가 다른 문장으로 준비시켜 계획이 `scan`마다 따로 굳는다."""
-    parts = _candidate_parts(query)
-    scored = (
-        f"scored AS (SELECT {parts.chunk_id} AS id, ({parts.score})::float8 AS score,"
-        f" vec.rank AS vector_rank, {parts.keyword_rank} AS keyword_rank,"
-        " (1 - vec.distance)::float8 AS vector_score,"
-        f" {parts.keyword_score} AS keyword_score FROM {parts.joined})"
-    )
-    fused = (
-        "fused AS (SELECT id, score, vector_rank, keyword_rank, vector_score, keyword_score,"
-        " row_number() OVER (ORDER BY score DESC, id) AS fused_rank FROM scored)"
-    )
-    return (
-        f"/* scan={scan.value} */ WITH {', '.join([*parts.ctes, scored, fused])}"
-        + _final_select(
-            query,
-            ", c.ordinal, f.vector_rank, f.keyword_rank, f.fused_rank,"
-            " f.vector_score, f.keyword_score",
-            "r.fused_rank NULLS LAST, r.id",
-        )
-    )
-
-
 def _filter_conditions(search_filter: SearchFilter) -> str:
-    """사용자가 주는 필터를 두 쪽의 `WHERE`에 더하는 조건. 값은 모두 매개변수이고 필터가 비면 빈
-    글이다. 그룹 집합의 방어 조건은 필터가 아니라 늘 든다."""
+    """사용자가 주는 필터를 확인하는 문장의 `WHERE`에 더하는 조건. 값은 모두 매개변수이고 필터가
+    비면 빈 글이다. 그룹 집합의 방어 조건은 필터가 아니라 늘 든다."""
     conditions: list[str] = []
     if search_filter.group_ids is not None:
         conditions.append("c.group_id = ANY(CAST(:group_ids AS uuid[]))")
@@ -428,16 +264,6 @@ def _filter_conditions(search_filter: SearchFilter) -> str:
     if search_filter.updated_before is not None:
         conditions.append("c.updated_at < :updated_before")
     return "".join(f" AND {condition}" for condition in conditions)
-
-
-def _search_parameters(query: SearchQuery) -> dict[str, object]:
-    parameters: dict[str, object] = {
-        "vector": _vector_literal(query.vector),
-        "candidates": query.candidates,
-    }
-    if query.keywords:
-        parameters["keywords"] = _tsquery(query.keywords)
-    return {**parameters, **_filter_parameters(query.filter)}
 
 
 def _filter_parameters(search_filter: SearchFilter) -> dict[str, object]:
@@ -454,9 +280,10 @@ def _filter_parameters(search_filter: SearchFilter) -> dict[str, object]:
 
 def _confirm_sql(search_filter: SearchFilter) -> str:
     """검색 저장소에서 받은 조각을 확인하고 글을 읽는 문장(qdrant-search 명세 "검색 한 번의 차례").
-    Qdrant에서 받은 조각을 내도 되는지 가리는 조건은 이 문장 한 곳에 있다. 옛 PostgreSQL 검색(부르는
-    곳이 없고 qdrant-search 19가 지운다)은 자기 문장을 쓴다. 매개변수는 `:version`,
-    `:knowledge_base`, `:chunk_ids`와 `_filter_conditions`의 것이다.
+    Qdrant에서 받은 조각을 내도 되는지 가리는 조건은 이 문장 한 곳에 있다. 지식베이스에 지금 든
+    그룹의 조각만 지나고(볼 수 없는 문서의 조각을 내지 않는 방어 조건이다. 원칙 V), 지움 표시가 선
+    원천의 조각은 지나지 않는다. 매개변수는 `:version`, `:knowledge_base`, `:chunk_ids`와
+    `_filter_conditions`의 것이다.
 
     받은 UUID마다 조각 표를 따로 찾는다. `OFFSET 0`이 안쪽 질의를 바깥에 합치지 않게 막으므로,
     버전 같은 조건을 보고 그 버전의 조각을 모두 읽는 계획을 고를 수 없다. 조각이 20,000개면 통계가
@@ -544,11 +371,9 @@ def _keyword_vector(keyword_text: str) -> sa.ColumnElement[object]:
     return sa.func.to_tsvector(sa.literal_column("'simple'"), sa.cast(keyword_text, sa.Text))
 
 
-def _sql_literal(value: object) -> str:
-    """일반 계획을 보는 시험용 문장에 매개변수 값을 박는다. 값은 이 모듈이 만든 글과 정수뿐이다."""
-    if isinstance(value, int):
-        return str(value)
-    return "'" + str(value).replace("'", "''") + "'"
+def _sql_literal(value: str) -> str:
+    """일반 계획을 보는 시험용 문장에 매개변수 값을 박는다. 값은 UUID와 UUID 배열의 글뿐이다."""
+    return "'" + value.replace("'", "''") + "'"
 
 
 def _unbuilt_failure(index_version_id: UUID) -> tuple[sa.ColumnElement[bool], ...]:
@@ -570,23 +395,6 @@ def _unbuilt_failure(index_version_id: UUID) -> tuple[sa.ColumnElement[bool], ..
 class PostgresVectorIndex:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
-
-    async def create_version_index(self, version: IndexVersion) -> None:
-        # DDL은 바인딩 값을 받지 못한다. 차원은 정수, 버전은 UUID라 문자열에 바깥 글이 끼지 않는다.
-        await self._connection.execute(
-            sa.text(
-                f'CREATE INDEX "{version_index_name(version.id)}" ON chunks'
-                f" USING hnsw ((embedding::vector({version.embedding_dimensions}))"
-                " vector_cosine_ops)"
-                f" WHERE index_version_id = '{version.id}'"
-            )
-        )
-
-    async def has_version_index(self, index_version_id: UUID) -> bool:
-        found = await self._connection.scalar(
-            sa.select(sa.func.to_regclass(version_index_name(index_version_id)).is_not(None))
-        )
-        return bool(found)
 
     async def delete_chunks_outside_groups(
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
@@ -989,8 +797,7 @@ class PostgresVectorIndex:
     async def _share_versions(self, condition: sa.ColumnElement[bool]) -> None:
         """버전 행을 ID 순으로 함께 읽는 잠금으로 잡는다. 조각을 고치는 메서드는 조각 표를 쓰기 전에
         표시를 남길 버전 행을 이것으로 잡는다. 조각을 먼저 쓰고 버전 행을 기다리면, 버전 행을 잡은
-        채 조각 표를 기다리는 일(조각을 옮기는 문서 삭제, 색인을 만드는 재색인 시작)과 서로를
-        기다린다."""
+        채 그 조각의 행을 기다리는 일(조각을 옮기는 문서 삭제)과 서로를 기다린다."""
         versions = tables.index_versions
         await self._connection.execute(
             sa.select(versions.c.id)
@@ -1259,6 +1066,46 @@ class PostgresVectorIndex:
                 marks.c.document_id == document_id,
                 marks.c.index_version_id == index_version_id,
             )
+        )
+
+    async def read_copy_report(self, index_version_id: UUID) -> CopyVersionReport:
+        copies = tables.search_copies
+        marks = tables.search_copy_marks
+        chunks = tables.chunks
+        row = (
+            await self._connection.execute(
+                sa.select(copies).where(copies.c.index_version_id == index_version_id)
+            )
+        ).one_or_none()
+        filling = sa.select(marks.c.document_id).where(
+            marks.c.index_version_id == index_version_id, marks.c.left_by_filling
+        )
+        counted = (
+            await self._connection.execute(
+                sa.select(
+                    sa.func.count().label("chunks"),
+                    sa.func.count().filter(chunks.c.document_id.in_(filling)).label("unfilled"),
+                )
+                .select_from(chunks)
+                .where(chunks.c.index_version_id == index_version_id)
+            )
+        ).one()
+        oldest: datetime | None = await self._connection.scalar(
+            sa.select(sa.func.min(marks.c.first_marked_at)).where(
+                marks.c.index_version_id == index_version_id
+            )
+        )
+        rejection: str | None = None if row is None else row.rejection_code
+        return CopyVersionReport(
+            format_version=None if row is None else row.format_version,
+            fill_started_at=None if row is None else row.fill_started_at,
+            collection_created_at=None if row is None else row.collection_created_at,
+            filled_at=None if row is None else row.filled_at,
+            rejection=None if rejection is None else CopyFailureReason(rejection),
+            chunk_count=counted.chunks,
+            unfilled_chunk_count=counted.unfilled,
+            marks=await self.count_copy_marks(index_version_id),
+            oldest_marked_at=oldest,
         )
 
     async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
@@ -1709,33 +1556,6 @@ class PostgresVectorIndex:
             )
         )
 
-    async def _set_local(self, name: str, value: str) -> None:
-        await self._connection.execute(sa.select(sa.func.set_config(name, value, sa.true())))
-
-    async def _apply_search_settings(self, query: SearchQuery) -> None:
-        """검색 문장과 진단 문장이 함께 거는 HNSW 설정. 트랜잭션 안에서만 바꾼다."""
-        # `hnsw.ef_search`의 기본 40은 후보 50개를 채우지 못한다(명세 "검색 흐름").
-        await self._set_local("hnsw.ef_search", str(query.candidates))
-        if query.filter.is_active:
-            # 필터가 좁으면 색인 스캔이 후보 수를 채우기 전에 끝난다. 반복 스캔이 더 읽게 한다.
-            await self._set_local("hnsw.iterative_scan", "relaxed_order")
-
-    @asynccontextmanager
-    async def _scan_plan(self, scan: CandidateScan) -> AsyncGenerator[None]:
-        """`EXACT`이면 몸통이 도는 동안 색인 스캔을 꺼 HNSW 색인을 쓰지 않는 계획을 고르게 한다.
-        `SET LOCAL`은 트랜잭션이 끝날 때까지 남으므로 몸통이 끝나면 끄기 전 값으로 되돌려, 같은
-        트랜잭션에서 뒤에 부른 검색이 HNSW 계획을 쓰게 한다. 몸통에서 데이터베이스 오류가 나면
-        트랜잭션이 어차피 되돌려지므로 되돌리지 않고 오류를 그대로 올린다."""
-        if scan is CandidateScan.INDEX:
-            yield
-            return
-        previous = str(
-            await self._connection.scalar(sa.select(sa.func.current_setting("enable_indexscan")))
-        )
-        await self._set_local("enable_indexscan", "off")
-        yield
-        await self._set_local("enable_indexscan", previous)
-
     async def list_confirmed_chunks(self, check: ChunkCheck) -> ConfirmedChunks:
         result = await self._connection.execute(
             sa.text(_confirm_sql(check.filter)), _confirm_parameters(check)
@@ -1801,85 +1621,6 @@ class PostgresVectorIndex:
         rows = await self._connection.execute(sa.union(rejected, failed))
         return [CopyFailureReason(row.reason) for row in rows]
 
-    async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
-        await self._apply_search_settings(query)
-        result = await self._connection.execute(
-            sa.text(search_sql(query)), _search_parameters(query)
-        )
-        rows = result.mappings().all()
-        is_current: bool = rows[0]["is_current"] is True
-        hits = tuple(self._hit(row) for row in rows if row["id"] is not None)
-        return SearchCandidates(is_current=is_current, hits=hits)
-
-    async def diagnose_candidates(
-        self, query: SearchQuery, *, scan: CandidateScan
-    ) -> SearchDiagnosis:
-        await self._apply_search_settings(query)
-        async with self._scan_plan(scan):
-            result = await self._connection.execute(
-                sa.text(diagnosis_sql(query, scan)), _search_parameters(query)
-            )
-            rows = result.mappings().all()
-        is_current: bool = rows[0]["is_current"] is True
-        lines = tuple(self._diagnosed_hit(row) for row in rows if row["id"] is not None)
-        return SearchDiagnosis(is_current=is_current, hits=lines)
-
-    async def explain_diagnosis(self, query: SearchQuery, *, scan: CandidateScan) -> str:
-        """진단 문장의 계획을 글로 낸다. 시험이 `scan`마다 버전의 HNSW 부분 색인을 쓰는지 본다.
-        `INDEX`는 작은 표에서도 색인을 고르게 `explain_search`처럼 순차 스캔을 끄고 트랜잭션이
-        끝날 때까지 그대로 둔다. `EXACT`는 실제 호출과 같은 설정으로 계획을 보려고 순차 스캔을
-        끄지 않는다. 그래서 `INDEX`의 계획을 본 뒤 같은 트랜잭션에서 `EXACT`의 계획을 보면 안
-        된다."""
-        if scan is CandidateScan.INDEX:
-            await self._connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
-        async with self._scan_plan(scan):
-            rows = await self._connection.execute(
-                sa.text("EXPLAIN " + diagnosis_sql(query, scan)), _search_parameters(query)
-            )
-            plan = "\n".join(row[0] for row in rows)
-        return plan
-
-    async def explain_search(self, query: SearchQuery) -> str:
-        """검색 문장의 계획을 글로 낸다. 시험이 버전의 HNSW 부분 색인을 쓰는지 본다. 작은 표에서도
-        색인을 고르게 순차 스캔을 끈다."""
-        await self._connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
-        rows = await self._connection.execute(
-            sa.text("EXPLAIN " + search_sql(query)), _search_parameters(query)
-        )
-        return "\n".join(row[0] for row in rows)
-
-    async def explain_search_generic(self, query: SearchQuery) -> str:
-        """`explain_search`와 같되 매개변수를 모르는 일반 계획이다. 같은 문장을 다섯 번 넘게 돌려
-        서버가 준비시킨 뒤에 고르는 계획이 이것이다."""
-        await self._connection.execute(sa.text("SET LOCAL enable_seqscan = off"))
-        parameters = _search_parameters(query)
-        types = {"vector": "text", "candidates": "int", "keywords": "text"}
-        statement = search_sql(query)
-        for position, name in enumerate(parameters, start=1):
-            statement = re.sub(rf"(?<!:):{name}\b", f"${position}", statement)
-        await self._connection.execute(sa.text("SET LOCAL plan_cache_mode = force_generic_plan"))
-        declared = ", ".join(types[name] for name in parameters)
-        await self._connection.execute(
-            sa.text(f"PREPARE explain_search({declared}) AS {statement}")
-        )
-        arguments = ", ".join(_sql_literal(value) for value in parameters.values())
-        rows = await self._connection.execute(
-            sa.text(f"EXPLAIN EXECUTE explain_search({arguments})")
-        )
-        return "\n".join(row[0] for row in rows)
-
-    @classmethod
-    def _diagnosed_hit(cls, row: sa.RowMapping) -> DiagnosedHit:
-        return DiagnosedHit(
-            hit=cls._hit(row),
-            ordinal=row["ordinal"],
-            vector_rank=row["vector_rank"],
-            keyword_rank=row["keyword_rank"],
-            fused_rank=row["fused_rank"],
-            vector_score=row["vector_score"],
-            keyword_score=row["keyword_score"],
-        )
-
     @staticmethod
     def _confirmed_chunk(row: sa.RowMapping) -> ConfirmedChunk:
         return ConfirmedChunk(
@@ -1897,23 +1638,4 @@ class PostgresVectorIndex:
             group_id=row["group_id"],
             group=row["group_name"],
             ordinal=row["ordinal"],
-        )
-
-    @staticmethod
-    def _hit(row: sa.RowMapping) -> SearchHit:
-        return SearchHit(
-            chunk_id=row["id"],
-            document_id=row["document_id"],
-            source=row["source"],
-            key=row["key"],
-            title=row["title"],
-            text=row["text"],
-            location=_location(row["location"]),
-            updated_at=row["updated_at"],
-            effective_date=row["effective_date"],
-            access_groups=tuple(row["access_groups"]),
-            metadata=row["metadata"],
-            group_id=row["group_id"],
-            group=row["group_name"],
-            rrf_score=row["score"],
         )

@@ -208,7 +208,6 @@ async def _seed(engine: AsyncEngine) -> tuple[PostgresUnitOfWork, dict[str, UUID
                     make_index_version(knowledge_base, status), embedding_dimensions=DIMENSIONS
                 )
                 await transaction.catalog.add_index_version(version)
-                await transaction.index.create_version_index(version)
                 if status is IndexVersionStatus.CURRENT:
                     await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
                 versions[name if status is IndexVersionStatus.CURRENT else name + "+"] = version

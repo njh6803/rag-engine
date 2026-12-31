@@ -1,0 +1,8 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+조각 넣기 15.6초
+HNSW 색인 만들기 176.3초
+조각 100000개, 1024차원
+색인 ix_chunks_keywor... 크기 14 MB
+색인 ix_chunks_hnsw_0... 크기 781 MB
+0018 올리기 0.068초
+남은 GIN·HNSW 색인 0개

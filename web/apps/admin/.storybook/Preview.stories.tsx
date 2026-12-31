@@ -1,9 +1,11 @@
 // 관리자 페이지 미리보기의 판정 스토리. 스토리 테스트 프로젝트가 고른 창 폭이 닿았는지와, 미리보기가 스토리마다 localStorage
-// 를 비우는지 본다(preview.tsx). 사진 비교는 판정 스토리를 찍지 않는다.
+// 를 비우는지 본다(preview.tsx). 그래프 라이브러리의 class 는 그래프 부품의 범위 안에서만 판정을 지나는지도 본다. 사진 비교는
+// 판정 스토리를 찍지 않는다.
 //
 // 저장소의 두 스토리는 한 파일 안의 차례(쓰기 → 보기)에 기댄다. 차례가 바뀌면 보기가 비었다고 초록이 되지 않게, 쓰기가
 // 먼저 돌았다는 표지를 sessionStorage(미리보기가 비우지 않는다)에 남기고 보기가 그것부터 본다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { judgeClasses } from "@rag-engine/ui/storybook";
 import { expect } from "storybook/test";
 import type { ViewportKey } from "./viewports";
 
@@ -70,5 +72,29 @@ export const StorageCleared: Story = {
     );
     sessionStorage.removeItem(KEY);
     await expect(localStorage.getItem(KEY)).toBeNull();
+  },
+};
+
+/** 그래프 부품이 두른 범위 안에서는 Recharts 가 붙이는 class 가 규칙 없이도 판정을 지난다. */
+export const ChartClassesInside: Story = {
+  render: () => (
+    <div data-chart-library="recharts" className="text-body">
+      <span className="recharts-wrapper xAxis">그래프</span>
+    </div>
+  ),
+};
+
+/** 같은 class 를 범위 밖의 부품이 쓰면 여전히 오류다. 일부러 그린 것이라 planted 다. */
+export const ChartClassesOutside: Story = {
+  tags: ["planted"],
+  render: () => (
+    <div className="text-body">
+      <span className="recharts-wrapper xAxis">그래프 밖</span>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(() => {
+      judgeClasses(canvasElement);
+    }).toThrow("규칙 없는 클래스 recharts-wrapper, 규칙 없는 클래스 xAxis");
   },
 };

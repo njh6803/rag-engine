@@ -9,7 +9,10 @@
 
 1. 낡은 `.partial`을 먼저 치운다. 치우지 못해도 묶음은 쓴다(쓰지 못해도 치운 것은 그대로다).
 2. 점검과 사실 칸 읽기를 함께 돌린다. 데이터베이스 연결이 먼저이고 마이그레이션이 이어서 돌며,
-   지식베이스 보고를 읽는 일(색인 점검과 사실 칸 `knowledge_bases`가 나눠 쓴다)과 사실 칸 읽기
+   Qdrant 연결 점검(`app/diag_qdrant.py`)은 데이터베이스를 기다리지 않고 Qdrant에 먼저 묻고, 적힌
+   까닭이 더 필요할 때만 지식베이스 보고를 기다린다.
+   지식베이스 보고를 읽는 일(색인 점검, 사실 칸 `knowledge_bases`, Qdrant 연결 점검이 나눠
+   쓴다)과 사실 칸 읽기
    셋(검색 지연, 로그인 기록, 작업 대기열)과 원천을 읽는 일은 그 둘의 결과를 기다려 읽어도 되는지
    본 뒤에 읽는다. 원천은 한 번만 읽고 원천 폴더 점검과 사실 칸 `sources`가 그 결과를 함께 쓴다.
    임베딩 서버와 리랭커 점검(`app/diag_service_checks.py`)도 그 둘의 결과를 받아 돌고, 막히면
@@ -31,10 +34,10 @@
 `table_read_block`이 낸다. 사실 칸 셋은 `_guarded_fact`가, 원천을 읽는 일은 `app/diag_sources.py`의
 `read_sources`가 연결과 마이그레이션의 태스크를 받아 그 결과로 부른다. 지식베이스 보고를 읽는
 `_read_knowledge_bases`도 같은 판정으로 읽을지 가르고, 읽은 결과(`KnowledgeBaseRead`)를 색인
-점검(`_check_index`)과 사실 칸 `knowledge_bases`가 나눠 쓴다. 보고를 한 번만 읽으므로 점검과
-사실 칸이 서로 다른 답을 내지 않는다. 읽지 못한 사실 칸에는 값 대신 까닭(`{"unavailable": ...}`)을
-적는다. 임베딩 서버와 리랭커 점검은 `_read_block`으로 같은 판정을 받는다. 뒤에 더할 읽기와
-점검이 같은 방식으로 부른다.
+점검(`_check_index`)과 사실 칸 `knowledge_bases`와 Qdrant 연결 점검(`check_qdrant`)이 나눠 쓴다.
+보고를 한 번만 읽으므로 셋이 서로 다른 답을 내지 않는다. 읽지 못한 사실 칸에는 값 대신
+까닭(`{"unavailable": ...}`)을 적는다. 임베딩 서버와 리랭커 점검은 `_read_block`으로 같은 판정을
+받는다. 뒤에 더할 읽기와 점검이 같은 방식으로 부른다.
 
 예외의 글은 묶음, 돌려주는 값, 로그 어디에도 싣지 않는다. 남기는 것은 점검의 이름과 예외의 클래스
 이름뿐이다(원칙 V). 점검을 끝내지 못한 일의 로그는 부르는 쪽(어댑터 층)이 남긴다. 묶음을 썼으면
@@ -71,6 +74,7 @@ from rag_engine.app.diag_index import (
     index_check,
     knowledge_bases_fact_of,
 )
+from rag_engine.app.diag_qdrant import check_qdrant
 from rag_engine.app.diag_service_checks import check_embedding, check_reranker
 from rag_engine.app.diag_sources import SourcesCheck, SourcesRead, read_sources
 from rag_engine.domain.diag_activity import (
@@ -111,6 +115,7 @@ from rag_engine.domain.ports import (
     DiagActivityReader,
     DiagBundleFolder,
     SchemaRevisionReader,
+    SearchCopyProbe,
     ServiceAddressReader,
     ServiceReach,
     SourceSnapshotReader,
@@ -144,9 +149,11 @@ class CreateDiagBundleDeps:
     `activity`는 검색 지연, 로그인 기록, 작업 대기열을 읽는 포트다. `sources`는 원천과 원천마다의
     동기화 기록을 읽는 포트이고 `connectors`는 원천의 연결 확인을 돌리는 포트다(커넥터 레지스트리가
     그대로 맞는다). `knowledge_base_reports`는 지식베이스 보고를 읽는 일이다. 대시보드와
-    지식베이스 화면이 쓰는 유스케이스(`list_knowledge_base_reports`)를 그대로 묶어 넘겨 화면과
-    묶음이 다른 답을 내지 않게 한다. `addresses`는 임베딩 서버와 리랭커의 주소를 지식베이스에서
-    읽는 포트이고, `default_embedding_url`과 `default_reranker_url`은 그 주소를 읽지 못할 때 물러날
+    지식베이스 화면과 같은 보고에 검색 사본을 더 읽는 유스케이스
+    (`list_knowledge_base_reports_with_search_copy`)를 묶어 넘겨 화면과 묶음이 다른 답을 내지 않게
+    한다. `addresses`는 임베딩 서버와 리랭커의 주소를 지식베이스에서
+    읽는 포트이고, `search_copy`는 Qdrant에 물어 보는 검색 사본의 포트다(호스트와 포트와 버전만
+    묶음에 실린다). `default_embedding_url`과 `default_reranker_url`은 그 주소를 읽지 못할 때 물러날
     설정의 주소다. `admin_page_url`은 서버에서 관리자 페이지 컨테이너에 닿는 설정의 주소이고
     `settings`는 분류를 거친 설정이다(`adapters/diag_settings.py`가 만든다). `release`는
     `--version`이 찍는 줄이다. `clock`은 지금 시각을 내는 함수다."""
@@ -160,6 +167,7 @@ class CreateDiagBundleDeps:
     knowledge_base_reports: KnowledgeBaseReports
     migration_chain: Sequence[str]
     addresses: ServiceAddressReader
+    search_copy: SearchCopyProbe
     database_url: str
     default_embedding_url: str | None
     default_reranker_url: str | None
@@ -336,9 +344,9 @@ async def _run_checks(
     """점검과 데이터베이스를 읽는 사실 칸을 함께 돌려 결과를 모은다. 점검은 점검의 차례대로, 사실
     칸은 이름과 값의 짝으로 모은다. 데이터베이스 연결이 먼저이고 마이그레이션은 그 결과를 받아
     이어서 돌며, 사실 칸은 둘의 결과를 받아 읽어도 되는지 본 뒤 읽는다. 색인 점검과 사실 칸
-    `knowledge_bases`는 지식베이스 보고를 한 번 읽고 나눠 쓰고, 원천 폴더 점검과 사실 칸
-    `sources`는 원천을 한 번 읽고 나눠 쓴다. 임베딩 서버와 리랭커 점검은 연결과 마이그레이션의
-    결과를 받아 이어서 돈다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실
+    `knowledge_bases`와 Qdrant 연결 점검은 지식베이스 보고를 한 번 읽고 나눠 쓰고, 원천 폴더 점검과
+    사실 칸 `sources`는 원천을 한 번 읽고 나눠 쓴다. 임베딩 서버와 리랭커 점검은 연결과
+    마이그레이션의 결과를 받아 이어서 돈다. 생성 전체의 한도가 지나면 끝내지 못한 점검과 사실
     칸을 `timed_out`으로 적고 그 호출은 취소하되 기다리지 않는다. 원천 폴더 점검만은 그때까지 본
     원천의 결과를 남긴다."""
     database: _CheckTask = asyncio.create_task(
@@ -374,6 +382,12 @@ async def _run_checks(
     knowledge_bases = asyncio.create_task(
         _read_knowledge_bases(deps, database, migration, limits.read)
     )
+    qdrant: _CheckTask = asyncio.create_task(
+        _guarded(
+            CheckName.QDRANT,
+            lambda: check_qdrant(deps.search_copy, knowledge_bases, limit_seconds=limits.check),
+        )
+    )
     index: _CheckTask = asyncio.create_task(
         _guarded(CheckName.INDEX, lambda: _check_index(knowledge_bases))
     )
@@ -398,6 +412,7 @@ async def _run_checks(
     named = [
         (CheckName.DATABASE, database),
         (CheckName.MIGRATION, migration),
+        (CheckName.QDRANT, qdrant),
         (CheckName.INDEX, index),
         (CheckName.EMBEDDING, embedding),
         (CheckName.RERANKER, reranker),
@@ -410,6 +425,7 @@ async def _run_checks(
                 database,
                 migration,
                 knowledge_bases,
+                qdrant,
                 index,
                 embedding,
                 reranker,
@@ -426,6 +442,7 @@ async def _run_checks(
             database,
             migration,
             knowledge_bases,
+            qdrant,
             index,
             embedding,
             reranker,
@@ -665,10 +682,10 @@ async def _read_knowledge_bases(
     read_limit: float,
 ) -> KnowledgeBaseRead:
     """연결과 마이그레이션 점검이 끝나기를 기다린 뒤, 제품의 표를 읽어도 되면 지식베이스 보고를
-    한 번 읽는다. 색인 점검과 사실 칸이 이 결과를 나눠 쓴다. 두 점검 태스크는 `_check_migration`처럼
-    `shield`로 기다린다. 이 읽기만 취소돼도 다른 점검의 결과가 취소되지 않게 하는 방어다. 지금은
-    생성 전체의 한도가 모든 태스크를 함께 취소하므로 있든 없든 결과가 같다. 읽는 일이 한도를
-    넘기면 `ReadTimedOut`이고, 읽다 낸 오류는 그대로 올라온다."""
+    한 번 읽는다. 색인 점검과 사실 칸과 Qdrant 연결 점검이 이 결과를 나눠 쓴다. 두 점검 태스크는
+    `_check_migration`처럼 `shield`로 기다린다. 이 읽기만 취소돼도 다른 점검의 결과가 취소되지 않게
+    하는 방어다. 지금은 생성 전체의 한도가 모든 태스크를 함께 취소하므로 있든 없든 결과가 같다. 읽는
+    일이 한도를 넘기면 `ReadTimedOut`이고, 읽다 낸 오류는 그대로 올라온다."""
     connection, _ = await asyncio.shield(database)
     migrated, _ = await asyncio.shield(migration)
     blocked = table_read_block(connection, migrated)

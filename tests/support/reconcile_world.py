@@ -122,19 +122,14 @@ async def claim_reconcile(pipeline: Pipeline, knowledge_base_id: UUID | None) ->
     return await pipeline.claim()
 
 
-async def version_without_index(pipeline: Pipeline, status: IndexVersionStatus) -> IndexVersion:
-    """그 지식베이스의 버전 하나를 벡터 색인 없이 더한다."""
+async def add_version(pipeline: Pipeline, status: IndexVersionStatus) -> IndexVersion:
+    """그 지식베이스의 버전 하나를 더한다."""
     version = replace(
         make_index_version(pipeline.knowledge_base, status), embedding_dimensions=DIMENSIONS
     )
     async with pipeline.unit_of_work.begin() as transaction:
         await transaction.catalog.add_index_version(version)
     return version
-
-
-async def has_index(pipeline: Pipeline, version: IndexVersion) -> bool:
-    async with pipeline.unit_of_work.begin() as transaction:
-        return await transaction.index.has_version_index(version.id)
 
 
 async def queued_index_job_documents(pipeline: Pipeline) -> list[UUID]:

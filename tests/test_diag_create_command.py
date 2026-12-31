@@ -162,7 +162,7 @@ def test_명령은_설정의_관리자_페이지_주소로_닿아_보고_분류�
     document = _document(_bundles(diag_dir)[0])
     checks = document["checks"]
     assert isinstance(checks, list)
-    admin_page = checks[6]
+    admin_page = checks[7]
     assert isinstance(admin_page, dict)
     assert (admin_page["name"], admin_page["status"], admin_page["code"]) == (
         "admin_page",
@@ -180,6 +180,91 @@ def test_명령은_설정의_관리자_페이지_주소로_닿아_보고_분류�
     assert isinstance(withheld, list)
     assert "RAG_DATABASE_URL" in withheld
     assert "SECRET-PASSWORD" not in json.dumps(document, ensure_ascii=False)
+
+
+def test_명령은_설정의_Qdrant_주소로_물어_보고_비밀_키를_싣지_않는다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _, _, err = _run(capfd, "create")
+
+    document = _document(_bundles(diag_dir)[0])
+    checks = document["checks"]
+    assert isinstance(checks, list)
+    qdrant = checks[2]
+    assert isinstance(qdrant, dict)
+    assert (qdrant["name"], qdrant["status"], qdrant["code"]) == (
+        "qdrant",
+        "problem",
+        "qdrant_unreachable",
+    )
+    assert qdrant["details"] == {
+        "host": "127.0.0.1",
+        "port": 1,
+        "stage": "refused",
+        "version": None,
+    }
+    assert "test-qdrant-key" not in json.dumps(document, ensure_ascii=False)
+    assert "test-qdrant-key" not in err
+
+
+def test_Qdrant가_키를_받지_않아도_보낸_키를_묶음과_출력에_싣지_않는다(
+    diag_dir: Path,
+    capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    qdrant_url: str,
+) -> None:
+    monkeypatch.setenv("RAG_QDRANT_URL", qdrant_url)
+    monkeypatch.setenv("RAG_QDRANT_API_KEY", "marker-wrong-qdrant-key")
+
+    _, out, err = _run(capfd, "create")
+
+    written = _bundles(diag_dir)[0].read_text(encoding="utf-8")
+    assert "qdrant_bad_key" in written
+    assert "marker-wrong-qdrant-key" not in written + out + err
+
+
+def test_Qdrant의_주소를_읽지_못하는_설치에서도_묶음을_쓴다(
+    diag_dir: Path, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_QDRANT_URL", "http://qdrant:abc")
+
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    checks = _document(_bundles(diag_dir)[0])["checks"]
+    assert isinstance(checks, list)
+    qdrant = checks[2]
+    assert isinstance(qdrant, dict)
+    assert (qdrant["code"], qdrant["details"]) == (
+        "qdrant_unreachable",
+        {"host": "", "port": 0, "stage": "other", "version": None},
+    )
+
+
+@pytest.mark.parametrize("content", [None, "PEM이 아닌 글"])
+def test_인증서_설정이_깨진_설치에서도_묶음을_쓴다(
+    diag_dir: Path,
+    capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    content: str | None,
+) -> None:
+    certificates = tmp_path / "certificates.pem"
+    if content is not None:
+        certificates.write_text(content, encoding="utf-8")
+    monkeypatch.setenv("SSL_CERT_FILE", str(certificates))
+
+    code, _, _ = _run(capfd, "create")
+
+    assert code == 0
+    checks = _document(_bundles(diag_dir)[0])["checks"]
+    assert isinstance(checks, list)
+    qdrant = checks[2]
+    assert isinstance(qdrant, dict)
+    assert (qdrant["code"], qdrant["details"]) == (
+        "qdrant_unreachable",
+        {"host": "", "port": 0, "stage": "other", "version": None},
+    )
 
 
 def test_시작_문구가_점검_결과보다_먼저_나온다(
@@ -219,7 +304,7 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
     assert document["sources"] == {"unavailable": "blocked_by_database"}
     checks = document["checks"]
     assert isinstance(checks, list)
-    assert len(checks) == 7
+    assert len(checks) == 8
     check = checks[0]
     assert isinstance(check, dict)
     assert check["name"] == "database"
@@ -234,14 +319,14 @@ def test_만든_묶음은_점검_결과_아래에_릴리스와_계약_버전을_
         "blocked_by_database",
     )
     assert blocked["details"] == {}
-    index = checks[2]
+    index = checks[3]
     assert isinstance(index, dict)
     assert (index["name"], index["status"], index["code"]) == (
         "index",
         "unchecked",
         "blocked_by_database",
     )
-    sources = checks[5]
+    sources = checks[6]
     assert isinstance(sources, dict)
     assert (sources["name"], sources["status"], sources["code"]) == (
         "sources",
@@ -268,7 +353,7 @@ def test_데이터베이스에_닿지_못하면_설정의_주소로_임베딩_�
     assert code == 0
     checks = _document(_bundles(diag_dir)[0])["checks"]
     assert isinstance(checks, list)
-    embedding, reranker = checks[3], checks[4]
+    embedding, reranker = checks[4], checks[5]
     assert isinstance(embedding, dict)
     assert isinstance(reranker, dict)
     assert embedding["code"] == "embedding_unreachable", f"임베딩 점검의 코드: {embedding['code']}"
@@ -323,7 +408,7 @@ def test_설정에_임베딩_주소가_있고_그_서버가_답하면_정상으�
             }
         ]
     }
-    for check in checks[3:5]:
+    for check in checks[4:6]:
         assert isinstance(check, dict)
         assert (check["status"], check["code"]) == ("ok", "ok")
         assert check["details"] == expected
@@ -343,7 +428,7 @@ def test_닿은_서버가_정상이_아닌_상태로_답하면_그_상태_코드
     ) in err.splitlines()
     checks = _document(_bundles(diag_dir)[0])["checks"]
     assert isinstance(checks, list)
-    embedding = checks[3]
+    embedding = checks[4]
     assert isinstance(embedding, dict)
     details = embedding["details"]
     assert isinstance(details, dict)
@@ -431,7 +516,7 @@ def test_데이터베이스에_닿으면_정상으로_찍는다(
     assert isinstance(details, dict)
     assert details["stage"] is None
     assert "[정상] 마이그레이션: 정상입니다." in err.splitlines()
-    embedding = check[3]
+    embedding = check[4]
     assert isinstance(embedding, dict)
     details_of_embedding = embedding["details"]
     assert isinstance(details_of_embedding, dict)
@@ -570,7 +655,7 @@ def test_데이터베이스_엔진을_만들지_못하는_주소여도_묶음을
     assert migration["details"] == {}
     # 마이그레이션을 확인하지 못했으니 제품의 표를 읽지 않고 색인 점검과 사실 칸이 막힌 것으로
     # 적힌다.
-    index = checks[2]
+    index = checks[3]
     assert isinstance(index, dict)
     assert (index["name"], index["status"], index["code"]) == (
         "index",
@@ -801,6 +886,7 @@ def test_로그에_묶음의_이름과_만든_길과_크기와_점검마다의_�
     assert [(e["check"], e["status"], e["code"]) for e in finished] == [
         ("database", "problem", "database_unreachable"),
         ("migration", "unchecked", "blocked_by_database"),
+        ("qdrant", "problem", "qdrant_unreachable"),
         ("index", "unchecked", "blocked_by_database"),
         ("embedding", "problem", "embedding_unreachable"),
         ("reranker", "unused", "unused"),
@@ -828,7 +914,7 @@ def test_로그에_원인_문장과_세부_사실을_남기지_않는다(
 def _index_check(folder: Path) -> Mapping[str, JsonValue]:
     checks = _document(_bundles(folder)[0])["checks"]
     assert isinstance(checks, list)
-    check = checks[2]
+    check = checks[3]
     assert isinstance(check, dict)
     return check
 

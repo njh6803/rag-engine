@@ -54,7 +54,7 @@ from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
-from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports_with_search_copy
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
@@ -501,11 +501,12 @@ def assemble_app(
             sources=PostgresSourceSnapshotReader(lambda: engine),
             connectors=registry,
             # 대시보드와 같은 보고를 읽어 화면과 묶음이 다른 답을 내지 않게 한다.
-            knowledge_base_reports=lambda: list_knowledge_base_reports(
+            knowledge_base_reports=lambda: list_knowledge_base_reports_with_search_copy(
                 unit_of_work, compute_index_elements
             ),
             migration_chain=revision_chain(),
             addresses=PostgresServiceAddressReader(lambda: engine),
+            search_copy=search_copy,
             database_url=settings.database_url,
             default_embedding_url=settings.default_embedding_url,
             default_reranker_url=settings.default_reranker_url,

@@ -71,19 +71,8 @@ old = '''    return tuple(dict.fromkeys(groups))'''
 new = '''    return None'''
 
 [[mutation]]
-name = "필터가 있어도 iterative_scan을 켜지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
-expect = "red"
-expect_output = ['''At index 1 diff: False != True''']
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        if query.filter.is_active:'''
-new = '''        if False:'''
-
-[[mutation]]
 name = "updated_before가 그 시각을 포함한다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
+tests = ["tests/adapters/test_vector_index_confirm.py"]
 expect = "red"
 expect_output = ['''Extra items in the left set:''']
 
@@ -94,7 +83,7 @@ new = '''        conditions.append("c.updated_at <= :updated_before")'''
 
 [[mutation]]
 name = "updated_after가 그 시각을 포함하지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py"]
+tests = ["tests/adapters/test_vector_index_confirm.py"]
 expect = "red"
 expect_output = ['''Extra items in the right set:''']
 

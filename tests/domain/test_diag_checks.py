@@ -43,6 +43,7 @@ SOURCE_PROBLEM_CODES = (
 
 _INDEX_CODES = (
     ResultCode.NO_CURRENT_VERSION,
+    ResultCode.SEARCH_COPY_NOT_READY,
     ResultCode.REINDEX_NEEDED,
     ResultCode.NO_DOCUMENTS,
 )
@@ -177,7 +178,7 @@ def test_모든_코드와_갈래와_만든_길의_조합이_빈_문장이나_채
             )
         except ValueError:
             # 사실이 꼭 필요한 코드를 사실 없이 불렀다. 사실이 있는 조합이 같은 코드를 덮는다.
-            if code is ResultCode.DATABASE_UNREACHABLE:
+            if code in (ResultCode.DATABASE_UNREACHABLE, ResultCode.QDRANT_UNREACHABLE):
                 assert reason is None, label
             elif code in (*SOURCE_PROBLEM_CODES, *_INDEX_CODES):
                 assert not names, label
@@ -399,6 +400,11 @@ def test_모든_결과_코드는_점검의_상태가_있다() -> None:
         ResultCode.EMBEDDING_UNREACHABLE: CheckStatus.PROBLEM,
         ResultCode.RERANKER_UNREACHABLE: CheckStatus.PROBLEM,
         ResultCode.ADMIN_PAGE_UNREACHABLE: CheckStatus.PROBLEM,
+        ResultCode.QDRANT_UNREACHABLE: CheckStatus.PROBLEM,
+        ResultCode.QDRANT_BAD_KEY: CheckStatus.PROBLEM,
+        ResultCode.QDRANT_NO_SPACE: CheckStatus.PROBLEM,
+        ResultCode.QDRANT_REJECTED: CheckStatus.PROBLEM,
+        ResultCode.SEARCH_COPY_NOT_READY: CheckStatus.PROBLEM,
     }
 
 
@@ -526,15 +532,19 @@ def test_색인_점검의_이름과_화면_이름과_결과_코드의_글자() -
     assert CHECK_SCREEN_NAMES[CheckName.INDEX] == "색인"
     assert {code.value for code in _INDEX_CODES} == {
         "no_current_version",
+        "search_copy_not_ready",
         "reindex_needed",
         "no_documents",
     }
 
 
-def test_점검의_차례는_연결_마이그레이션_색인_임베딩_리랭커_원천_폴더_관리자_페이지다() -> None:
+def test_점검의_차례는_연결_마이그레이션_Qdrant_색인_임베딩_리랭커_원천_폴더_관리자_페이지다() -> (
+    None
+):
     assert [name.value for name in CheckName] == [
         "database",
         "migration",
+        "qdrant",
         "index",
         "embedding",
         "reranker",
@@ -846,7 +856,7 @@ def test_관리자_페이지_주소를_알_수_없을_때의_문장은_설정_�
     )
 
 
-def test_결과_코드의_닫힌_목록은_명세의_표와_같은_스물둘이다() -> None:
+def test_결과_코드의_닫힌_목록은_명세의_표와_같은_스물일곱이다() -> None:
     assert {code.value for code in ResultCode} == {
         "ok",
         "unused",
@@ -870,5 +880,10 @@ def test_결과_코드의_닫힌_목록은_명세의_표와_같은_스물둘이�
         "connector_error",
         "source_sync_unreadable",
         "admin_page_unreachable",
+        "qdrant_unreachable",
+        "qdrant_bad_key",
+        "qdrant_no_space",
+        "qdrant_rejected",
+        "search_copy_not_ready",
     }
-    assert len(ResultCode) == 22
+    assert len(ResultCode) == 27

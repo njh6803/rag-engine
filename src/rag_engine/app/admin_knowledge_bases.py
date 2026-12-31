@@ -8,7 +8,7 @@
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from rag_engine.domain.entities import (
@@ -24,6 +24,7 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWork
+from rag_engine.domain.search_copy import CopyVersionReport
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,13 +55,27 @@ class KnowledgeBaseGroupLine:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseCopy:
+    """지식베이스의 살아 있는 버전(현재 버전과 만드는 중인 버전)마다의 검색 사본. 버전이 없으면
+    `None`이다."""
+
+    current: CopyVersionReport | None
+    building: CopyVersionReport | None
+
+    @property
+    def versions(self) -> tuple[CopyVersionReport, ...]:
+        """있는 것만, 현재 버전부터."""
+        return tuple(each for each in (self.current, self.building) if each is not None)
+
+
+@dataclass(frozen=True, slots=True)
 class KnowledgeBaseReport:
     """`chunk_count`는 현재 버전에 든 조각의 수(현재 버전이 없으면 0)이고, `numbers`는 그
     지식베이스의 색인 버전마다의 번호다. 번호는 버전을 만든 시각의 차례로 1부터 세고, 물러난 버전의
     줄은 지워지지 않아 당겨지지 않는다. `groups`는 든 그룹을 이름 순으로 낸 것이다. 조각 수는
     지식베이스의 그룹 집합에 드는 그룹의 색인 상태에 적힌 조각 수를 더한 값이라, 그룹을 빼 낸 직후
     아직 비우지 못한 조각이 섞이지 않는다. `last_reindex`는 마지막으로 끝난 재색인의 버전이고
-    재색인한 적이 없으면 `None`이다."""
+    재색인한 적이 없으면 `None`이다. `search_copy`는 진단 묶음만 읽고 그 밖에는 `None`이다."""
 
     knowledge_base: KnowledgeBase
     document_count: int
@@ -72,6 +87,7 @@ class KnowledgeBaseReport:
     numbers: Mapping[UUID, int]
     last_reindex: IndexVersion | None = None
     groups: tuple[KnowledgeBaseGroupLine, ...] = ()
+    search_copy: KnowledgeBaseCopy | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,11 +105,40 @@ async def list_knowledge_base_reports(
     unit_of_work: UnitOfWork, compute_elements: ComputeIndexElements
 ) -> list[KnowledgeBaseReport]:
     async with unit_of_work.begin() as transaction:
-        reports: list[KnowledgeBaseReport] = []
-        for knowledge_base in await transaction.catalog.list_knowledge_bases():
-            versions = await transaction.catalog.list_index_versions(knowledge_base.id)
-            reports.append(await _report(transaction, compute_elements, knowledge_base, versions))
-        return reports
+        return await _reports(transaction, compute_elements)
+
+
+async def list_knowledge_base_reports_with_search_copy(
+    unit_of_work: UnitOfWork, compute_elements: ComputeIndexElements
+) -> list[KnowledgeBaseReport]:
+    """살아 있는 버전의 검색 사본까지 읽은 지식베이스 보고(진단 묶음)."""
+    async with unit_of_work.begin() as transaction:
+        return [
+            replace(report, search_copy=await _search_copy(transaction, report))
+            for report in await _reports(transaction, compute_elements)
+        ]
+
+
+async def _reports(
+    transaction: Transaction, compute_elements: ComputeIndexElements
+) -> list[KnowledgeBaseReport]:
+    reports: list[KnowledgeBaseReport] = []
+    for knowledge_base in await transaction.catalog.list_knowledge_bases():
+        versions = await transaction.catalog.list_index_versions(knowledge_base.id)
+        reports.append(await _report(transaction, compute_elements, knowledge_base, versions))
+    return reports
+
+
+async def _search_copy(transaction: Transaction, report: KnowledgeBaseReport) -> KnowledgeBaseCopy:
+    current, building = report.current, report.building
+    return KnowledgeBaseCopy(
+        current=(None if current is None else await transaction.index.read_copy_report(current.id)),
+        building=(
+            None
+            if building is None
+            else await transaction.index.read_copy_report(building.version.id)
+        ),
+    )
 
 
 async def get_knowledge_base_detail(
