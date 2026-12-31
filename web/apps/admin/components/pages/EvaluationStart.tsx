@@ -1,14 +1,16 @@
 "use client";
 
 // 평가를 시작하는 흐름(eval-screen 티켓 13). 첫 화면, 평가 세트 화면, 짝 화면, 평가 실행의 "같은 조건으로 다시 시작"이 함께 쓴다. 창에
-// 필요한 값(설치의 값, 세트의 목록, 고른 세트의 지식베이스, 고른 짝)을 읽고, 시작하면 그 실행의 화면으로 간다. 처음 고른 값은
-// `preset` 이 있으면 그것이고, 없으면 목록의 첫 것과 지식베이스의 리랭커 사용 설정이다.
+// 필요한 값(설치의 값, 세트의 목록, 고른 세트의 지식베이스, 고른 짝, 지식베이스의 내보내기 허용)을 읽고, 시작하면 그 실행의
+// 화면으로 간다. 처음 고른 값은 `preset` 이 있으면 그것이고, 없으면 목록의 첫 것과 지식베이스의 리랭커 사용 설정이며 판정은
+// 꺼짐이다. 걸 수 없는 지식베이스에서는 판정을 보내지 않는다.
 
 import { useState } from "react";
 import { startEvaluation } from "../../api/evaluations/runs";
 import { goTo } from "../../api/session";
 import { pairBusyText, roughDuration, startQueueText } from "../../format/evaluationRuns";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
+import { judgeLockFrom, useExportSettings } from "../../hooks/queries/evaluations/judgment";
 import {
   useStartOptions,
   useStartPair,
@@ -23,6 +25,7 @@ export interface StartPreset {
   readonly setId: string;
   readonly knowledgeBaseId?: string;
   readonly rerank?: boolean;
+  readonly judge?: boolean;
 }
 
 interface EvaluationStartProps {
@@ -51,11 +54,23 @@ export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
   const [chosenRerank, setChosenRerank] = useState<boolean | null>(preset?.rerank ?? null);
   const bases = detail.data?.knowledge_bases ?? null;
   const base = bases?.find((line) => line.id === chosenBase) ?? bases?.[0] ?? null;
+  const [chosenJudge, setChosenJudge] = useState(preset?.judge ?? false);
   if (base !== null && base.id !== chosenBase) {
     setChosenBase(base.id);
+    // 고른 지식베이스가 사라져 저절로 바뀐 때도 판정은 다시 고르게 한다.
+    if (chosenBase !== null) {
+      setChosenJudge(false);
+    }
   }
   const installed = options.data?.reranker_installed ?? null;
   const rerank = installed === true && (chosenRerank ?? base?.reranker_enabled ?? false);
+  const exports = useExportSettings(opening);
+  const judgeLock = judgeLockFrom(
+    exports,
+    base?.id ?? null,
+    options.data?.judge_configured ?? null,
+  );
+  const judge = judgeLock === null && chosenJudge;
   const pair = useStartPair(opening, setId, base?.id ?? null);
   const action = useEvaluationAction();
   // 시작한 뒤 실행의 화면으로 옮겨 가는 동안이다. 그동안 다시 누르면 평가가 하나 더 생긴다.
@@ -67,7 +82,8 @@ export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
   const active =
     pair.data?.active_runs.find((run) => run.status === "running") ?? pair.data?.active_runs[0];
   const readFailure =
-    (options.failure ?? sets.failure ?? detail.failure ?? pair.failure)?.error ?? null;
+    (options.failure ?? sets.failure ?? detail.failure ?? pair.failure ?? exports.failure)?.error ??
+    null;
 
   const submit = (): void => {
     // 시작은 되풀이하면 평가가 둘이 된다. 제출이 겹쳐 와도 하나만 보낸다.
@@ -80,6 +96,7 @@ export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
           evaluation_set_id: setId,
           knowledge_base_id: base.id,
           rerank,
+          ...(judge ? { judge } : {}),
         });
         setLeaving(true);
         return run;
@@ -102,10 +119,15 @@ export function EvaluationStart({ preset, onClose }: EvaluationStartProps) {
       onKnowledgeBase={(id) => {
         setChosenBase(id);
         setChosenRerank(null);
+        // 다른 지식베이스의 글이 말없이 밖으로 나가지 않게 판정은 다시 고르게 한다.
+        setChosenJudge(false);
       }}
       rerankerInstalled={installed}
       rerank={rerank}
       onRerank={setChosenRerank}
+      judgeLock={judgeLock}
+      judge={judge}
+      onJudge={setChosenJudge}
       queue={
         options.data === undefined
           ? null

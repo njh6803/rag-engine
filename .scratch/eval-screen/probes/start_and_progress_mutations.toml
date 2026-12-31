@@ -78,7 +78,7 @@ expect_output = ["to be greater than"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/queries/evaluations/runs.ts"
-old = '''    busy: (run) => isActiveRun(run.status),'''
+old = '''    busy: (run) => isActiveRun(run.status) || isActiveJudgment(run.judgment.status),'''
 new = '''    busy: () => false,'''
 
 [[mutation]]

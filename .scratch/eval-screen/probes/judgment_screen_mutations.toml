@@ -1,0 +1,176 @@
+# eval-screen 24(화면에서 LLM 판정을 걸고 결과를 본다)의 시험이 그 요구를 실제로 재는지 보는 변이.
+# 사용: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/judgment_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "판정 단추가 확인 창 없이 바로 건다"
+expect_output = ['Unable to find role="dialog"']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "확인 창을 거쳐야만"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''
+            judging.reset();
+            setOverlay("judge");
+'''
+new = '''
+            startJudgment();
+'''
+
+[[mutation]]
+name = "판정 중에 5초마다 읽지 않는다"
+expect_output = ["to be greater than"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "5초마다 읽는다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/runs.ts"
+old = "isActiveRun(run.status) || isActiveJudgment(run.judgment.status)"
+new = "isActiveRun(run.status)"
+
+[[mutation]]
+name = "진행과 대기의 조건에 LLM 판정 줄이 없다"
+expect_output = ["Unable to find an element with the text: LLM 판정"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "조건에 판정을 걸었는지"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunView.tsx"
+old = '''
+        <Row term="LLM 판정">{judgeToggleText(run.judge)}</Row>
+'''
+new = ""
+
+[[mutation]]
+name = "도는 판정을 평가로 적는다"
+expect_output = ["to contain '그 판정이"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "앞에서 판정이 돌고 있으면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationRuns.ts"
+old = '''queue.running[0]?.kind === "judgment" ? "그 판정이" : "그 평가가"'''
+new = '''"그 평가가"'''
+
+[[mutation]]
+name = "잠긴 지식베이스에도 judge 를 보낸다"
+expect_output = ['to not have property']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgeForms.test.tsx", "-t", "judge 를 보내지 않는다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = "...(judge ? { judge } : {}),"
+new = "...(chosenJudge ? { judge: chosenJudge } : {}),"
+
+[[mutation]]
+name = "판정한 조각이 없으면 0%로 적는다"
+expect_output = ["to contain '관련 있다고 본 비율판정한"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "0%가 아니라"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationJudgments.ts"
+old = '''
+    ? { value: null, reason: NOTHING_JUDGED }
+'''
+new = '''
+    ? { value: "0.000", reason: null }
+'''
+
+[[mutation]]
+name = "실행의 삭제 창이 도는 판정을 모른다"
+expect_output = ["Unable to find an element with the text: 도는 판정이"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationDelete.test.tsx", "-t", "평가 실행의 삭제 창도"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunRemove.tsx"
+old = "if (!isActiveJudgment(found.judgment.status)) {"
+new = "if (found.judgment.status !== \"none\" || true) {"
+
+[[mutation]]
+name = "허용을 다시 보지 않고 멈춘 판정을 다시 걸게 한다"
+expect_output = ["to be null"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "허용이 꺼져 있으면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationJudgmentNotice.tsx"
+old = '''{lock === null || lock === "not_configured" ? again : null}'''
+new = "{again}"
+
+[[mutation]]
+name = "확인 창을 숨기기만 해 판정이 끝나면 다시 선다"
+expect_output = ['to be null']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "창을 치우고"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''if (overlay === "judge" && !canJudge(run)) {
+    setOverlay(null);'''
+new = '''if (overlay === "never") {
+    setOverlay(null);'''
+
+[[mutation]]
+name = "끝난 판정의 취소 실패를 잊지 않는다"
+expect_output = ['to be null']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "거절된 취소의 알림"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''    judgeCancel.reset();
+'''
+new = ''''''
+
+[[mutation]]
+name = "허용을 읽지 못해도 까닭을 알리지 않는다"
+expect_output = ["Unable to find an element with the text: 판정을 걸 수 있는지"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgment.test.tsx", "-t", "읽지 못했다고 알린다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationJudgments.ts"
+old = '''return lock === "reading" && failure !== null ? "unread" : lock;'''
+new = '''return lock;'''
+
+[[mutation]]
+name = "허용을 읽기 전에도 평가를 시작한다"
+expect_output = ["to have property"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgeForms.test.tsx", "-t", "말없이 빠지지 않는다"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationStartDialog.tsx"
+old = ''' && judgeLock !== "reading";'''
+new = ''';'''
+
+[[mutation]]
+name = "새로 켠 판정이 허용이 꺼져도 남는다"
+expect_output = ["Unable to find an element with the text: 전사 지식"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgeForms.test.tsx", "-t", "새로 켠 뒤 허용이 꺼지면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationScheduleDialog.tsx"
+old = ''' && (judgeLock === null || schedule?.judge === true);'''
+new = ''';'''
+
+[[mutation]]
+name = "지식베이스를 바꿔도 판정 칸이 켜진 채다"
+expect_output = ['to have property']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationJudgeForms.test.tsx", "-t", "지식베이스를 바꾸면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationStart.tsx"
+old = '''        setChosenJudge(false);
+'''
+new = ''''''

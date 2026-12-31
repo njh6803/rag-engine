@@ -16,6 +16,8 @@ import {
 } from "../../api/evaluations/schedules";
 import { draftOf, expressionOf } from "../../format/schedule";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
+import { judgeLockFrom, useExportSettings } from "../../hooks/queries/evaluations/judgment";
+import { useOpening } from "../../hooks/useOpening";
 import {
   EvaluationScheduleDialog,
   type ScheduleValues,
@@ -33,6 +35,8 @@ interface EvaluationScheduleActionsProps {
   readonly baseline: RunRow | null;
   readonly rerankerInstalled: boolean | null;
   readonly rerankerEnabled: boolean;
+  /** 설치에 판정기가 설정됐는가. 읽기 전이면 null 이다. */
+  readonly judgeConfigured: boolean | null;
   readonly onChanged: () => void;
   readonly onClose: () => void;
 }
@@ -47,11 +51,14 @@ export function EvaluationScheduleActions({
   baseline,
   rerankerInstalled,
   rerankerEnabled,
+  judgeConfigured,
   onChanged,
   onClose,
 }: EvaluationScheduleActionsProps) {
   const [deleting, setDeleting] = useState(false);
   const action = useEvaluationAction();
+  const exports = useExportSettings(useOpening());
+  const judgeLock = judgeLockFrom(exports, knowledgeBaseId, judgeConfigured);
 
   const save = async (values: ScheduleValues): Promise<void> => {
     try {
@@ -62,9 +69,11 @@ export function EvaluationScheduleActions({
           schedule: values.schedule,
           rerank: values.rerank,
           drop_threshold: values.dropThreshold,
+          ...(values.judge ? { judge: true } : {}),
         });
       } else {
-        // 서버는 표현식을 적은 그대로 저장하고 창은 빈칸을 다듬어 연다. 창이 연 값과 견줘야 고쳤는지 안다.
+        // 서버는 표현식을 적은 그대로 저장한다. 창이 보내는 값(`expressionOf`)은 틀로 읽히는 표현식이면 틀의 꼴이고, 아니면 앞뒤
+        // 빈칸만 뗀 글이다. 그래서 창을 연 때의 그 값과 견줘야 고쳤는지 안다.
         const opened = expressionOf(draftOf(schedule.schedule));
         await updateEvaluationSchedule(schedule.id, {
           ...(values.schedule === opened ? {} : { schedule: values.schedule }),
@@ -72,6 +81,7 @@ export function EvaluationScheduleActions({
           ...(values.dropThreshold === schedule.drop_threshold
             ? {}
             : { drop_threshold: values.dropThreshold }),
+          ...(values.judge === schedule.judge ? {} : { judge: values.judge }),
           ...(values.enabled === null ? {} : { enabled: values.enabled }),
         });
       }
@@ -87,7 +97,9 @@ export function EvaluationScheduleActions({
       <EvaluationScheduleDialog
         setName={setName}
         queryCount={queryCount}
+        knowledgeBaseId={knowledgeBaseId}
         knowledgeBaseName={knowledgeBaseName}
+        judgeLock={judgeLock}
         schedule={schedule}
         baseline={baseline}
         rerankerInstalled={rerankerInstalled}

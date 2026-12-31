@@ -20,6 +20,7 @@ import {
   readEvaluationPairs,
   readEvaluationRun,
 } from "../../../api/evaluations/runs";
+import { isActiveJudgment } from "../../../format/evaluationJudgments";
 import { isActiveRun } from "../../../format/evaluationRuns";
 import { type PolledRead, usePolledRead } from "../../usePolledRead";
 
@@ -37,10 +38,10 @@ export function useEvaluationPairs(
   });
 }
 
-/** 평가 실행 하나. */
+/** 평가 실행 하나. 평가나 판정이 대기 중이거나 도는 동안 5초마다 읽는다. */
 export function useEvaluationRun(id: string): PolledRead<EvaluationRun> {
   return usePolledRead(["evaluation-run", id], () => readEvaluationRun(id), {
-    busy: (run) => isActiveRun(run.status),
+    busy: (run) => isActiveRun(run.status) || isActiveJudgment(run.judgment.status),
   });
 }
 

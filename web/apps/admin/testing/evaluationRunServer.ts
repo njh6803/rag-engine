@@ -1,6 +1,8 @@
 // 평가를 시작하고 지켜보는 화면 시험의 가짜 서버(MSW 처리기). 평가 세트의 처리기(`serveEvaluations`) 뒤에 부른다. 짝의
-// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기, 끝난 실행의 질의 목록과 질의 하나에 답하고, 화면이 보낸 쓰기 요청을
-// `calls` 에 남긴다. 실행은 값으로 들고 취소와 기준 정하기가 그 값을 서버처럼 바꾼다.
+// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 판정 걸기와 취소, 기준 정하기, 끝난 실행의 질의 목록과 질의 하나,
+// 판정을 걸 수 있는지 보는 지식베이스 목록과 하나에 답하고, 화면이 보낸 쓰기 요청을 `calls` 에 남긴다. 실행은 값으로 들고
+// 취소와 기준 정하기와 판정이 그 값을 서버처럼 바꾼다. 지식베이스의 목록과 하나를 따로 흉내 내는 처리기
+// (`serveKnowledgeBasesApi`)는 이것 뒤에 불러야 덮는다.
 
 import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
@@ -13,7 +15,9 @@ import type {
   RunQuery,
   RunQueryDetail,
 } from "../api/evaluations/runs";
+import type { KnowledgeBaseDetail } from "../api/knowledgeBases";
 import { aPairDetail, aRun, atLocal, comparedRun } from "./evaluationRuns";
+import { anInstallation, aKnowledgeBaseDetail, summaryOf } from "./knowledgeBases";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 
@@ -29,6 +33,10 @@ export interface RunScene {
   readonly details?: readonly RunQueryDetail[];
   /** 비교의 응답. 왼쪽과 오른쪽은 물은 실행의 값으로 채운다. 없으면 비교가 404 다. */
   readonly comparison?: Comparison;
+  /** 판정을 걸 수 있는지 볼 지식베이스. 기본은 내보내기를 허용하지 않는 셋이다. */
+  readonly knowledgeBases?: readonly KnowledgeBaseDetail[];
+  /** 판정 걸기를 거절하는 코드. 있으면 409 다. */
+  readonly judgmentRefusal?: "llm_export_not_allowed" | "judge_not_configured";
 }
 
 export interface RunServer {
@@ -56,6 +64,11 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   let runReads = 0;
   let pairReads = 0;
   let details = [...(scene.details ?? [])];
+  const knowledgeBases = scene.knowledgeBases ?? [
+    aKnowledgeBaseDetail("전사 지식"),
+    aKnowledgeBaseDetail("영업 지원"),
+    aKnowledgeBaseDetail("개발 문서"),
+  ];
   const queryReads: string[] = [];
   const comparisonReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
@@ -73,6 +86,60 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   };
 
   network.use(
+    http.get(api("/admin/knowledge-bases"), () =>
+      HttpResponse.json<components["schemas"]["KnowledgeBaseListResponse"]>({
+        knowledge_bases: knowledgeBases.map(summaryOf),
+        installation: anInstallation(),
+      }),
+    ),
+    http.get(api("/admin/knowledge-bases/:knowledge_base_id"), ({ params }) => {
+      const found = knowledgeBases.find((base) => base.id === params["knowledge_base_id"]);
+      return found === undefined
+        ? HttpResponse.json(problem("knowledge_base_not_found", "지식베이스가 없습니다", 404), {
+            status: 404,
+          })
+        : HttpResponse.json<KnowledgeBaseDetail>(found);
+    }),
+    http.post(api("/admin/evaluation-runs/:run_id/judgment"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["run_id"]);
+      if (found === undefined) {
+        return noRun();
+      }
+      if (scene.judgmentRefusal !== undefined) {
+        return HttpResponse.json(problem(scene.judgmentRefusal, "판정을 걸 수 없습니다", 409), {
+          status: 409,
+        });
+      }
+      const queued: EvaluationRun = {
+        ...found,
+        judgment: {
+          ...found.judgment,
+          status: "queued",
+          reason: null,
+          failure_category: null,
+          model: "claude-test",
+          finished_at: null,
+          relevant_rate: null,
+          agreement_rate: null,
+        },
+      };
+      change(queued);
+      return HttpResponse.json<EvaluationRun>(queued, { status: 202 });
+    }),
+    http.post(api("/admin/evaluation-runs/:run_id/judgment/cancel"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["run_id"]);
+      if (found === undefined) {
+        return noRun();
+      }
+      const stopped: EvaluationRun = {
+        ...found,
+        judgment: { ...found.judgment, status: "cancelled", finished_at: atLocal(12, 23, 10, 20) },
+      };
+      change(stopped);
+      return HttpResponse.json<EvaluationRun>(stopped);
+    }),
     http.get(api("/admin/evaluation-options"), () =>
       HttpResponse.json<EvaluationOptions>({
         max_queries: 1000,
