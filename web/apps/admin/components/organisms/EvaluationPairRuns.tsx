@@ -32,8 +32,9 @@ export interface PairRunsProps {
   readonly moreFailure: unknown;
   readonly onMore: () => void;
   /** 비교할 것으로 고른 실행의 UUID. 둘까지다. */
-  readonly selected: readonly string[];
-  readonly onToggle: (runId: string) => void;
+  /** 비교하려고 고른 실행. 읽은 줄 밖으로 밀린 실행도 든다. */
+  readonly selected: readonly RunRow[];
+  readonly onToggle: (run: RunRow) => void;
   /** 보관 날수의 문장. 날수를 읽기 전에는 null 이다. */
   readonly retention: string | null;
   readonly onSetBaseline: (run: RunRow) => void;
@@ -65,7 +66,7 @@ function MetricCell({
 
 function Row({ run, props }: { readonly run: RunRow; readonly props: PairRunsProps }) {
   const time = monthDayTime(runTime(run));
-  const chosen = props.selected.includes(run.id);
+  const chosen = props.selected.some((picked) => picked.id === run.id);
   const completed = run.status === "completed";
   const stage = finalStage(run.rerank);
   const metrics = completed ? run.metrics?.stages[stage] : undefined;
@@ -79,7 +80,7 @@ function Row({ run, props }: { readonly run: RunRow; readonly props: PairRunsPro
           checked={chosen}
           disabled={!completed || (!chosen && props.selected.length >= 2)}
           onChange={() => {
-            props.onToggle(run.id);
+            props.onToggle(run);
           }}
           className="size-4 cursor-pointer accent-accent disabled:cursor-not-allowed"
         />
@@ -168,26 +169,22 @@ function Table({
   );
 }
 
-/** 둘을 골랐을 때의 "비교". 앞의 실행이 왼쪽이다. 비교 화면은 주소를 첫 그림에서 읽으므로 전체를 새로 불러온다. */
-function Compare({
-  past,
-  selected,
-}: {
-  readonly past: readonly RunRow[];
-  readonly selected: readonly string[];
-}) {
-  if (selected.length === 0) {
-    return (
-      <span className="text-small text-text-muted">둘을 고르면 나란히 비교할 수 있습니다</span>
-    );
-  }
-  const chosen = past
-    .filter((run) => selected.includes(run.id))
-    .toSorted((a, b) => runTime(a).localeCompare(runTime(b)));
-  const [left, right] = chosen;
+/**
+ * 둘을 골랐을 때의 "비교". 앞의 실행이 왼쪽이다. 비교 화면은 주소를 첫 그림에서 읽으므로 전체를 새로 불러온다. 고른 건수의
+ * 글은 처음부터 있는 상태 영역에 두어 화면 읽기 프로그램이 바뀐 것을 읽게 한다.
+ */
+function Compare({ selected }: { readonly selected: readonly RunRow[] }) {
+  const [left, right] = selected.toSorted((a, b) => runTime(a).localeCompare(runTime(b)));
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <span className="text-body">{`${count(chosen.length)}건을 골랐습니다.`}</span>
+      <span
+        role="status"
+        className={selected.length === 0 ? "text-small text-text-muted" : "text-body"}
+      >
+        {selected.length === 0
+          ? "둘을 고르면 나란히 비교할 수 있습니다"
+          : `${count(selected.length)}건을 골랐습니다.`}
+      </span>
       {left === undefined || right === undefined ? null : (
         <a href={compareHref(left.id, right.id)} className={linkButtonClass("secondary")}>
           비교
@@ -213,9 +210,7 @@ export function EvaluationPairRuns(props: PairRunsProps) {
             <span className="text-body text-text-muted">{`${count(past.length)}건`}</span>
           )}
         </div>
-        {past === null || past.length === 0 ? null : (
-          <Compare past={past} selected={props.selected} />
-        )}
+        {past === null || past.length === 0 ? null : <Compare selected={props.selected} />}
       </div>
       {past === null ? (
         props.reading ? (

@@ -28,10 +28,8 @@ expect_output = ["to be '/evaluations/compare?left="]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
-old = '''    .toSorted((a, b) => runTime(a).localeCompare(runTime(b)));
-  const [left, right] = chosen;'''
-new = '''    .toSorted((a, b) => runTime(b).localeCompare(runTime(a)));
-  const [left, right] = chosen;'''
+old = '''selected.toSorted((a, b) => runTime(a).localeCompare(runTime(b)));'''
+new = '''selected.toSorted((a, b) => runTime(b).localeCompare(runTime(a)));'''
 
 [[mutation]]
 name = "도는 평가가 지난 평가 실행의 표에도 든다"
@@ -93,14 +91,12 @@ name = "삭제한 실행이 고른 것에 남는다"
 runner = "vitest"
 tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "고른 것에서 빠진다"]
 expect = "red"
-expect_output = ["to have property \"disabled\" with value false"]
+expect_output = ["Unable to find"]
 
 [[mutation.edit]]
 file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
-old = '''  const chosen = selected.filter((id) =>
-    rows?.some((run) => run.id === id && run.status === "completed"),
-  );'''
-new = '''  const chosen = selected;'''
+old = '''    return pushedOut ? [picked] : [];'''
+new = '''    return [picked];'''
 
 [[mutation]]
 name = "보관 날수를 90으로 적어 둔다"
@@ -281,7 +277,7 @@ expect_output = ["to be 1"]
 
 [[mutation.edit]]
 file = "web/apps/admin/hooks/queries/evaluations/pairs.ts"
-old = '''manual: loaded },'''
+old = '''manual: loadedSet === setId },'''
 new = '''manual: false },'''
 
 [[mutation]]
@@ -355,3 +351,51 @@ expect_output = ["to be 1"]
 file = "web/apps/admin/components/pages/EvaluationSetPage.tsx"
 old = '''followActive: false,'''
 new = '''followActive: true,'''
+
+[[mutation]]
+name = "세트가 바뀌어도 앞 세트를 읽은 것으로 친다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationComparePage.test.tsx", "-t", "그 세트의 목록을 읽지 못하면"]
+expect = "red"
+expect_output = ["to be greater than 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/pairs.ts"
+old = '''manual: loadedSet === setId },'''
+new = '''manual: loadedSet !== null },'''
+
+[[mutation]]
+name = "밀려난 실행을 고른 것에서 뺀다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "첫 쪽을 벗어나도"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationPairPage.tsx"
+old = '''return pushedOut ? [picked] : [];'''
+new = '''return [];'''
+
+[[mutation]]
+name = "고른 건수를 상태 영역 밖에 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationPairPage.test.tsx", "-t", "상태 영역에서 알린다"]
+expect = "red"
+expect_output = ["not to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationPairRuns.tsx"
+old = '''role="status"'''
+new = '''data-role="status"'''
+
+[[mutation]]
+name = "결과 화면의 삭제가 다른 실행을 가리킨다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "머리의 메뉴로 삭제하면"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunRemove.tsx"
+old = '''deleteEvaluationRun(run.id)'''
+new = '''deleteEvaluationRun("00000000-0000-0000-0000-000000000000")'''

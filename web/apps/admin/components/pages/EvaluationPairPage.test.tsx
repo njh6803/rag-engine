@@ -414,6 +414,44 @@ describe("지난 평가 실행", () => {
     });
   });
 
+  test("고른 건수는 처음부터 있는 상태 영역에서 알린다", async () => {
+    open();
+    const user = userEvent.setup();
+    const found = await row("12-14 03:00");
+    const before = screen
+      .getByText("둘을 고르면 나란히 비교할 수 있습니다")
+      .closest('[role="status"]');
+
+    await user.click(found.getByRole("checkbox"));
+
+    expect(before).not.toBeNull();
+    expect(screen.getByText("1건을 골랐습니다.").closest('[role="status"]')).toBe(before);
+  });
+
+  test("고른 실행이 새 실행에 밀려 첫 쪽을 벗어나도 고른 채다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const runs = Array.from({ length: 20 }, (_, index) =>
+      finished(`실행 ${String(index)}`, index + 1),
+    );
+    const server = open({ runs, baseline: null });
+    const user = userEvent.setup();
+    await user.click((await row("12-01 03:00")).getByRole("checkbox"));
+
+    server.change(finished("새 실행", 25));
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: "12-01 03:00" })).toBeNull();
+    });
+
+    expect(screen.getByText("1건을 골랐습니다.")).toBeTruthy();
+    await user.click((await row("12-25 03:00")).getByRole("checkbox"));
+    const older = anEvaluationId("run", "실행 0");
+    const newer = anEvaluationId("run", "새 실행");
+    expect(screen.getByRole("link", { name: "비교" }).getAttribute("href")).toBe(
+      `/evaluations/compare?left=${older}&right=${newer}`,
+    );
+  });
+
   test("20건씩 더 읽는다", async () => {
     const runs = Array.from({ length: 25 }, (_, index) =>
       finished(`실행 ${String(index)}`, index + 1),

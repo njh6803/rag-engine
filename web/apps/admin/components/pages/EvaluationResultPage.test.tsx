@@ -618,6 +618,8 @@ describe("짝과 비교, 삭제", () => {
         `/evaluations/pairs/${run.evaluation_set_id}/${run.knowledge_base_id}`,
       ]);
     });
-    expect(server.calls.map((call) => call.method)).toEqual(["DELETE"]);
+    expect(server.calls.map((call) => [call.method, call.path])).toEqual([
+      ["DELETE", `/api/v1/admin/evaluation-runs/${run.id}`],
+    ]);
   });
 });

@@ -279,6 +279,43 @@ describe("고르는 칸", () => {
     expect(listReads).toBe(1);
   });
 
+  test("세트가 바뀐 뒤 그 세트의 목록을 읽지 못하면 다시 읽는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup();
+    const otherSet = anEvaluationId("set", "다른 세트");
+    const other = finished("다른 세트의 실행", 15, { evaluation_set_id: otherSet });
+    let failed = 0;
+    signedIn();
+    history.replaceState(null, "", `/evaluations/compare?left=${other.id}&right=${LATEST.id}`);
+    serveEvaluationRuns({ runs: [BASELINE, LATEST, other], comparison: aComparisonResult() });
+    network.use(
+      http.get(api("/admin/evaluation-runs"), ({ request }) => {
+        if (new URL(request.url).searchParams.get("evaluation_set_id") !== otherSet) {
+          return undefined;
+        }
+        failed += 1;
+        return HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 });
+      }),
+    );
+    renderPage(<EvaluationComparePage />);
+    await conditions();
+    await waitFor(() => {
+      expect(within(screen.getByLabelText("왼쪽")).getAllByRole("option").length).toBeGreaterThan(
+        1,
+      );
+    });
+
+    await user.click(screen.getByRole("button", { name: "좌우 바꾸기" }));
+    await waitFor(() => {
+      expect(failed).toBe(1);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_INTERVAL_MS));
+
+    await waitFor(() => {
+      expect(failed).toBeGreaterThan(1);
+    });
+  });
+
   test("단계를 바꿔 읽는 동안에는 지표와 고른 단계를 그대로 둔다", async () => {
     const user = userEvent.setup();
     open();

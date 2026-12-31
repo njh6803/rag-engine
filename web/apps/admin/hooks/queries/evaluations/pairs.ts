@@ -60,15 +60,15 @@ export function useComparison(
  * 실패하면 30초 뒤에 다시 읽는다.
  */
 export function useComparableRuns(setId: string | null): PolledRead<readonly RunRow[]> {
-  const [loaded, setLoaded] = useState(false);
+  const [loadedSet, setLoadedSet] = useState<string | null>(null);
   return usePolledRead(
     ["evaluation-comparable-runs", setId],
     async () => {
       const rows = await readAllEvaluationRuns({ setId: setId ?? "", status: "completed" });
-      setLoaded(true);
+      setLoadedSet(setId);
       return rows;
     },
-    { enabled: setId !== null, manual: loaded },
+    { enabled: setId !== null, manual: loadedSet === setId },
   );
 }
 

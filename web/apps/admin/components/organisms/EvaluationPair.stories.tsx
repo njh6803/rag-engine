@@ -91,7 +91,7 @@ interface SceneProps {
   readonly rows: readonly RunRow[];
   readonly baseline: RunRow | null;
   readonly active?: readonly RunRow[];
-  readonly selected?: readonly string[];
+  readonly selected?: readonly RunRow[];
 }
 
 function Scene({ rows, baseline, active = [], selected = [] }: SceneProps) {
@@ -138,7 +138,7 @@ type Story = StoryObj<typeof meta>;
 /** 보드 pair. 평가 하나가 돌고 있고 비교할 둘을 골랐다. */
 export const Default: Story = {
   render: () => (
-    <Scene rows={ROWS} baseline={BASELINE} active={[RUNNING]} selected={[FIRST.id, BASELINE.id]} />
+    <Scene rows={ROWS} baseline={BASELINE} active={[RUNNING]} selected={[FIRST, BASELINE]} />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

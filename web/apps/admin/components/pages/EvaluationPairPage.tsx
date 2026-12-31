@@ -72,7 +72,7 @@ function Content({
   const baseline = useBaselineSetting(reread, reread);
   const action = useEvaluationAction();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [selected, setSelected] = useState<readonly RunRow[]>([]);
   const close = (): void => {
     setOverlay(null);
   };
@@ -93,10 +93,20 @@ function Content({
   }
 
   const rows = runs.data?.rows ?? null;
-  // 지워진 실행과 다시 돌기 시작한 실행은 고른 것에서 뺀다.
-  const chosen = selected.filter((id) =>
-    rows?.some((run) => run.id === id && run.status === "completed"),
-  );
+  // 지워진 실행과 다시 돌기 시작한 실행은 고른 것에서 뺀다. 새 실행에 밀려 읽은 줄 밖으로 나간 실행(읽은 마지막 줄보다
+  // 먼저 요청했고 더 읽을 줄이 있다)은 고른 채로 둔다. 읽은 줄의 범위 안인데 없으면 지워진 것이다.
+  const oldest = rows?.at(-1);
+  const chosen = selected.flatMap((picked) => {
+    const found = rows?.find((run) => run.id === picked.id);
+    if (found !== undefined) {
+      return found.status === "completed" ? [found] : [];
+    }
+    const pushedOut =
+      runs.data?.hasMore === true &&
+      oldest !== undefined &&
+      picked.requested_at < oldest.requested_at;
+    return pushedOut ? [picked] : [];
+  });
   // 알림의 "읽은 때"는 실패한 그 읽기의 것이어야 한다.
   const failed = [set, pair, runs].find((read) => read.failure !== null);
   const cancelTarget =
@@ -164,9 +174,11 @@ function Content({
           moreFailure: runs.moreFailure,
           onMore: runs.loadMore,
           selected: chosen,
-          onToggle: (runId) => {
+          onToggle: (run) => {
             setSelected(
-              chosen.includes(runId) ? chosen.filter((id) => id !== runId) : [...chosen, runId],
+              chosen.some((picked) => picked.id === run.id)
+                ? chosen.filter((picked) => picked.id !== run.id)
+                : [...chosen, run],
             );
           },
           retention: retentionDays === null ? null : retentionSentence(retentionDays),
