@@ -423,6 +423,85 @@ describe("상태", () => {
     expect(screen.getByRole("textbox", { name: "질문" })).toHaveProperty("value", "월간 점검");
   });
 
+  test.each([
+    {
+      cause: "qdrant_unreachable",
+      message:
+        "Qdrant에 닿지 못했습니다. 문서와 조각은 그대로 있습니다. Qdrant 컨테이너가 돌고 있는지 확인한 뒤 다시 검색하세요. MCP 클라이언트의 검색도 오류를 받습니다.",
+    },
+    {
+      cause: "qdrant_refused",
+      message:
+        "Qdrant가 요청을 거절했습니다. 대시보드에 알림이 있으면 그대로 따르고, 없으면 Qdrant 컨테이너의 로그에서 까닭을 확인하세요. MCP 클라이언트의 검색도 오류를 받습니다.",
+    },
+    {
+      cause: "embedding_model_changed",
+      message:
+        "임베딩 모델이 바뀌어 지금 색인으로는 검색할 수 없습니다. 재색인이 끝나면 다시 검색됩니다. 재색인 중이 아니면 지식베이스 화면에서 '재색인 시작'을 누르세요. MCP 클라이언트의 검색도 그때까지 오류를 받습니다.",
+    },
+  ])("까닭이 $cause 이면 그 까닭의 글과 요청 식별자를 보인다", async ({ cause, message }) => {
+    open({ answer: () => searchUnavailable(cause) });
+
+    await ask("월간 점검");
+    await search();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("지금은 검색할 수 없습니다")).toBeTruthy();
+    expect(within(alert).getByText(message)).toBeTruthy();
+    expect(within(alert).getByText("0190f2c1-0000-7000-8000-000000000001")).toBeTruthy();
+  });
+
+  test("검색 사본을 채우는 중이면 검색한 지식베이스의 이름과 대시보드 링크를 보인다", async () => {
+    open({
+      knowledgeBases: [aKnowledgeBase({ name: "전사 지식" })],
+      answer: () => searchUnavailable("search_copy_filling"),
+    });
+
+    await ask("월간 점검");
+    await search();
+
+    expect(await screen.findByText("검색을 준비하는 중입니다")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "전사 지식의 검색 사본을 조각에서 다시 채우고 있습니다. 다 채우면 저절로 검색됩니다. MCP 클라이언트의 검색도 그때까지 오류를 받습니다.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "대시보드에서 진행 보기" }).getAttribute("href")).toBe(
+      "/",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("검색한 뒤에 지식베이스를 바꿔도 채우는 중의 알림은 검색한 지식베이스를 말한다", async () => {
+    open({
+      knowledgeBases: [aKnowledgeBase(), aKnowledgeBase({ name: "handbook" })],
+      answer: () => searchUnavailable("search_copy_filling"),
+    });
+
+    await ask("월간 점검");
+    await search();
+    expect(await screen.findByText(/^default의 검색 사본을/)).toBeTruthy();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "지식베이스" }), [
+      "handbook",
+    ]);
+
+    expect(screen.getByText(/^default의 검색 사본을/)).toBeTruthy();
+    expect(screen.queryByText(/^handbook의 검색 사본을/)).toBeNull();
+  });
+
+  test("화면이 모르는 까닭이면 까닭이 없는 때의 글을 보인다", async () => {
+    open({ answer: () => searchUnavailable("something_new") });
+
+    await ask("월간 점검");
+    await search();
+
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("검색하지 못했습니다")).toBeTruthy();
+    expect(
+      within(alert).getByText("지금은 검색을 쓸 수 없습니다. 잠시 뒤에 다시 하세요."),
+    ).toBeTruthy();
+  });
+
   test("서버에 닿지 못했을 때도 알리고 다시 검색하면 알림이 걷힌다", async () => {
     open({ answer: (nth) => (nth === 1 ? Response.error() : aSearchResponse()) });
 

@@ -12,7 +12,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import ErrorDetails
 
-from rag_engine.domain.errors import PROBLEM_ERROR_CODES, TOOL_ERROR_CODES, ErrorCode
+from rag_engine.domain.errors import (
+    PROBLEM_ERROR_CODES,
+    TOOL_ERROR_CODES,
+    ErrorCode,
+    SearchUnavailableCause,
+)
 from rag_engine.domain.evaluation_csv import CsvColumn, CsvReason
 
 PROBLEM_MEDIA_TYPE: Final = "application/problem+json"
@@ -215,6 +220,28 @@ class ProblemDetails(_ProblemBase):
     def _code_is_listed(cls, code: ErrorCode) -> ErrorCode:
         if code not in PROBLEM_ERROR_CODES:
             raise ValueError(f"Problem Details의 코드가 아니다: {code}")
+        return code
+
+
+class SearchUnavailableProblem(_ProblemBase):
+    """검색 시험의 503 `search_unavailable` 응답. 까닭을 가를 수 있으면 `cause`를 싣고, 그 밖의
+    까닭(시간 제한, 데이터베이스에 닿지 못함, 색인 버전이 바뀌는 중, 리랭커의 실패, 리랭커가 없는데
+    최소 점수가 있음, 그 밖의 임베딩 실패)이면 칸이 없다(qdrant-search 명세 "관리 API")."""
+
+    cause: SearchUnavailableCause | None = Field(
+        default=None,
+        description=(
+            "검색하지 못한 까닭. `qdrant_unreachable`(Qdrant에 닿지 못함),"
+            " `qdrant_refused`(Qdrant가 거절함), `search_copy_filling`(검색 사본을 채우는 중),"
+            " `embedding_model_changed`(임베딩 모델이 바뀜). 그 밖의 까닭이면 칸이 없다"
+        ),
+    )
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_search_unavailable(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.SEARCH_UNAVAILABLE:
+            raise ValueError("이 응답의 코드는 search_unavailable 하나다")
         return code
 
 

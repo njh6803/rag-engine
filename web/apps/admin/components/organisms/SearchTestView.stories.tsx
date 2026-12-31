@@ -1,5 +1,6 @@
 // 검색 시험 본문의 견본(보드 try, try-states, try-m). 틀(AdminFrame) 안에서 그린다. 검색 전, 결과가 있는 화면, 결과가 없는 화면,
-// 검색하는 중, 현재 색인 버전이 없는 지식베이스, 검색을 못 한 화면, 서버가 칸을 거절한 화면, 지식베이스 목록을 읽지 못한 화면이다.
+// 검색하는 중, 현재 색인 버전이 없는 지식베이스, 검색을 못 한 화면(까닭이 없는 때와 까닭 넷), 서버가 칸을 거절한 화면, 지식베이스 목록을
+// 읽지 못한 화면이다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
@@ -9,6 +10,7 @@ import { aHit, aSearchResponse } from "../../testing/search";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { ScreenHeader } from "../molecules/ScreenHeader";
+import { SearchFailureNotice } from "../molecules/SearchFailureNotice";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
@@ -164,6 +166,79 @@ export const SearchFailed: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("검색하지 못했습니다")).toBeTruthy();
+  },
+};
+
+const REQUEST_ID = "0190f2c1-0000-7000-8000-000000000001";
+
+/** Qdrant 에 닿지 못했다(보드 try, try-m). */
+export const QdrantUnreachable: Story = {
+  args: {
+    response: null,
+    failure: (
+      <SearchFailureNotice
+        cause="qdrant_unreachable"
+        knowledgeBaseName="default"
+        requestId={REQUEST_ID}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("지금은 검색할 수 없습니다")).toBeTruthy();
+    await expect(within(canvasElement).getByText(/Qdrant에 닿지 못했습니다/)).toBeTruthy();
+  },
+};
+
+/** Qdrant 가 요청을 거절했다. */
+export const QdrantRefused: Story = {
+  args: {
+    response: null,
+    failure: (
+      <SearchFailureNotice
+        cause="qdrant_refused"
+        knowledgeBaseName="default"
+        requestId={REQUEST_ID}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/Qdrant가 요청을 거절했습니다/)).toBeTruthy();
+  },
+};
+
+/** 검색 사본을 채우는 중이다(보드 try-preparing). 기다리면 끝나는 일이라 정보 톤이고 대시보드 링크가 선다. */
+export const SearchCopyFilling: Story = {
+  args: {
+    response: null,
+    failure: (
+      <SearchFailureNotice
+        cause="search_copy_filling"
+        knowledgeBaseName="default"
+        requestId={REQUEST_ID}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("link", { name: "대시보드에서 진행 보기" }),
+    ).toBeTruthy();
+  },
+};
+
+/** 임베딩 모델이 바뀌어 지금 색인으로 검색할 수 없다. */
+export const EmbeddingModelChanged: Story = {
+  args: {
+    response: null,
+    failure: (
+      <SearchFailureNotice
+        cause="embedding_model_changed"
+        knowledgeBaseName="default"
+        requestId={REQUEST_ID}
+      />
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(/임베딩 모델이 바뀌어/)).toBeTruthy();
   },
 };
 
