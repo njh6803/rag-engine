@@ -9,6 +9,11 @@
 실패한 문서는 검색되는 것과 검색되지 않는 것, 까닭(오류 코드)마다의 수를 함께 낸다(qdrant-search
 명세 "화면: 대시보드", 티켓 06). 문서 수의 `failed`는 그 집계의 합이라 두 수의 합과 어긋나지
 않는다.
+
+검색 사본을 채우고 있으면 지식베이스마다의 진행을 함께 낸다(같은 명세 "화면: 대시보드", 티켓 20).
+채우는 중이거나 기다리는 지식베이스와, 지금 채우는 것 가운데 가장 먼저 시작한 때보다 뒤에 다 채운
+지식베이스다. 조각이 없는 지식베이스와 만드는 중인 색인 버전의 사본(재색인의 진행 줄이 보인다)은
+넣지 않는다.
 """
 
 from collections import Counter
@@ -16,15 +21,23 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
+from uuid import UUID
 
+from rag_engine.app.copy_progress import VersionCopy, measure_version_copies
 from rag_engine.domain.entities import (
     DocumentQuery,
     FailedDocumentTally,
+    KnowledgeBase,
     OverallStatus,
     SearchLatency,
 )
 from rag_engine.domain.errors import ErrorCode
-from rag_engine.domain.ports import SearchTimingStore, UnitOfWork
+from rag_engine.domain.ports import SearchTimingStore, Transaction, UnitOfWork
+from rag_engine.domain.search_copy import (
+    SEARCH_COPY_FORMAT_VERSION,
+    CopyProgress,
+    CopyReadiness,
+)
 
 SEARCH_LATENCY_WINDOW: Final = timedelta(hours=24)
 # 까닭을 하나씩 보이는 수. 나머지는 가짓수와 문서 수로 묶는다.
@@ -74,12 +87,22 @@ class FailedDocuments:
 
 
 @dataclass(frozen=True, slots=True)
+class KnowledgeBaseCopy:
+    """지식베이스 하나의 현재 색인 버전 사본의 진행."""
+
+    knowledge_base_id: UUID
+    name: str
+    progress: CopyProgress
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardReport:
     documents: DocumentTotals
     chunks: int
     search_latency: SearchLatency
     window_hours: int
     failed_documents: FailedDocuments
+    preparing: tuple[KnowledgeBaseCopy, ...]
 
 
 async def read_dashboard(
@@ -102,7 +125,9 @@ async def read_dashboard(
         failed = _summarize_failures(await transaction.index.tally_failed_documents())
         failed_total = failed.searchable + failed.not_searchable
         chunks = 0
-        for knowledge_base in await transaction.catalog.list_knowledge_bases():
+        knowledge_bases = await transaction.catalog.list_knowledge_bases()
+        preparing = await _preparing(transaction, knowledge_bases)
+        for knowledge_base in knowledge_bases:
             current_id = knowledge_base.current_index_version_id
             if current_id is not None:
                 groups = await transaction.catalog.list_groups_of_knowledge_base(knowledge_base.id)
@@ -125,6 +150,56 @@ async def read_dashboard(
         search_latency=latency,
         window_hours=int(SEARCH_LATENCY_WINDOW.total_seconds() // 3600),
         failed_documents=failed,
+        preparing=preparing,
+    )
+
+
+async def _preparing(
+    transaction: Transaction, knowledge_bases: Sequence[KnowledgeBase]
+) -> tuple[KnowledgeBaseCopy, ...]:
+    """지식베이스 목록의 차례를 지킨다. 현재 버전의 사본이 모두 쓸 수 있으면 조각을 세지
+    않는다."""
+    targets = {
+        target.index_version_id: target for target in await transaction.index.list_copy_targets()
+    }
+    current = [
+        (knowledge_base, target)
+        for knowledge_base in knowledge_bases
+        if knowledge_base.current_index_version_id is not None
+        and (target := targets.get(knowledge_base.current_index_version_id)) is not None
+    ]
+    if all(target.usable_copy_id is not None for _, target in current):
+        return ()
+    copies = await measure_version_copies(transaction, [target for _, target in current])
+    measured = [
+        (knowledge_base, copies[target.index_version_id])
+        for knowledge_base, target in current
+        if copies[target.index_version_id].progress.total_chunks > 0
+    ]
+    pending = [copy for _, copy in measured if copy.progress.state is not CopyReadiness.READY]
+    if not pending:
+        return ()
+    started = min(
+        (
+            copy.target.fill_started_at
+            for copy in pending
+            if copy.target.fill_started_at is not None
+            and copy.target.format_version == SEARCH_COPY_FORMAT_VERSION
+        ),
+        default=None,
+    )
+    return tuple(
+        KnowledgeBaseCopy(knowledge_base.id, knowledge_base.name, copy.progress)
+        for knowledge_base, copy in measured
+        if copy.progress.state is not CopyReadiness.READY or _filled_after(copy, started)
+    )
+
+
+def _filled_after(copy: VersionCopy, started: datetime | None) -> bool:
+    return (
+        started is not None
+        and copy.target.filled_at is not None
+        and copy.target.filled_at > started
     )
 
 

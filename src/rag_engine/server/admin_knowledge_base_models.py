@@ -26,6 +26,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.knowledge_base_rules import search_blocked
+from rag_engine.domain.search_copy import CopyProgress, CopyReadiness
 from rag_engine.server.admin_evaluation_deletion_models import DeletionImpactFields
 from rag_engine.server.admin_models import UtcTime
 
@@ -328,9 +329,32 @@ class KnowledgeBaseSettingsResponse(BaseModel):
     )
 
 
+class SearchCopyProgressResponse(BaseModel):
+    """색인 버전 하나의 검색 사본의 진행. 검색 사본은 검색이 읽는 Qdrant의 사본이다."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state: CopyReadiness = Field(
+        description="`ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림"
+    )
+    total_chunks: int = Field(description="그 색인 버전의 조각 수")
+    filled_chunks: int = Field(description="사본에 채운 조각 수")
+
+    @staticmethod
+    def of(progress: CopyProgress) -> "SearchCopyProgressResponse":
+        return SearchCopyProgressResponse(
+            state=progress.state,
+            total_chunks=progress.total_chunks,
+            filled_chunks=progress.filled_chunks,
+        )
+
+
 class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
     settings: KnowledgeBaseSettingsResponse
     reindex_misses: ReindexMissesResponse
+    search_copy: SearchCopyProgressResponse | None = Field(
+        description="현재 색인 버전의 검색 사본. 현재 버전이 없으면 null"
+    )
     index_versions: list[IndexVersionResponse] = Field(
         description="물러난 버전까지 모든 색인 버전. 최근 순"
     )
@@ -355,6 +379,11 @@ class KnowledgeBaseDetailResponse(KnowledgeBaseResponse, DeletionImpactFields):
                 searchable=detail.reindex_misses.searchable,
                 missing=detail.reindex_misses.missing,
                 missing_by_model=detail.reindex_misses.missing_by_model,
+            ),
+            search_copy=(
+                None
+                if detail.search_copy is None
+                else SearchCopyProgressResponse.of(detail.search_copy)
             ),
             settings=KnowledgeBaseSettingsResponse(
                 embedding_endpoint=knowledge_base.embedding_endpoint,

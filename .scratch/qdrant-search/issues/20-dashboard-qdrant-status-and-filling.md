@@ -4,7 +4,7 @@
 
 **Blocked by:** 06(대시보드에서 실패한 문서가 몇 건인지 보고 한 번에 모두 다시 수집한다), 18(검색과 평가가 Qdrant에서 찾는다)
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 대시보드 응답에 `search_copy`를 더한다. Qdrant의 상태 다섯(`ok`, `unreachable`, `bad_key`, `no_space`, `rejected`)과, 채우고 있거나 기다리거나 막 다 채운 지식베이스의 목록이다. 상태를 고르는 코드는 15가 만든 것을 부른다. 서버가 Qdrant에 묻는 1초는 다른 값을 읽는 일과 나란히 돈다(명세 "관리 API", "화면: 대시보드").
 - [ ] 작업자에 적은 키만 틀린 설치도 알린다. 서버가 물은 결과가 정상이어도 표시나 `search_copies`에 `bad_key`가 적혀 있으면 키가 다르다고 답하는지 시험한다. '값이 잘못됨'은 `rejected`로 답한다.

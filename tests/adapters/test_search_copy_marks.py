@@ -415,6 +415,7 @@ DOES_NOT_TOUCH_CHUNKS: Final = frozenset(
         "is_missing_by_model",
         "leave_drift_marks",
         "leave_marks_before_copy_insert",
+        "count_fill_chunks",
         "list_chunk_page",
         "list_chunk_values",
         "list_chunks",

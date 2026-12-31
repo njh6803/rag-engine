@@ -1,0 +1,61 @@
+# 대시보드가 Qdrant의 멈춤·거절과 검색 준비의 진행을 보인다 (qdrant-search 20)
+
+시각은 한국 시각이다.
+
+## 한 일
+
+- 이 세션은 사람이 지시문을 손으로 붙여 넣어 연 클라우드 세션이다. 앞 세션의 `open-session`이 이 세션을 열지 못했거나 쓰이지 않았다. 까닭은 모른다.
+- 대시보드 응답에 `search_copy`(Qdrant의 상태와 준비 중인 지식베이스 목록)를, 지식베이스 하나의 응답에 `search_copy`(모습과 조각 수 둘)를 더했다. 진행은 읽을 때 센다(`app/copy_progress.py`). 상태를 고르는 일은 티켓 15의 `find_copy_block`을 부른다. 서버는 Qdrant에 묻는 일과 다른 값을 읽는 일을 `asyncio.gather`로 나란히 돌린다.
+- 대시보드의 위험 줄 넷과 "검색을 준비하는 중입니다", 지식베이스 화면의 색인 절 알림을 지었다. 새 스토리 일곱 가운데 여섯이 대시보드의 것이고 하나가 지식베이스의 것이다. 지식베이스에는 판단용 스토리 하나(`PreparingBeforeReindexNotice`)를 더했다.
+- 처음에 대시보드의 지식베이스 목록을 `grid-cols-[...]` 임의 값 클래스로 그렸다가 토큰 검사(`judgeClasses`)에 막혀 CSS 표 배치로 바꿨다. 지식베이스 알림의 진행 막대는 320px 사진에서 짧게 눌려 보여서, 폭이 모자라면 조각 수가 다음 줄로 가게 고쳤다.
+
+## 시험
+
+- 새 시험 `tests/app/test_search_copy_progress.py`(9개)와 `tests/server/test_admin_search_copy.py`를 더했다. 서버 시험은 구현 전에 빨강(11개 실패)을 봤다. 앱 시험과 스토리는 구현 뒤에 쓴 것이 있어 변이 표 `probes/dashboard_mutations.toml`(7개)로 빨강을 봤다.
+- 채우는 진행을 세는 시간을 `probes/dashboard/fill_progress_time.py`로 쟀다. `count_fill_chunks`는 가운데값 11~16ms다. 채우는 동안 `read_dashboard` 전체가 2,538~4,382ms로 길어진다(다 채웠을 때 316ms). 늘어난 시간은 대시보드가 전부터 하던 `indexed` 문서 세기에서 난다. 표시가 있으면 PostgreSQL이 문서마다 표시 표를 통째로 읽는 계획을 고르는 것을 `EXPLAIN (ANALYZE)`로 손으로 봤다. 이 티켓의 코드가 아니라 고치지 않았고 `.scratch/qdrant-search/plan.md`에 넘겼다.
+
+## 셀프 리뷰
+
+범위: base `0c3517a4`, 커밋 0개, 미추적 파일 포함. 표준 축은 sonnet·high, 명세 축은 본 세션의 모델이다.
+
+### 표준 축(Critical 0, Major 2, Minor 5, Nit 1, smell 3)
+
+- Major: `_current_copy`의 `copies[current.id]`는 현재 버전을 읽은 뒤 전환되면 `KeyError`가 난다(지식베이스 상세 조회가 500).
+- Major: 서버 시험이 "틀린 키에 Qdrant가 보내는 글"이라며 `"api-key"`를 단언하는데 실제 글과 달라 새어도 잡지 못한다.
+- Minor: `probes/README.md`에 `dashboard_mutations.toml` 줄이 없다. 일지의 "대기열 72"가 파일로 풀리지 않는다. 명세의 "대시보드 응답 전체"는 `read_dashboard`만 잰 값이다. 일지의 근거 표시가 모자라고 넘긴 곳이 없다. `dashboard.test.ts`의 "명세의 글자 그대로다"는 닿지 못함과 자리 없음에는 거짓이다.
+- Nit: `dashboard.ts`에서 거절하는 동안에는 채우지 못한다고 까닭을 댄 주석이 넓다.
+- smell: 막대와 조각 수를 그리는 두 곳의 중복, `**dict(...)`로 타입 정보를 잃는 자리, `preparing`이라는 이름에 다 채운 것도 담기는 점.
+
+### 명세 축
+
+- C1: 표준 축의 첫 Major와 같다. 전환이나 지식베이스 삭제와 상세 읽기가 겹치면 `KeyError`로 500이 난다.
+- C2: 채우기가 시작된 뒤에 올린 문서는 채우기 표시가 없어 채운 조각으로 센다. Qdrant가 멈춘 동안에도 막대가 나아갈 수 있다. 명세의 "막대가 멈춘다"와 "남은 것은 채우기가 남긴 표시가 있는 문서의 조각 수다"가 부딪친다.
+- C3(Minor): 채우는 중에 재색인 전환이 끝난 지식베이스는 새 `filled_at` 때문에 "검색됩니다"로 끼어든다(코드로 추론한 것).
+- 부분: 대시보드 시험에 표시에 적힌 `bad_key` 경로가 없다. 서버 시험이 제품이 만들 수 없는 상태(컬렉션을 만든 줄의 `rejection_code`)를 적는다.
+- 주장: 프로브는 `read_dashboard`만 재므로 "대시보드 (응답) 전체"가 넓다. `probes/README.md`에 변이 표 줄이 없다. `domain/search_copy.py`의 "작업자가 줄을 한꺼번에 적고"는 거짓이다(버전마다 따로 커밋한다).
+- 지운 것이 되살아나거나 전환이 영영 막히는 자리는 찾지 못했다고 보고했다. 범위 밖 동작도 없다.
+
+### 반영
+
+고친 것:
+- 두 축의 `KeyError`(Major): `_current_copy`가 목록에 없으면 null을 낸다. 시험 `test_읽는_사이_현재_버전이_바뀌면_…`로 `KeyError`를 먼저 봤고, 변이 표에 여덟째를 더했다.
+- 새는지 보는 시험이 Qdrant의 실제 글 `Invalid API key`를 본다.
+- 적힌 까닭의 시험을 제품이 적는 두 자리(사본의 줄은 컬렉션을 못 만든 때, 문서의 표시)로 바꿨고 표시의 `bad_key`를 더했다.
+- `probes/README.md`의 변이 표 줄, 명세와 일지의 잰 조건, 일지의 대기열 번호, `domain/search_copy.py` 독스트링, `dashboard.ts` 주석, `dashboard.test.ts`의 시험 이름, `**dict(...)`를 고쳤다.
+- 느린 `indexed` 세기는 `.scratch/qdrant-search/plan.md`에 넘겼다.
+
+남긴 것:
+- C2: 명세의 세는 규칙("채우기가 남긴 표시")을 그대로 따랐다. 두 문장이 부딪치는 것을 기능 계획에 적었고 바꿀지는 사용자가 정한다.
+- C3: 명세의 고르는 규칙을 글자 그대로 따르면 생기는 드문 겹침이라 두었다.
+- smell: 막대와 조각 수를 그리는 두 곳은 그림의 모양이 달라 두었다. `preparing`은 명세의 "검색 준비"를 따른 이름이다.
+
+PR 직전 리뷰에 넘길 새 주장:
+- 명세: "`read_dashboard` 전체. HTTP와 JSON 변환, 백업과 평가의 알림, Qdrant에 묻는 시간은 뺐다"
+- `domain/search_copy.py`: "작업자는 버전의 줄과 표시를 먼저 적고 문서를 표시 번호 차례로 반영하므로, 줄만 있는 것은 채우는 중이 아니다."
+- 기능 계획의 "티켓 20이 넘긴 것" 두 항목
+
+다시 돌린 것: `ruff check`, `ruff format`, `pyright`(0 errors), 관련 pytest 109개 통과, `vitest run apps/admin/format` 676개, `prettier --check`. 전체 pytest와 `lint-imports`는 커밋의 pre-commit이 돈다.
+
+## 첫 커밋 시도
+
+pre-commit이 막았다. pytest는 10,836개 통과에 2개 실패였다. 지식베이스 응답의 키 목록을 세는 시험에 새 칸 `search_copy`가 없었고(명세가 더한 칸이다), 포트 메서드를 갈래에 올리는 시험에 `count_fill_chunks`가 없었다. 두 목록에 이름을 더했다. 변이 표 검사는 이 티켓이 옮긴 코드 두 곳의 원문이 다른 표에서 사라진 것을 잡았다(`evaluation_attention_mutations.toml`, `find_candidates_mutations.toml`). 원문을 새 자리로 옮기고 그 변이 둘을 돌려 빨강을 봤다. 인용 검사의 경고 1건은 일지의 따옴표를 뗐다.

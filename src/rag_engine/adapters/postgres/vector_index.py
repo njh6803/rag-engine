@@ -101,6 +101,7 @@ from rag_engine.domain.search_copy import (
     CopyMark,
     CopyTarget,
     DocumentCopyMark,
+    FillChunks,
 )
 
 _LIVE_STATUS: Final = " AND status IN ('building', 'current')"
@@ -1176,6 +1177,7 @@ class PostgresVectorIndex:
                 versions.c.embedding_dimensions,
                 copies.c.copy_id,
                 copies.c.format_version,
+                copies.c.fill_started_at,
                 copies.c.collection_created_at,
                 copies.c.filled_at,
             )
@@ -1193,11 +1195,38 @@ class PostgresVectorIndex:
                 dimensions=row.embedding_dimensions,
                 copy_id=row.copy_id,
                 format_version=row.format_version,
+                fill_started_at=row.fill_started_at,
                 collection_created_at=row.collection_created_at,
                 filled_at=row.filled_at,
             )
             for row in rows
         ]
+
+    async def count_fill_chunks(
+        self, index_version_ids: Collection[UUID]
+    ) -> dict[UUID, FillChunks]:
+        chunks = tables.chunks
+        marks = tables.search_copy_marks
+        # 표시의 기본 키가 (문서, 버전)이라 조각 하나에 맞는 표시는 많아야 하나다.
+        left = sa.and_(
+            marks.c.document_id == chunks.c.document_id,
+            marks.c.index_version_id == chunks.c.index_version_id,
+            marks.c.left_by_filling,
+        )
+        rows = await self._connection.execute(
+            sa.select(
+                chunks.c.index_version_id,
+                sa.func.count().label("total"),
+                sa.func.count(marks.c.document_id).label("left_to_fill"),
+            )
+            .join_from(chunks, marks, left, isouter=True)
+            .where(chunks.c.index_version_id.in_(list(index_version_ids)))
+            .group_by(chunks.c.index_version_id)
+        )
+        return {
+            row.index_version_id: FillChunks(total=row.total, left_to_fill=row.left_to_fill)
+            for row in rows
+        }
 
     async def list_copy_ids(self) -> frozenset[UUID]:
         rows = await self._connection.execute(sa.select(tables.search_copies.c.copy_id))

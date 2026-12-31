@@ -83,8 +83,57 @@ class CopyTarget:
     dimensions: int
     copy_id: UUID | None
     format_version: int | None
+    fill_started_at: datetime | None
     collection_created_at: datetime | None
     filled_at: datetime | None
+
+    @property
+    def usable_copy_id(self) -> UUID | None:
+        """물을 수 있는 사본의 UUID. 줄이 있고, 형식 버전이 맞고, 컬렉션을 만들었고, 다 채운
+        것이다."""
+        usable = (
+            self.format_version == SEARCH_COPY_FORMAT_VERSION
+            and self.collection_created_at is not None
+            and self.filled_at is not None
+        )
+        return self.copy_id if usable else None
+
+
+class CopyReadiness(StrEnum):
+    """화면이 보이는 사본의 모습(qdrant-search 명세 "관리 API")."""
+
+    READY = "ready"
+    FILLING = "filling"
+    WAITING = "waiting"
+
+
+@dataclass(frozen=True, slots=True)
+class FillChunks:
+    """한 색인 버전의 조각 수와, 그 가운데 채우기가 남긴 표시가 있는 문서의 조각 수."""
+
+    total: int
+    left_to_fill: int
+
+
+@dataclass(frozen=True, slots=True)
+class CopyProgress:
+    state: CopyReadiness
+    total_chunks: int
+    filled_chunks: int
+
+
+def measure_copy(target: CopyTarget, chunks: FillChunks) -> CopyProgress:
+    """사본의 모습과 조각 수 둘. 쓸 수 있는 사본은 모두 채운 것으로 센다('값이 잘못됨'으로 남은
+    표시가 있어도 검색은 그 사본으로 답한다). 형식 버전이 다른 사본은 처음부터 다시 채우므로 채운
+    조각이 없다. 채운 조각이 아직 없으면 차례를 기다리는 것이다. 작업자는 버전의 줄과 표시를 먼저
+    적고 문서를 표시 번호 차례로 반영하므로, 줄만 있는 것은 채우는 중이 아니다."""
+    if target.usable_copy_id is not None:
+        return CopyProgress(CopyReadiness.READY, chunks.total, chunks.total)
+    if target.format_version != SEARCH_COPY_FORMAT_VERSION:
+        return CopyProgress(CopyReadiness.WAITING, chunks.total, 0)
+    filled = chunks.total - chunks.left_to_fill
+    state = CopyReadiness.FILLING if filled > 0 else CopyReadiness.WAITING
+    return CopyProgress(state, chunks.total, filled)
 
 
 @dataclass(frozen=True, slots=True)
