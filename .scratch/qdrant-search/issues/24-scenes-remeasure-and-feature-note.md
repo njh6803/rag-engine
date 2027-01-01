@@ -15,7 +15,7 @@
 - [x] 기능 단락 `docs/release-notes/features/qdrant-search.md`를 쓴다(`docs/constitution/operations.md`의 "릴리스 노트 원고"). 앞 티켓들이 실은 업그레이드 원고를 이어 읽어, 운영자가 할 일(백업, `.env`의 새 칸, 폐쇄망의 이미지, 모델 서버의 주소, 검색이 되지 않는 몇 분)이 빠지거나 서로 어긋나지 않는지 본다.
 - [x] 다른 기능에 넘긴 것이 받는 쪽 계획에 있는지 본다. change-log(기록 대상), doc-permission(두 곳의 조건과 형식 버전), eval-screen(평가 도중의 멈춤과 비교 화면), hwp-binary(건너뜀과 일부만 읽은 칸), release-0-1(이미지, 비밀 키, GPU 기록, 재색인 시작의 5초)이다. 그사이 병합된 기능이 있는데 이 기능의 티켓이 "아직이면 할 일이 없다"고 넘긴 자리가 남았으면 여기서 맞춘다.
 - [x] 기능 계획의 `끝` 줄을 이 티켓을 닫는 커밋이 적고 전체 계획을 `uv run python tools/plan_table.py`로 다시 만든다.
-- [ ] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이고, CI의 `e2e`와 `image` 잡이 초록이다. 단독 compose 시험은 도커가 있는 자리에서 직접 돌려 결과를 PR에 적는다.
+- [x] 검사 넷(테스트, 린트·서식, 타입 검사, 경계)과 웹 검사(`pnpm -C web verify`)가 초록이고, CI의 `e2e`와 `image` 잡이 초록이다. 단독 compose 시험은 도커가 있는 자리에서 직접 돌려 결과를 PR에 적는다.
 
 ## Comments
 

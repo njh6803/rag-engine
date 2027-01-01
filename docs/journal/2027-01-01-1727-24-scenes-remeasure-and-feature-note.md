@@ -93,3 +93,34 @@
 - 오탐으로 가린 다섯: 복원 장면이 순서까지 견주는 것(흔들리면 이 줄부터 본다), 견주기 프로브가 `chunks > 0`을 단언하지 않는 것, '모두 다시 수집'이 앞 장면의 실패 문서에 기대는지, 첫 장면의 `toBeHidden`, `afterEach`의 삭제 상태.
 
 - 고친 뒤 `qdrant.e2e.ts`의 두 장면이 통과했다(2.1분). 첫 커밋(`9920148a`)은 검사를 모두 지났고 그대로 푸시했다.
+
+## 봇 리뷰
+
+- CI 는 `d5a96a6d`에서 `e2e`, `image`, `web`, `standalone`, `eval-full`이 초록인 것을 보았고, 그때 `python`과 `visual`은 돌고 있었다.
+- claude-review: 지적 없음.
+- CodeRabbit 1회차: Minor 3건이고 셋 다 고쳤다. 프로브 README 의 검색 측정 명령에 Qdrant 환경 변수 둘이 빠졌다. `search_time.py`의 "다 지었다" 설명이 걸린 시간을 어느 때까지 세는지 말하지 않았다(출력의 17초는 수가 마지막으로 바뀐 때까지이고, 코드와 출력은 그대로다). 기능 단락의 재색인 문장이 임베딩 차원과, 원천 파일이 사라졌거나 크기 상한을 넘은 경우를 빠뜨렸다(`app/index_failure.py`의 `_carry_over`와 `source_changed`, `app/index_document.py`의 상한 판정을 읽었다).
+
+## 회고
+
+후보 6건, 승인(회차를 더함) 6, 기각 0, 넘김 0. 새 항목은 없다. 여섯 모두 이미 있는 대기열 항목의 일이 다시 난 것이고, 이 PR에서 반영한 것은 없다.
+
+- `cloud-root-pnpm-web-check-version`(2회차): 첫 커밋의 web 검사가 루트의 pnpm 12.31.0 으로 실패해 커밋 한 바퀴(30분 남짓)를 버렸다. 승인(열린 항목의 처방).
+- `cloud-container-no-locale`(6회차): 원본 내려받기 장면이 로캘 없이 실패했다. 승인(열린 항목의 처방). 5회차를 넘어 chore 배치 조건이다.
+- `cloud-standalone-images-need-proxy-ca`(5회차): 프록시 CA 없이 지어 bake 가 실패했다. 승인. 다섯 번째라 chore 배치 조건이다. 이 PR에서 지침을 더하지 않은 것은 `.claude/`와 시험 파일의 고침이 전체 검사를 다시 부르기 때문이다.
+- `standalone-browser-shell-proxy`(2회차): 단독 compose 의 브라우저 시험이 `rag.example.test`를 프록시로 보내 끊겼다. 승인(열린 항목의 처방).
+- `probe-caller-breaks-on-signature-change`(3회차): `edit/edit_time.py`가 지운 메서드를 불렀다. 승인(열린 항목의 처방).
+- `review-fix-sentence-wrong-after-rule`(67회차): 리뷰를 반영하며 쓴 단언이 원문(`domain/errors.py`의 독스트링)과 달랐고 다시 돌린 시험이 잡았다. 같은 때 좁혀 쓴 기능 단락 문장은 차원과 원천 예외를 빠뜨려 CodeRabbit 이 냈다. 승인(열린 항목의 처방).
+
+일지에만 남기는 것:
+
+- 웹 시험 파일 한 줄과 일지만 고친 둘째 커밋도 전체 pytest 를 돌았다. 러너가 정한 대로이고 실수가 아니라 후보로 올리지 않았다.
+- PR 직전 두 리뷰의 보고는 받은 때 커밋이 돌고 있어 스크래치 파일에 먼저 적고 커밋 뒤에 일지로 옮겼다. 잃은 내용은 없다.
+- heredoc 40줄 상한과 하위 폴더 `cd`를 막는 훅이 내 명령을 각각 막았다. 훅이 제 몫을 했다.
+
+## 다음
+
+1. PR 381 의 병합. 사용자에게 먼저 묻는다(지시문의 말).
+2. 병합 뒤에는 `next-session` 결정표를 위에서부터 본다. `qdrant-search`와 `eval-screen`의 끝 줄이 dev 에만 있으면 "출시 PR" 줄이 먼저다. main 에 합치면 출시 후보가 나가므로 그 병합도 사용자에게 먼저 묻는다.
+3. 그 뒤의 후보는 회차 5 이상인 대기열 항목의 하네스 chore 배치다(`cloud-container-no-locale`, `cloud-standalone-images-need-proxy-ca` 들. `uv run python tools/queue_open_rows.py`로 다시 센다).
+4. 맡은 티켓이 없는 셋은 `.scratch/qdrant-search/plan.md`의 끝 문단에 있다(전환 검사 비용, eval-screen 비교 화면의 안내 한 줄, 진단 묶음의 읽는 곳 없는 조각 수).
+5. 지시문과 인계에 그대로 옮기는 말: 중재 세션이 2026-12-31에 전한 말이다. "첫 정식 릴리스 0.1.0의 `release-0-1` 명세는 사용자의 PC 세션이 브랜치 `docs/release-0-1-spec`에서 쓰고 있고 아직 병합되지 않았다. 다음 작업을 고를 때 그 명세를 열지 말고, 이어지는 티켓 나누기도 그 명세가 병합되기 전에는 시작하지 않는다." (그 말 뒤에 명세 PR 357 과 티켓 나누기 PR 361 은 dev 에 병합되었다.)
