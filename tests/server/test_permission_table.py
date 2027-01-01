@@ -2,7 +2,8 @@
 그대로 판정하는지 본다.
 
 앞의 두 시험은 데이터베이스 없이 돈다. 뒤의 전수 시험은 계약 파일의 모든 오퍼레이션을 실제 HTTP로
-부른다. 칸은 비워 보내 막힘이 없으면 404나 422로 끝나게 한다(권한은 칸의 형식보다 먼저 본다).
+부른다. 칸은 비워 보내 막힘이 없으면 404나 422로 끝나게 한다(권한은 칸의 형식보다 먼저 본다). 본문을
+받지 않는 오퍼레이션에는 본문을 싣지 않는다(실으면 422라 그 뒤를 보지 못한다).
 """
 
 from collections.abc import Iterable
@@ -36,6 +37,7 @@ class Operation:
     operation_id: str
     method: str
     path: str
+    json_body: dict[str, object] | None
 
 
 def _contract_operations() -> list[Operation]:
@@ -46,7 +48,8 @@ def _contract_operations() -> list[Operation]:
             if method in HTTP_METHODS:
                 operation_id = body["operationId"]
                 assert isinstance(operation_id, str)
-                operations.append(Operation(operation_id, method.upper(), path))
+                json_body: dict[str, object] | None = {} if "requestBody" in body else None
+                operations.append(Operation(operation_id, method.upper(), path, json_body))
     return operations
 
 
@@ -92,7 +95,7 @@ def _send(server: RunningServer, operation: Operation, headers: dict[str, str]) 
         operation.method,
         server.base_url + filled,
         headers=headers,
-        json={} if operation.method in {"POST", "PUT", "PATCH"} else None,
+        json=operation.json_body,
         timeout=REQUEST_TIMEOUT_SECONDS,
     )
     return sent.status_code
