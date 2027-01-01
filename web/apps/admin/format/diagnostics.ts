@@ -1,8 +1,8 @@
 // 시스템 화면의 글자(diag-bundle 명세 "화면", 그려 둔 보드 sys-b, Main, sys-m, sys-del, 티켓 13). 가장 최근 묶음의 점검 결과 상자와
 // 목록 줄, 목록 아래의 글을 짓는다. 화면이 서버 요청을 모르게 이 파일은 값만 받아 글자를 돌려준다.
 //
-// 점검은 일곱이고 이름의 차례가 정해져 있다(명세 "점검과 결과 코드"). 이름을 모르는 점검은 서버가 넘기므로 보이지 않고(너그러운
-// 읽기), 아는 일곱 가운데 `checks` 에 없는 점검은 '확인 못 함'으로 센다. 점검을 더한 다음 릴리스가 앞 릴리스의 묶음을 읽을
+// 점검은 여덟이고 이름의 차례가 정해져 있다(명세 "점검과 결과 코드"). 이름을 모르는 점검은 서버가 넘기므로 보이지 않고(너그러운
+// 읽기), 아는 여덟 가운데 `checks` 에 없는 점검은 '확인 못 함'으로 센다. 점검을 더한 다음 릴리스가 앞 릴리스의 묶음을 읽을
 // 때나 티켓 사이의 dev 가 쓴 묶음을 읽을 때, 빠진 점검이 정상처럼 보이지 않게 하려는 것이다. 시각과 크기의 표기는 백업 화면의
 // 것을 그대로 쓴다.
 
@@ -13,6 +13,7 @@ import { backupSize, backupWhen } from "./backups";
 export const CHECK_ORDER = [
   "database",
   "migration",
+  "qdrant",
   "index",
   "embedding",
   "reranker",
@@ -26,6 +27,7 @@ type CheckName = (typeof CHECK_ORDER)[number];
 const CHECK_TITLE: Readonly<Record<CheckName, string>> = {
   database: "데이터베이스 연결",
   migration: "마이그레이션",
+  qdrant: "Qdrant 연결",
   index: "색인",
   embedding: "임베딩 서버",
   reranker: "리랭커",

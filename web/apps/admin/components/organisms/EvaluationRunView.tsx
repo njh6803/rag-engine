@@ -1,6 +1,7 @@
 // 평가 실행 하나의 본문(eval-screen 명세 "화면", 그려 둔 보드 going, waiting, canceled, failed). 상태마다 알리는 것과 그 평가의
-// 조건을 보인다. 끝까지 돈 평가는 결과 본문(`EvaluationResultView`)을 보인다. 머리의 ⋯ 메뉴는 상태에 따라 되는 것만 담는다
-// (대기 중과 도는 중에는 취소 단추만 둔다). 서버 요청은 모르고 처리기로 받는다. 판정 줄은 판정의 티켓이 더한다.
+// 조건을 보인다. 끝까지 돈 평가는 결과 본문(`EvaluationResultView`)을 보이고, 머리에 판정의 배지와 "LLM으로 판정하기", 본문 위에
+// 판정의 자리(`EvaluationJudgmentNotice`)를 둔다. 머리의 ⋯ 메뉴는 상태에 따라 되는 것만 담는다(대기 중과 도는 중에는 취소
+// 단추만 둔다). 서버 요청은 모르고 처리기로 받는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import Link from "next/link";
@@ -12,17 +13,22 @@ import {
   isActiveRun,
   notStartedTitle,
   queueAheadText,
+  queueHeading,
   queueSentences,
   startedSentence,
 } from "../../format/evaluationRuns";
+import { judgeToggleText, type JudgeLock } from "../../format/evaluationJudgments";
 import type { ResultTab } from "../../format/evaluationResultAddress";
 import { pairHref } from "../../format/evaluationPairs";
 import { headerSentence } from "../../format/evaluationResults";
 import { count, elapsed, monthDayTime } from "../../format/time";
+import { JudgmentBadge } from "../molecules/JudgmentBadge";
 import { ProgressTrack } from "../molecules/ProgressTrack";
 import { RunBadge } from "../molecules/RunBadge";
+import { EvaluationJudgmentNotice } from "./EvaluationJudgmentNotice";
 import { EvaluationMenu } from "./EvaluationMenu";
 import { runMenuItems } from "./evaluationRunMenu";
+import type { CandidateRows } from "./EvaluationCandidates";
 import { EvaluationResultView, type RunQueryRows } from "./EvaluationResultView";
 
 const CRUMB = "text-accent hover:text-text";
@@ -33,7 +39,18 @@ export interface ResultState {
   readonly tab: ResultTab;
   readonly filter: RunQueryFilter;
   readonly rows: RunQueryRows;
+  readonly candidates: CandidateRows;
   readonly onTab: (tab: ResultTab, filter: RunQueryFilter) => void;
+}
+
+/** 판정을 거는 것과 취소하는 것. 끝나지 않은 평가에서는 쓰지 않는다. */
+export interface JudgmentControls {
+  readonly lock: JudgeLock;
+  /** 취소 요청이 가는 중이다. */
+  readonly cancelling: boolean;
+  /** 확인 창을 연다. 여기서 요청을 보내지 않는다. */
+  readonly onJudge: () => void;
+  readonly onCancel: () => void;
 }
 
 interface EvaluationRunViewProps {
@@ -48,6 +65,7 @@ interface EvaluationRunViewProps {
   readonly baselinePending: boolean;
   /** 끝난 평가의 결과 본문이 받는 것. 끝나지 않은 평가에서는 쓰지 않는다. */
   readonly result: ResultState;
+  readonly judgment: JudgmentControls;
   /** ⋯ 메뉴를 처음부터 연 채 그린다. 사진 비교의 견본이 쓴다. */
   readonly menuOpen?: boolean | undefined;
 }
@@ -61,9 +79,7 @@ function Waiting({ run }: { readonly run: EvaluationRun }) {
   const ahead = queueAheadText(queue.waiting_ahead);
   return (
     <div className={BOX}>
-      <h2 className="text-body font-semibold">
-        {running.length === 0 ? "시작을 기다립니다" : "앞의 평가가 끝나기를 기다립니다"}
-      </h2>
+      <h2 className="text-body font-semibold">{queueHeading(queue)}</h2>
       <p className="text-small text-text-muted">작업자마다 평가를 한 번에 하나씩 돌립니다.</p>
       {running.map((line) => (
         <p key={line.runId} className="text-body">
@@ -172,6 +188,7 @@ function Conditions({ run }: { readonly run: EvaluationRun }) {
           </Row>
         )}
         <Row term="잴 곳">{run.rerank ? "리랭크 뒤까지" : "합친 뒤까지"}</Row>
+        <Row term="LLM 판정">{judgeToggleText(run.judge)}</Row>
       </dl>
     </section>
   );
@@ -186,6 +203,7 @@ export function EvaluationRunView({
   onDelete,
   baselinePending,
   result,
+  judgment,
   menuOpen = false,
 }: EvaluationRunViewProps) {
   const set = run.evaluation_set_name ?? "평가 세트";
@@ -219,6 +237,7 @@ export function EvaluationRunView({
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-title wrap-anywhere">{set}</h1>
             <RunBadge status={run.status} />
+            {completed ? <JudgmentBadge status={run.judgment.status} /> : null}
             {run.is_baseline ? (
               <span className="inline-flex h-badge items-center rounded-s border border-border px-2 text-badge whitespace-nowrap text-text-muted">
                 기준 실행
@@ -247,13 +266,25 @@ export function EvaluationRunView({
               기준 실행으로 정하기
             </Button>
           ) : null}
+          {completed && (run.judgment.status === "none" || run.judgment.status === "skipped") ? (
+            <Button
+              variant="secondary"
+              disabled={judgment.lock !== null || judgment.cancelling}
+              onClick={judgment.onJudge}
+            >
+              LLM으로 판정하기
+            </Button>
+          ) : null}
           {items.length === 0 ? null : (
             <EvaluationMenu label="이 실행의 동작" items={items} initiallyOpen={menuOpen} />
           )}
         </div>
       </header>
       {completed ? (
-        <EvaluationResultView run={run} {...result} />
+        <>
+          <EvaluationJudgmentNotice run={run} {...judgment} />
+          <EvaluationResultView run={run} {...result} />
+        </>
       ) : (
         <>
           <State run={run} now={now} />

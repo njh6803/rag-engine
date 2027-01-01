@@ -70,7 +70,7 @@ def _problem_code(response: httpx.Response) -> str:
 
 
 async def _prepare_new_knowledge_base(round_trip: RoundTrip, name: str) -> str:
-    """새 지식베이스를 만들고 맞추기 작업이 벡터 색인을 만들게 한다."""
+    """새 지식베이스를 만들고 생성이 넣은 맞추기 작업을 돌려 끝낸다."""
     knowledge_base_id = _create_knowledge_base(round_trip.server, name)
     point_default_version_at(round_trip.server, round_trip.embedding_endpoint)
     round_trip.point_knowledge_bases_at_stub()

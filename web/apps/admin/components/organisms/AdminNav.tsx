@@ -146,6 +146,8 @@ interface AdminNavProps {
   readonly showBackups?: boolean;
   /** 백업 줄에 경고 세모를 붙이는가. 백업 경고가 하나라도 있을 때 참이다. */
   readonly backupWarning?: boolean;
+  /** "검색 평가" 줄에 경고 세모를 붙이는가. 일정으로 돈 평가가 떨어졌거나 실패했을 때 참이다. */
+  readonly evaluationWarning?: boolean;
 }
 
 export function AdminNav({
@@ -154,6 +156,7 @@ export function AdminNav({
   showSystem = false,
   showBackups = false,
   backupWarning = false,
+  evaluationWarning = false,
 }: AdminNavProps) {
   return (
     <>
@@ -179,7 +182,12 @@ export function AdminNav({
       <NavItem href="/search" icon={SEARCH_ICON} current={current === "search"}>
         검색 시험
       </NavItem>
-      <NavItem href="/evaluations" icon={EVALUATIONS_ICON} current={current === "evaluations"}>
+      <NavItem
+        href="/evaluations"
+        icon={EVALUATIONS_ICON}
+        current={current === "evaluations"}
+        warning={evaluationWarning}
+      >
         검색 평가
       </NavItem>
       <NavItem href="/tokens" icon={TOKENS_ICON} current={current === "tokens"}>

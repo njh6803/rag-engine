@@ -173,6 +173,13 @@ class ErrorCode(StrEnum):
     EVALUATION_SET_NOT_FOUND = "evaluation_set_not_found"
     EVALUATION_SET_NAME_TAKEN = "evaluation_set_name_taken"
     EVALUATION_QUERY_NOT_FOUND = "evaluation_query_not_found"
+    # 빠진 정답 후보를 기대 근거에 추가하는 요청의 HTTP 코드 셋(eval-screen 명세 "빠진 정답 후보").
+    # 그 실행에 그런 후보가 없으면 `evaluation_candidate_not_found`(404), 더할 질의를 세트에서 찾지
+    # 못했거나 그 글이 바뀌었으면 `evaluation_query_changed`(409), 더하면 기대 근거가 상한을 넘으면
+    # `too_many_evidence`(422)다.
+    EVALUATION_CANDIDATE_NOT_FOUND = "evaluation_candidate_not_found"
+    EVALUATION_QUERY_CHANGED = "evaluation_query_changed"
+    TOO_MANY_EVIDENCE = "too_many_evidence"
     # 평가 실행의 HTTP 코드 넷(eval-screen 명세 "관리 API"). 없는 실행이면
     # `evaluation_run_not_found`(404), 질의가 없는 세트로 시작하면 `evaluation_set_empty`(409), 현재
     # 색인 버전이 없는 지식베이스면 `knowledge_base_not_indexed`(409)다. 대기 중이거나 도는 평가가
@@ -320,12 +327,13 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 일흔넷(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 일흔일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
-# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 그 뒤의
+# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 열둘은 평가 세트와 그 질의, 빠진 정답 후보의 추가를
+# 다루는 요청의 코드이며, 그 뒤의
 # 여섯은 평가 실행을 다루는 요청의 코드이고, 그 뒤의 둘은 평가 일정을 다루는 요청의 코드이며,
 # 끝의 넷은 LLM 관련성 판정을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
@@ -386,6 +394,9 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVALUATION_SET_NOT_FOUND,
         ErrorCode.EVALUATION_SET_NAME_TAKEN,
         ErrorCode.EVALUATION_QUERY_NOT_FOUND,
+        ErrorCode.EVALUATION_CANDIDATE_NOT_FOUND,
+        ErrorCode.EVALUATION_QUERY_CHANGED,
+        ErrorCode.TOO_MANY_EVIDENCE,
         ErrorCode.TOO_MANY_QUERIES,
         ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
         ErrorCode.PASSAGE_NOT_IN_DOCUMENT,
@@ -459,11 +470,15 @@ class SearchCopyError(Exception):
     되돌아올 수 있어 싣지 않는다(원칙 V). 오류 코드를 드는 `RagEngineError` 밖에 둔다. 무엇을 할지는
     부르는 쪽이 까닭을 보고 정한다."""
 
-    def __init__(self, reason: CopyFailureReason, status: int | None = None) -> None:
+    def __init__(
+        self, reason: CopyFailureReason, status: int | None = None, *, timed_out: bool = False
+    ) -> None:
         answered = "" if status is None else f", HTTP {status}"
         super().__init__(f"검색 사본 요청이 실패했다: {reason.value}{answered}")
         self.reason = reason
         self.status = status
+        # 시간 안에 답이 없어 닿지 못한 것인지. 진단 묶음이 닿지 못한 갈래를 가를 때 본다.
+        self.timed_out = timed_out
 
 
 class InvalidScheduleError(ValueError):
@@ -575,6 +590,26 @@ class RequestError(RagEngineError):
         if code not in PROBLEM_ERROR_CODES | TOOL_ERROR_CODES:
             raise ValueError(f"요청 오류의 코드가 아니다: {code}")
         super().__init__(code, message)
+
+
+class SearchUnavailableCause(StrEnum):
+    """검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 "관리 API").
+    `qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에
+    넣지 않는다."""
+
+    QDRANT_UNREACHABLE = "qdrant_unreachable"
+    QDRANT_REFUSED = "qdrant_refused"
+    SEARCH_COPY_FILLING = "search_copy_filling"
+    EMBEDDING_MODEL_CHANGED = "embedding_model_changed"
+
+
+class SearchUnavailable(RequestError):
+    """까닭을 가를 수 있는 `search_unavailable`. `cause`는 관리 API의 검색 시험 응답에만 실리고 MCP
+    도구의 오류에는 싣지 않는다(코드와 제목만 간다)."""
+
+    def __init__(self, cause: SearchUnavailableCause, message: str) -> None:
+        super().__init__(ErrorCode.SEARCH_UNAVAILABLE, message)
+        self.cause = cause
 
 
 class InvalidArgument(RequestError):

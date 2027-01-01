@@ -1,14 +1,16 @@
 // 평가 시작 창(eval-screen 명세 "화면"의 "평가 시작과 진행", 그려 둔 보드 start, start-locked). 평가 세트와 지식베이스를 고르고
-// 리랭크까지 잴지 정한다. 고른 지식베이스가 재색인 중이거나 이 짝의 평가가 이미 돌면 알리기만 하고 막지 않는다. 서버 요청은
-// 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 판정 칸은 판정의 티켓이 더한다.
+// 리랭크까지 잴지와 끝나면 LLM으로 판정할지 정한다. 고른 지식베이스가 재색인 중이거나 이 짝의 평가가 이미 돌면 알리기만 하고
+// 막지 않는다. 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다.
 
 import { Alert, Button } from "@rag-engine/ui";
 import { useId } from "react";
 import type { Coverage, EvaluationSetRow } from "../../api/evaluations";
 import { describeFailure, type RequestFailure } from "../../api/failure";
+import type { JudgeLock } from "../../format/evaluationJudgments";
 import { count } from "../../format/time";
 import { Dialog } from "../molecules/Dialog";
 import { FailureAlert } from "../molecules/FailureAlert";
+import { JudgeCheckbox } from "../molecules/JudgeCheckbox";
 import { SelectField } from "../molecules/SelectField";
 
 const REINDEXING =
@@ -29,6 +31,10 @@ interface EvaluationStartDialogProps {
   readonly rerankerInstalled: boolean | null;
   readonly rerank: boolean;
   readonly onRerank: (checked: boolean) => void;
+  /** 판정 칸이 잠긴 까닭. 걸 수 있으면 null 이다. */
+  readonly judgeLock: JudgeLock;
+  readonly judge: boolean;
+  readonly onJudge: (checked: boolean) => void;
   /** 앞에 줄 선 평가를 알리는 말. 없으면 null 이다. */
   readonly queue: { readonly title: string; readonly body: string } | null;
   /** 이 짝의 지난 평가가 걸린 시간을 알리는 문장. 없으면 null 이다. */
@@ -55,6 +61,9 @@ export function EvaluationStartDialog({
   rerankerInstalled,
   rerank,
   onRerank,
+  judgeLock,
+  judge,
+  onJudge,
   queue,
   lastDuration,
   busy,
@@ -67,7 +76,9 @@ export function EvaluationStartDialog({
   const ids = useId();
   const chosen = knowledgeBases?.find((line) => line.id === knowledgeBaseId) ?? null;
   const locked = rerankerInstalled === false;
-  const ready = setId !== null && chosen !== null && rerankerInstalled !== null;
+  // 판정을 걸 수 있는지 읽는 동안에는 시작하지 않는다. 다시 시작이 채운 판정이 말없이 빠지지 않게 하려는 것이다.
+  const ready =
+    setId !== null && chosen !== null && rerankerInstalled !== null && judgeLock !== "reading";
   let help =
     "리랭크 단계까지 재면 오래 걸립니다. 끄면 합친 뒤 단계까지만 잽니다. 처음 값은 지식베이스의 설정을 따릅니다.";
   if (locked) {
@@ -184,6 +195,15 @@ export function EvaluationStartDialog({
           {help}
         </p>
       </div>
+      <JudgeCheckbox
+        owner="start"
+        lock={judgeLock}
+        knowledgeBase={chosen}
+        queryCount={sets?.find((set) => set.id === setId)?.query_count ?? 0}
+        checked={judge}
+        pending={pending}
+        onChange={onJudge}
+      />
       {busy === null ? null : (
         <Alert tone="info" title="이 짝의 평가">
           {busy}

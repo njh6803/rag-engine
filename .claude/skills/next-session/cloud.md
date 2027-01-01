@@ -8,7 +8,7 @@ next-session `SKILL.md`의 순서는 로컬 세션(Windows 데스크톱 앱)에 
 
 순서 1과 2의 판정(결정표와 `merge.md`의 `git merge-base --is-ancestor`, `git log origin/main..origin/dev`)은 저장소의 전체 기록이 있어야 맞다. 세션 시작 훅(`tools/hook_session_cloud_setup.py`)이 전체 기록을 받지만 그 훅이 실리지 않거나 받지 못한 세션이 있으므로, 결정표를 보기 전에 `git rev-parse --is-shallow-repository`를 친다. `true`이면 `git fetch --unshallow origin`을 먼저 한다. 그 명령이 `.git/shallow.lock`이 있다며 실패하면, 앞서 끊긴 git이 남긴 것이다. 도는 git이 없는지 보고 그 파일을 지운 뒤 다시 친다. 최근 기록만 있으면 합칠 것이 없는데도 "운영에서 개발로 합치기" 줄이 맞는 것으로 나온다.
 
-`gh pr …` 명령은 클라우드에서 대부분 막히므로 같은 일을 `gh api`로 한다(`.claude/rules/tools.md`의 클라우드 세션 항목).
+`gh pr …`, `gh release view`, `gh repo view`처럼 GraphQL을 쓰는 명령은 클라우드에서 대부분 막히므로 같은 일을 `gh api`로 한다(`.claude/rules/tools.md`의 클라우드 세션 항목).
 
 끝: `git rev-parse --is-shallow-repository`가 `false`다.
 

@@ -8,8 +8,12 @@
 import { useState } from "react";
 import { type Pages } from "../../../api/evaluations";
 import {
+  CANDIDATE_PAGE_SIZE,
+  type CandidateFilter,
+  type EvaluationCandidate,
   type EvaluationRun,
   readAllEvaluationRunQueries,
+  readEvaluationCandidates,
   readEvaluationPair,
   readEvaluationRunQueries,
   readEvaluationRunQuery,
@@ -38,6 +42,19 @@ export function useRunQueries(
     ["evaluation-run-queries", runId, key],
     (pages) => readEvaluationRunQueries(runId, filter ?? NO_RUN_FILTER, pages),
     { enabled: filter !== null },
+  );
+}
+
+/** 판정이 끝난 실행의 거른 빠진 정답 후보. `filter` 가 null 이면(후보를 보이지 않는 탭) 읽지 않는다. */
+export function useCandidates(
+  runId: string,
+  filter: CandidateFilter | null,
+): GrowingRead<Pages<EvaluationCandidate>> {
+  const key = filter === null ? null : [filter.style, filter.tag, filter.untagged];
+  return useGrowingRead(
+    ["evaluation-candidates", runId, key],
+    (pages) => readEvaluationCandidates(runId, filter ?? NO_RUN_FILTER, pages),
+    { enabled: filter !== null, pageSize: CANDIDATE_PAGE_SIZE },
   );
 }
 

@@ -12,8 +12,8 @@ expect_output = ["도구 오류가 아니라 결과를 냈다"]
 file = "src/rag_engine/app/search.py"
 old = '''
     except CopyUnavailable as unavailable:
-        # 까닭마다의 글은 관리 API의 `detail`에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
-        raise RequestError(ErrorCode.SEARCH_UNAVAILABLE, str(unavailable)) from None
+        # 까닭마다의 글과 `cause`는 관리 API에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
+        raise SearchUnavailable(_cause_of(unavailable.block), str(unavailable)) from None
 '''
 new = '''
     except CopyUnavailable:

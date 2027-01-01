@@ -61,6 +61,7 @@ export function KnowledgeBaseDelete({
           version: currentVersionText(found),
           groupNames: found.groups.map((group) => group.name),
           evaluationRuns: found.evaluation_runs_to_delete,
+          evaluationSchedules: found.evaluation_schedules_to_delete,
         };
   const status: DeletionStatus = read.failure === null ? "reading" : "failed";
   const unfound = read.failure?.error;

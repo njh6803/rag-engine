@@ -1,11 +1,14 @@
 // 평가를 시작하고 지켜보는 화면 시험의 가짜 서버(MSW 처리기). 평가 세트의 처리기(`serveEvaluations`) 뒤에 부른다. 짝의
-// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 기준 정하기, 끝난 실행의 질의 목록과 질의 하나에 답하고, 화면이 보낸 쓰기 요청을
-// `calls` 에 남긴다. 실행은 값으로 들고 취소와 기준 정하기가 그 값을 서버처럼 바꾼다.
+// 목록과 하나, 설치의 평가 값, 실행의 시작과 읽기와 취소, 판정 걸기와 취소, 기준 정하기, 끝난 실행의 질의 목록과 질의 하나,
+// 판정을 걸 수 있는지 보는 지식베이스 목록과 하나에 답하고, 화면이 보낸 쓰기 요청을 `calls` 에 남긴다. 실행은 값으로 들고
+// 취소와 기준 정하기와 판정이 그 값을 서버처럼 바꾼다. 지식베이스의 목록과 하나를 따로 흉내 내는 처리기
+// (`serveKnowledgeBasesApi`)는 이것 뒤에 불러야 덮는다.
 
 import type { components } from "@rag-engine/api-client";
 import { http, HttpResponse } from "msw";
 import type {
   Comparison,
+  EvaluationCandidate,
   EvaluationOptions,
   EvaluationPair,
   EvaluationPairDetail,
@@ -13,7 +16,9 @@ import type {
   RunQuery,
   RunQueryDetail,
 } from "../api/evaluations/runs";
+import type { KnowledgeBaseDetail } from "../api/knowledgeBases";
 import { aPairDetail, aRun, atLocal, comparedRun } from "./evaluationRuns";
+import { anInstallation, aKnowledgeBaseDetail, summaryOf } from "./knowledgeBases";
 import { api, network, problem } from "./network";
 import type { Call } from "./sourceServer";
 
@@ -29,6 +34,17 @@ export interface RunScene {
   readonly details?: readonly RunQueryDetail[];
   /** 비교의 응답. 왼쪽과 오른쪽은 물은 실행의 값으로 채운다. 없으면 비교가 404 다. */
   readonly comparison?: Comparison;
+  /** 판정을 걸 수 있는지 볼 지식베이스. 기본은 내보내기를 허용하지 않는 셋이다. */
+  readonly knowledgeBases?: readonly KnowledgeBaseDetail[];
+  /** 빠진 정답 후보. 문체와 꼬리표의 거르기는 서버처럼 한다. */
+  readonly candidates?: readonly EvaluationCandidate[];
+  /** 후보 추가를 거절하는 응답. */
+  readonly candidateRefusal?: {
+    readonly code: components["schemas"]["ErrorCode"];
+    readonly status: number;
+  };
+  /** 판정 걸기를 거절하는 코드. 있으면 409 다. */
+  readonly judgmentRefusal?: "llm_export_not_allowed" | "judge_not_configured";
 }
 
 export interface RunServer {
@@ -39,6 +55,8 @@ export interface RunServer {
   readonly pairReads: () => number;
   /** 질의 목록을 읽을 때마다의 질의 인자. */
   readonly queryReads: () => readonly string[];
+  /** 후보 목록을 읽을 때마다의 질의 인자. */
+  readonly candidateReads: () => readonly string[];
   /** 서버가 든 실행의 값을 바꾼다. 다음 읽기부터 보인다. */
   readonly change: (run: EvaluationRun) => void;
   /** 서버가 든 질의 하나의 값을 바꾼다. 다음 읽기부터 보인다. */
@@ -56,7 +74,14 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   let runReads = 0;
   let pairReads = 0;
   let details = [...(scene.details ?? [])];
+  const knowledgeBases = scene.knowledgeBases ?? [
+    aKnowledgeBaseDetail("전사 지식"),
+    aKnowledgeBaseDetail("영업 지원"),
+    aKnowledgeBaseDetail("개발 문서"),
+  ];
   const queryReads: string[] = [];
+  const candidateReads: string[] = [];
+  let candidates = [...(scene.candidates ?? [])];
   const comparisonReads: string[] = [];
   const record = (request: Request, body: unknown): void => {
     calls.push({ method: request.method, path: new URL(request.url).pathname, body });
@@ -73,6 +98,60 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
   };
 
   network.use(
+    http.get(api("/admin/knowledge-bases"), () =>
+      HttpResponse.json<components["schemas"]["KnowledgeBaseListResponse"]>({
+        knowledge_bases: knowledgeBases.map(summaryOf),
+        installation: anInstallation(),
+      }),
+    ),
+    http.get(api("/admin/knowledge-bases/:knowledge_base_id"), ({ params }) => {
+      const found = knowledgeBases.find((base) => base.id === params["knowledge_base_id"]);
+      return found === undefined
+        ? HttpResponse.json(problem("knowledge_base_not_found", "지식베이스가 없습니다", 404), {
+            status: 404,
+          })
+        : HttpResponse.json<KnowledgeBaseDetail>(found);
+    }),
+    http.post(api("/admin/evaluation-runs/:run_id/judgment"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["run_id"]);
+      if (found === undefined) {
+        return noRun();
+      }
+      if (scene.judgmentRefusal !== undefined) {
+        return HttpResponse.json(problem(scene.judgmentRefusal, "판정을 걸 수 없습니다", 409), {
+          status: 409,
+        });
+      }
+      const queued: EvaluationRun = {
+        ...found,
+        judgment: {
+          ...found.judgment,
+          status: "queued",
+          reason: null,
+          failure_category: null,
+          model: "claude-test",
+          finished_at: null,
+          relevant_rate: null,
+          agreement_rate: null,
+        },
+      };
+      change(queued);
+      return HttpResponse.json<EvaluationRun>(queued, { status: 202 });
+    }),
+    http.post(api("/admin/evaluation-runs/:run_id/judgment/cancel"), ({ request, params }) => {
+      record(request, null);
+      const found = find(params["run_id"]);
+      if (found === undefined) {
+        return noRun();
+      }
+      const stopped: EvaluationRun = {
+        ...found,
+        judgment: { ...found.judgment, status: "cancelled", finished_at: atLocal(12, 23, 10, 20) },
+      };
+      change(stopped);
+      return HttpResponse.json<EvaluationRun>(stopped);
+    }),
     http.get(api("/admin/evaluation-options"), () =>
       HttpResponse.json<EvaluationOptions>({
         max_queries: 1000,
@@ -183,6 +262,55 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
       change(chosen);
       return HttpResponse.json<EvaluationRun>(chosen);
     }),
+    http.get(api("/admin/evaluation-runs/:run_id/candidates"), ({ request }) => {
+      const asked = new URL(request.url).searchParams;
+      candidateReads.push(asked.toString());
+      const style = asked.get("style");
+      const tag = asked.get("tag");
+      const untagged = asked.get("untagged") === "true";
+      const rows = candidates.filter(
+        (row) =>
+          (style === null || row.style === style) &&
+          (tag === null || row.tags.includes(tag)) &&
+          (!untagged || row.tags.length === 0),
+      );
+      const after = asked.get("after");
+      const from = after === null ? 0 : rows.findIndex((row) => row.id === after) + 1;
+      const limit = Number(asked.get("limit") ?? "50");
+      return HttpResponse.json<components["schemas"]["EvaluationCandidateListResponse"]>({
+        evaluation_candidates: rows.slice(from, from + limit),
+      });
+    }),
+    http.post(
+      api("/admin/evaluation-runs/:run_id/candidates/:hit_id/evidence"),
+      async ({ request, params }) => {
+        const body: unknown = await request.json();
+        record(request, body);
+        const refusal = scene.candidateRefusal;
+        if (refusal !== undefined) {
+          const rejected = problem(refusal.code, "추가할 수 없습니다", refusal.status);
+          // 칸의 거절은 서버처럼 어느 칸인지 싣는다. 이 가짜가 거절하는 칸은 글귀뿐이다.
+          const errors = [{ loc: ["body", "passage"], type: "invalid_value", msg: "글귀" }];
+          return HttpResponse.json(
+            refusal.code === "validation_error" ? { ...rejected, errors } : rejected,
+            { status: refusal.status },
+          );
+        }
+        const found = candidates.find((row) => row.id === params["hit_id"]);
+        if (found === undefined) {
+          return HttpResponse.json(
+            problem("evaluation_candidate_not_found", "후보가 없습니다", 404),
+            { status: 404 },
+          );
+        }
+        const added: EvaluationCandidate = {
+          ...found,
+          added: { at: atLocal(12, 23, 10, 20), by: { kind: "account", name: "ops-lead" } },
+        };
+        candidates = candidates.map((row) => (row.id === added.id ? added : row));
+        return HttpResponse.json<EvaluationCandidate>(added);
+      },
+    ),
     http.get(api("/admin/evaluation-runs/:run_id/queries/:query_id"), ({ params }) => {
       const found = details.find((detail) => detail.id === params["query_id"]);
       return found === undefined
@@ -219,6 +347,7 @@ export function serveEvaluationRuns(scene: RunScene = {}): RunServer {
     calls,
     runReads: () => runReads,
     pairReads: () => pairReads,
+    candidateReads: () => candidateReads,
     changeDetail: (next) => {
       details = details.map((detail) => (detail.id === next.id ? next : detail));
     },

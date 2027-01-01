@@ -1,0 +1,172 @@
+# eval-screen 25(빠진 정답 후보를 읽고 기대 근거에 추가한다)의 시험이 그 요구를 실제로 재는지 보는 변이.
+# 사용: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/candidate_mutations.toml
+# pytest 변이는 시험용 PostgreSQL 과 Qdrant 가 떠 있고 RAG_TEST_* 주소가 있어야 한다(compose.test.yml).
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "글을 고친 질의에도 더한다"
+expect_output = ["DID NOT RAISE"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "원래_질의가_있는데_글을_고쳤으면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/domain/evaluation_runs.py"
+old = '''            return query if unicodedata.normalize("NFC", query.query) == text else None
+'''
+new = '''            return query
+'''
+
+[[mutation]]
+name = "기대 근거에 닿은 조각도 후보로 낸다"
+expect_output = ["후보 9건"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "후보는_기대_근거에_닿지_않고"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''        sa.func.cardinality(_HITS.matched_evidence) == 0,
+    )
+'''
+new = '''    )
+'''
+
+[[mutation]]
+name = "글이 비워진 조각도 문서만으로 더한다"
+expect_output = ["DID NOT RAISE"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "완전히_지운_문서의_조각은"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_candidates.py"
+old = '''    if hit.text is None:
+        raise EvidenceRefusedError('''
+new = '''    if hit.text is None and kind is EvidenceKind.PASSAGE:
+        raise EvidenceRefusedError('''
+
+[[mutation]]
+name = "글귀가 조각의 글에 있는지 보지 않는다"
+expect_output = ["글귀가 지금의 문서에 없다"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "조각의_글에_없으면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_candidates.py"
+old = '''    if evidence.passage is not None and not passage_reaches(evidence.passage, hit.text):
+'''
+new = '''    if evidence.passage is None and not passage_reaches("", hit.text or ""):
+'''
+
+[[mutation]]
+name = "세트 행을 잠그지 않고 읽는다"
+expect_output = ["DID NOT RAISE"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "글을_고치는_요청과_겹치면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_candidates.py"
+old = '''        if await transaction.evaluation_sets.lock(run.eval_set_id) is None:
+'''
+new = '''        if await transaction.evaluation_sets.get(run.eval_set_id) is None:
+'''
+
+[[mutation]]
+name = "판정이 끝나지 않아도 후보 탭을 보인다"
+expect_output = ['Unable to find role="tab" and name "요약"']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCandidates.test.tsx", "-t", "판정이 끝나지 않은 평가에는"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationResultView.tsx"
+old = '''  const judged = run.judgment.status === "completed";
+'''
+new = '''  const judged = run.judgment.status !== "none";
+'''
+
+[[mutation]]
+name = "끌어 고른 글이 칸에 들어가지 않는다"
+expect_output = ["expected '' to be"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCandidates.test.tsx", "-t", "끌어 고르면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationCandidateDialog.tsx"
+old = '''    document.addEventListener("selectionchange", pick);
+'''
+new = '''    document.addEventListener("selectionend", pick);
+'''
+
+[[mutation]]
+name = "문서만으로 고르고도 글귀를 보낸다"
+expect_output = ['"passage": "x"']
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCandidates.test.tsx", "-t", "문서만으로 추가하면"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationCandidateDialog.tsx"
+old = '''      onConfirm({ kind });
+      return;
+'''
+new = '''      onConfirm({ kind: "passage", passage: "x" });
+      return;
+'''
+
+[[mutation]]
+name = "추가한 줄이 다시 판정한 뒤 후보에서 빠진다"
+expect_output = ["Right contains one more item"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "추가한_줄은_모델을_바꿔"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''    return sa.or_(_HITS.evidence_added_at.is_not(None), missing)
+'''
+new = '''    return missing
+'''
+
+[[mutation]]
+name = "실행 행을 잠그지 않고 읽는다"
+expect_output = ["DID NOT RAISE"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "판정을_다시_거는_요청과_겹치면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_candidates.py"
+old = '''        locked = await transaction.evaluation_runs.lock(run_id)
+'''
+new = '''        locked = await transaction.evaluation_runs.get(run_id)
+'''
+
+[[mutation]]
+name = "요청이 가는 동안에도 끌어 고른 글이 칸을 바꾼다"
+expect_output = ["to match /"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCandidates.test.tsx", "-t", "요청이 가는 동안"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationCandidateDialog.tsx"
+old = '''    if (!picking || pending) {
+'''
+new = '''    if (!picking) {
+'''
+
+[[mutation]]
+name = "질의의 사본이 없어진 줄을 거르지 않는다"
+expect_output = ["KeyError"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "두_조회_사이에"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            if row["run_query_id"] in queries
+'''
+new = '''            if row["run_query_id"]
+'''
+
+[[mutation]]
+name = "후보를 읽는 조회가 판정 상태를 보지 않는다"
+expect_output = ["Left contains 6 more items"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "끝남이_아니게_되면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''                _RUNS.judgment_status == JudgmentStatus.COMPLETED.value,
+            )
+'''
+new = '''            )
+'''

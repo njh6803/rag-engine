@@ -94,7 +94,6 @@ class _Search:
         return SearchQuery(
             knowledge_base_id=base.id,
             index_version_id=current.id,
-            dimensions=current.embedding_dimensions,
             vector=vector,
             keywords=tuple(tokenize_keywords(text)),
             candidates=candidates,
@@ -505,6 +504,35 @@ async def test_EXACT_는_정확_탐색을_묻고_조각을_모두_견준_순위�
     # 벡터 점수는 코사인 유사도이고, 가장 가까운 다섯의 각은 0.1부터 0.5까지다.
     assert [line.vector_score for line in by_vector] == pytest.approx(
         [math.cos(angle) for angle in (0.1, 0.2, 0.3, 0.4, 0.5)], abs=1e-3
+    )
+
+
+async def test_한쪽에만_든_후보는_다른_쪽의_순위와_점수가_없고_동점은_UUID_차례다(
+    search: _Search,
+) -> None:
+    dimensions = search.world.pipeline.version.embedding_dimensions
+    # 낱말 쪽을 먼저 넣어 조각의 UUID를 앞세운다. 벡터 쪽부터 모으는 차례와 갈려야 동점의
+    # 차례가 보인다.
+    worded = await search.world.index("낱말.docx", "연차휴가 규정")
+    near = await search.world.index("가까움.docx", "출장비 정산 안내")
+    await _set_vector(search, near, _turned(0.0, dimensions))
+    await _set_vector(search, worded, _turned(1.5, dimensions))
+    await search.world.drain()
+    query = replace(await search.query("연차휴가", candidates=1), vector=_turned(0.0, dimensions))
+
+    found = await search.run(query)
+
+    by_vector, by_words = _hit(found, near), _hit(found, worded)
+    assert (by_vector.vector_rank, by_vector.keyword_rank) == (1, None)
+    assert (by_words.vector_rank, by_words.keyword_rank) == (None, 1)
+    assert by_vector.vector_score == pytest.approx(1.0, abs=1e-3)
+    assert by_vector.keyword_score is None
+    assert by_words.vector_score is None
+    assert by_words.keyword_score is not None and by_words.keyword_score > 0
+    # 두 후보는 저마다 한쪽에서 1등이라 합친 점수가 같다.
+    assert by_words.hit.chunk_id < by_vector.hit.chunk_id
+    assert (by_words.fused_rank, by_vector.fused_rank) == (1, 2), (
+        f"동점인데 낱말 쪽이 {by_words.fused_rank}등이다"
     )
 
 

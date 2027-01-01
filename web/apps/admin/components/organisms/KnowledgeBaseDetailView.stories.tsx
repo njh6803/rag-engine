@@ -630,3 +630,34 @@ export const ReindexKeptModelChanged: Story = {
   }),
   play: noticeSays("재색인이 실패해 이 지식베이스가 검색되지 않습니다"),
 };
+
+/** 검색 사본을 조각에서 다시 채우는 중이다(보드 9e, kb-preparing). */
+export const Preparing: Story = {
+  args: shown({
+    ...FILLED,
+    search_copy: { state: "filling", total_chunks: 18902, filled_chunks: 11200 },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("검색을 준비하는 중입니다")).toBeTruthy();
+    const progress = canvas.getByRole("progressbar", { name: "검색 준비" });
+    await expect(progress.getAttribute("aria-valuenow")).toBe("11200");
+    await expect(progress.getAttribute("aria-valuemax")).toBe("18902");
+    await expect(canvas.getByText("11,200 / 18,902 조각")).toBeTruthy();
+  },
+};
+
+/** 다시 색인해야 하는 지식베이스라도 색인 절의 알림은 검색을 준비하는 중 하나다. */
+export const PreparingBeforeReindexNotice: Story = {
+  tags: ["judgment"],
+  args: shown({
+    ...CHUNKER_CHANGED,
+    search_copy: { state: "waiting", total_chunks: 18902, filled_chunks: 0 },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("검색을 준비하는 중입니다")).toBeTruthy();
+    await expect(canvas.queryByText("다시 색인해야 합니다")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "재색인 시작" })).toBeNull();
+  },
+};

@@ -12,7 +12,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import ErrorDetails
 
-from rag_engine.domain.errors import PROBLEM_ERROR_CODES, TOOL_ERROR_CODES, ErrorCode
+from rag_engine.domain.errors import (
+    PROBLEM_ERROR_CODES,
+    TOOL_ERROR_CODES,
+    ErrorCode,
+    SearchUnavailableCause,
+)
 from rag_engine.domain.evaluation_csv import CsvColumn, CsvReason
 
 PROBLEM_MEDIA_TYPE: Final = "application/problem+json"
@@ -31,6 +36,9 @@ ERROR_STATUS: Final[Mapping[ErrorCode, int]] = {
     ErrorCode.EVALUATION_SET_NOT_FOUND: 404,
     ErrorCode.EVALUATION_SET_NAME_TAKEN: 409,
     ErrorCode.EVALUATION_QUERY_NOT_FOUND: 404,
+    ErrorCode.EVALUATION_CANDIDATE_NOT_FOUND: 404,
+    ErrorCode.EVALUATION_QUERY_CHANGED: 409,
+    ErrorCode.TOO_MANY_EVIDENCE: 422,
     ErrorCode.TOO_MANY_QUERIES: 422,
     ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: 422,
     ErrorCode.PASSAGE_NOT_IN_DOCUMENT: 422,
@@ -111,6 +119,9 @@ ERROR_TITLE: Final[Mapping[ErrorCode, str]] = {
     ErrorCode.EVALUATION_SET_NOT_FOUND: "평가 세트를 찾을 수 없다",
     ErrorCode.EVALUATION_SET_NAME_TAKEN: "같은 이름의 평가 세트가 이미 있다",
     ErrorCode.EVALUATION_QUERY_NOT_FOUND: "평가 세트의 질의를 찾을 수 없다",
+    ErrorCode.EVALUATION_CANDIDATE_NOT_FOUND: "빠진 정답 후보를 찾을 수 없다",
+    ErrorCode.EVALUATION_QUERY_CHANGED: "평가 세트의 질의를 찾지 못했거나 바뀌었다",
+    ErrorCode.TOO_MANY_EVIDENCE: "질의의 기대 근거가 상한을 넘는다",
     ErrorCode.TOO_MANY_QUERIES: "평가 세트의 질의 수가 상한을 넘는다",
     ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND: "기대 근거의 문서를 찾을 수 없다",
     ErrorCode.PASSAGE_NOT_IN_DOCUMENT: "기대 근거의 글귀가 문서에 없다",
@@ -215,6 +226,28 @@ class ProblemDetails(_ProblemBase):
     def _code_is_listed(cls, code: ErrorCode) -> ErrorCode:
         if code not in PROBLEM_ERROR_CODES:
             raise ValueError(f"Problem Details의 코드가 아니다: {code}")
+        return code
+
+
+class SearchUnavailableProblem(_ProblemBase):
+    """검색 시험의 503 `search_unavailable` 응답. 까닭을 가를 수 있으면 `cause`를 싣고, 그 밖의
+    까닭(시간 제한, 데이터베이스에 닿지 못함, 색인 버전이 바뀌는 중, 리랭커의 실패, 리랭커가 없는데
+    최소 점수가 있음, 그 밖의 임베딩 실패)이면 칸이 없다(qdrant-search 명세 "관리 API")."""
+
+    cause: SearchUnavailableCause | None = Field(
+        default=None,
+        description=(
+            "검색하지 못한 까닭. `qdrant_unreachable`(Qdrant에 닿지 못함),"
+            " `qdrant_refused`(Qdrant가 거절함), `search_copy_filling`(검색 사본을 채우는 중),"
+            " `embedding_model_changed`(임베딩 모델이 바뀜). 그 밖의 까닭이면 칸이 없다"
+        ),
+    )
+
+    @field_validator("code")
+    @classmethod
+    def _code_is_search_unavailable(cls, code: ErrorCode) -> ErrorCode:
+        if code is not ErrorCode.SEARCH_UNAVAILABLE:
+            raise ValueError("이 응답의 코드는 search_unavailable 하나다")
         return code
 
 

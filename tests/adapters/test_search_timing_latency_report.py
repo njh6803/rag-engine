@@ -35,17 +35,20 @@ async def store(seeded_database_url: str) -> AsyncIterator[PostgresSearchTimingS
         await engine.dispose()
 
 
-def _timing(at: datetime, total_ms: float, *, rerank_ms: float | None = None) -> SearchTiming:
+def _timing(
+    at: datetime, total_ms: float, *, rerank_ms: float | None = None, qdrant_ms: float | None = None
+) -> SearchTiming:
     return SearchTiming(
         searched_at=at,
         total_ms=total_ms,
         embedding_ms=total_ms / 10,
         sql_ms=total_ms / 5,
         rerank_ms=rerank_ms,
+        qdrant_ms=qdrant_ms,
     )
 
 
-async def test_검색이_없으면_기간_셋과_단계_넷이_모두_건수_0이고_나머지는_비어_있다(
+async def test_검색이_없으면_기간_셋과_단계_다섯이_모두_건수_0이고_나머지는_비어_있다(
     store: PostgresSearchTimingStore,
 ) -> None:
     report = await store.latency_report(END)
@@ -150,3 +153,18 @@ async def test_끝_뒤의_검색은_마지막_줄에도_들지_않는다(store: 
     hourly = (await store.latency_report(END)).hourly
 
     assert hourly[-1].count == 0
+
+
+async def test_Qdrant_단계의_셈에서_칸이_생기기_전의_빈_줄은_뺀다(
+    store: PostgresSearchTimingStore,
+) -> None:
+    await store.record(_timing(END - timedelta(minutes=5), 100.0))
+    await store.record(_timing(END - timedelta(minutes=6), 200.0, qdrant_ms=30.0))
+    await store.record(_timing(END - timedelta(minutes=7), 300.0, qdrant_ms=50.0))
+
+    stages = (await store.latency_report(END)).windows[LatencyWindow.HOUR]
+
+    assert stages[LatencyStage.TOTAL].count == 3
+    qdrant = stages[LatencyStage.QDRANT]
+    assert qdrant.count == 2, f"빈 줄까지 {qdrant.count}건으로 센다"
+    assert (qdrant.p50_ms, qdrant.max_ms) == (pytest.approx(40.0), 50.0)

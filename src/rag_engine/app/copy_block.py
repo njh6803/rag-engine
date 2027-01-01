@@ -2,7 +2,8 @@
 
 Qdrant에 컬렉션의 목록을 짧게(어댑터의 1초) 묻고, 사본의 줄과 반영 대기 표시에 적힌 까닭을 읽어
 하나를 고른다. 고르는 규칙은 `domain/search_copy.py`의 `choose_copy_block`이다. 채우지 못한 사본을
-만난 검색이 부르고, 대시보드(티켓 20)와 진단 묶음(티켓 23)도 이 길을 쓰기로 되어 있다.
+만난 검색과 대시보드(`server/admin_dashboard_api.py`)가 부른다. 진단 묶음(`app/diag_qdrant.py`)은
+기다리는 시간과 읽기의 실패를 따로 다루므로 고르는 규칙만 함께 쓴다.
 """
 
 from uuid import UUID

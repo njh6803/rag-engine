@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 106
+OPERATION_COUNT = 108
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -196,6 +196,13 @@ QUERY_REFUSALS_422: dict[tuple[str, str], list[str]] = {
         "EvidenceRefusedProblem",
         "ValidationProblem",
     ],
+    # 빠진 정답 후보를 더하는 경로도 문서와 맞지 않는 기대 근거를 거절하고, 상한
+    # 거절(`too_many_evidence`)을 더 낸다.
+    ("post", "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence"): [
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+        "ProblemDetails",
+    ],
 }
 # CSV를 올리는 경로. 틀린 줄은 틀린 곳의 목록을 싣고, 상한 거절은 상한과 넘은 수를 싣는다. 글자를
 # 읽지 못한 것은 `ProblemDetails`다.
@@ -273,6 +280,7 @@ def test_CSV를_올리는_둘은_multipart이고_내려받기는_text_csv다() -
 # 코드에 따라 본문이 다른 오류 응답. 그 밖의 오류 응답은 모두 `ProblemDetails`다. 그룹 삭제의 409는
 # 남은 것이 있으면(`group_not_empty`) 수를 더 싣고 기본 그룹이면(`group_protected`) 싣지 않는다.
 # 지식베이스와 평가 세트의 삭제는 평가가 남았으면(`evaluation_in_progress`) 실행의 UUID를 싣는다.
+# 검색 시험의 503은 코드가 하나지만 까닭을 가를 수 있으면 `cause`를 더 싣는다.
 EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/groups/{group_id}", "409"): {
         "anyOf": [_ref("GroupNotEmptyProblem"), _ref("ProblemDetails")]
@@ -286,6 +294,7 @@ EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/evaluation-sets/{set_id}", "409"): _ref(
         "EvaluationInProgressProblem"
     ),
+    ("post", "/api/v1/admin/search", "503"): _ref("SearchUnavailableProblem"),
 }
 
 

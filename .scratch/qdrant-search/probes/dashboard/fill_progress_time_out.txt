@@ -1,0 +1,18 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Linux 6.18.44-fc-v5796, 4코어
+PostgreSQL 18.7 (Debian 18.7-1.pgdg13+2)
+documents: 10000줄
+document_index_states: 10000줄
+chunks: 100000줄
+다 채움 대시보드 전체: 가운데값 316ms (가장 짧음 305ms, 가장 김 334ms), 11번
+다 채움 fill_chunks 세기만: 가운데값 11ms (가장 짧음 10ms, 가장 김 12ms), 11번
+다 채움 색인된 문서 세기: 가운데값 101ms (가장 짧음 92ms, 가장 김 102ms), 11번
+다 채움 응답의 (채운 조각, 전체 조각): ()
+절반 남음 대시보드 전체: 가운데값 2538ms (가장 짧음 2413ms, 가장 김 2614ms), 11번
+절반 남음 fill_chunks 세기만: 가운데값 15ms (가장 짧음 13ms, 가장 김 16ms), 11번
+절반 남음 색인된 문서 세기: 가운데값 2334ms (가장 짧음 2224ms, 가장 김 2398ms), 11번
+절반 남음 응답의 (채운 조각, 전체 조각): ((50000, 100000),)
+모두 남음 대시보드 전체: 가운데값 4382ms (가장 짧음 4263ms, 가장 김 4608ms), 11번
+모두 남음 fill_chunks 세기만: 가운데값 16ms (가장 짧음 15ms, 가장 김 19ms), 11번
+모두 남음 색인된 문서 세기: 가운데값 4203ms (가장 짧음 4014ms, 가장 김 4307ms), 11번
+모두 남음 응답의 (채운 조각, 전체 조각): ((0, 100000),)

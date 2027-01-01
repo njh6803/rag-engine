@@ -21,7 +21,6 @@ from rag_engine.adapters.postgres.bootstrap import migrate_database, read_reinde
 from rag_engine.adapters.postgres.catalog import KNOWLEDGE_BASE_SETTINGS_LOCK_KEY
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.adapters.settings import Settings
 from rag_engine.domain.entities import (
     IndexVersion,
@@ -82,10 +81,6 @@ async def test_빈_데이터베이스에_기본_원천과_그룹과_지식베이
         assert connection.execute(
             "SELECT g.name FROM knowledge_base_groups l JOIN groups g ON g.id = l.group_id"
         ).fetchall() == [("default",)]
-        assert connection.execute(
-            "SELECT indexname FROM pg_indexes WHERE indexname = %s",
-            [version_index_name(versions[0].id)],
-        ).fetchall() == [(version_index_name(versions[0].id),)]
 
 
 async def test_다시_돌려도_같은_상태이고_버전은_하나뿐이다(

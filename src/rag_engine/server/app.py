@@ -54,7 +54,7 @@ from rag_engine.adapters.schedule import CronsimScheduleCalculator
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.adapters.settings import Settings
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool, model_server_client
-from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports
+from rag_engine.app.admin_knowledge_bases import list_knowledge_base_reports_with_search_copy
 from rag_engine.app.backup_schedules import BackupSchedules
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
 from rag_engine.app.create_diag_bundle import CreateDiagBundleDeps
@@ -73,6 +73,7 @@ from rag_engine.domain.errors import (
     GroupNotEmptyError,
     InvalidInput,
     RequestError,
+    SearchUnavailable,
     TooManyQueriesError,
 )
 from rag_engine.domain.evaluation_judgments import JudgeIdentity
@@ -121,6 +122,7 @@ from rag_engine.server.problem_response import (
     evidence_refused_response,
     group_not_empty_response,
     problem_response,
+    search_unavailable_response,
     too_many_queries_response,
     validation_response,
 )
@@ -186,6 +188,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, EvaluationInProgressError)
         return evaluation_in_progress_response(error, request_id_of(request.scope))
 
+    async def on_search_unavailable(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, SearchUnavailable)
+        return search_unavailable_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -211,6 +217,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
     app.add_exception_handler(CsvInvalidError, on_csv_invalid)
     app.add_exception_handler(EvaluationInProgressError, on_evaluation_in_progress)
+    app.add_exception_handler(SearchUnavailable, on_search_unavailable)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -439,7 +446,12 @@ def assemble_app(
         backup_folder, f"{socket.gethostname()}-{os.getpid()}", float(settings.job_lease_seconds)
     )
     admin_dashboard_router = build_admin_dashboard_router(
-        unit_of_work, timing_store, login_clock, backup_closing, settings.schedule_timezone
+        unit_of_work,
+        timing_store,
+        login_clock,
+        backup_closing,
+        settings.schedule_timezone,
+        search_copy,
     )
     admin_backup_router = build_admin_backup_router(
         unit_of_work, backup_folder, backup_closing, login_clock, settings.schedule_timezone
@@ -501,11 +513,12 @@ def assemble_app(
             sources=PostgresSourceSnapshotReader(lambda: engine),
             connectors=registry,
             # 대시보드와 같은 보고를 읽어 화면과 묶음이 다른 답을 내지 않게 한다.
-            knowledge_base_reports=lambda: list_knowledge_base_reports(
+            knowledge_base_reports=lambda: list_knowledge_base_reports_with_search_copy(
                 unit_of_work, compute_index_elements
             ),
             migration_chain=revision_chain(),
             addresses=PostgresServiceAddressReader(lambda: engine),
+            search_copy=search_copy,
             database_url=settings.database_url,
             default_embedding_url=settings.default_embedding_url,
             default_reranker_url=settings.default_reranker_url,

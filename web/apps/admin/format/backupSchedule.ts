@@ -5,7 +5,7 @@
 
 import { describeSchedule, plainInteger, WEEKDAY_CHOICES } from "./schedule";
 
-export interface BackupScheduleWords {
+export interface ScheduleWords {
   /** 표에 쓰는 풀이. `매일 02:00`. 풀이가 없으면 표현식 그대로다. */
   readonly text: string;
   /** 일정 고르기 아래의 풀이 한 줄(`매일 02:00에 백업합니다.`). 풀이가 없으면 null 이다. */
@@ -63,17 +63,22 @@ function fixedTimeWords(expression: string): string | null {
   return null;
 }
 
-export function backupScheduleWords(expression: string): BackupScheduleWords {
+/** 일정의 말. `verb` 는 그 일정이 되풀이하는 일이다("백업합니다", "평가합니다"). */
+export function scheduleWords(expression: string, verb: string): ScheduleWords {
   const flat = normalized(expression);
   const fixed = fixedTimeWords(flat);
   if (fixed !== null) {
-    return { text: fixed, sentence: `${fixed}에 백업합니다.`, raw: false };
+    return { text: fixed, sentence: `${fixed}에 ${verb}.`, raw: false };
   }
   const described = describeSchedule(flat);
   if (described === null || described.raw) {
     return { text: flat, sentence: null, raw: true };
   }
-  return { text: described.text, sentence: `${described.phrase} 백업합니다.`, raw: false };
+  return { text: described.text, sentence: `${described.phrase} ${verb}.`, raw: false };
+}
+
+export function backupScheduleWords(expression: string): ScheduleWords {
+  return scheduleWords(expression, "백업합니다");
 }
 
 // 칸 수를 말로 쓴다. 열을 넘으면 숫자로 쓴다.

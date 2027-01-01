@@ -1,11 +1,11 @@
 """물러난 버전의 정리(명세 "수집 파이프라인과 작업"의 버전 전환 항목).
 
 전환을 커밋한 뒤 작업자가 트랜잭션 밖에서 한다. 검색 사본의 컬렉션을 먼저 지운다 (qdrant-search
-명세 "버전 전환과 물러난 버전 정리"). 지우지 못한 버전은 조각도 색인도 건드리지 않아 다음에 다시
-한다. 그다음 HNSW 색인을 지우고(그래야 조각을 지울 때 색인을 함께 고치지 않는다), 조각은 상수 크기의
-묶음마다 별도 트랜잭션에서 지운다. 큰 지식베이스에서 한 트랜잭션을 길게 하지 않기 위해서다. 정리는
-멱등이고 겹쳐 돌아도 안전하다. 그 사이에 작업자가 죽거나, 전환 전에 대상 버전을 읽은 작업이 정리
-뒤에 그 버전에 조각을 써서 남은 것은 검색에 보이지 않으며, 다음 정리가 다시 지운다.
+명세 "버전 전환과 물러난 버전 정리"). 지우지 못한 버전은 조각을 건드리지 않아 다음에 다시 한다.
+그다음 조각은 상수 크기의 묶음마다 별도 트랜잭션에서 지운다. 큰 지식베이스에서 한 트랜잭션을 길게
+하지 않기 위해서다. 정리는 멱등이고 겹쳐 돌아도 안전하다. 그 사이에 작업자가 죽거나, 전환 전에 대상
+버전을 읽은 작업이 정리 뒤에 그 버전에 조각을 써서 남은 것은 검색에 보이지 않으며, 다음 정리가 다시
+지운다.
 
 사본의 상태 줄은 조각 지우기를 마친 뒤에 지운다. 조각을 지운 뒤 죽어 줄만 남은 버전도 정리할
 버전으로 나온다.
@@ -51,7 +51,7 @@ async def clean_retired_versions(
     collection_seconds: float | None = None,
     on_undeleted: Callable[[UUID, CopyFailureReason], None] | None = None,
 ) -> list[CleanedVersion]:
-    """남은 색인, 조각, 사본 상태 줄이 있는 물러난 버전과 주인 없는 버전을 정리해 버전마다 결과를
+    """남은 조각, 사본 상태 줄이 있는 물러난 버전과 주인 없는 버전을 정리해 버전마다 결과를
     낸다. 지식베이스를 주면 그 지식베이스의 물러난 버전만이다.
 
     컬렉션을 지우지 못한 버전은 결과에 없고 `on_undeleted`로 알린다. `collection_seconds`가 없으면
@@ -73,7 +73,6 @@ async def clean_retired_versions(
                 if collection_seconds is None:
                     break
                 continue
-        await maintenance.drop_version_index(version.id)
         deleted = 0
         while batch := await maintenance.delete_version_chunks(version.id, batch_chunks):
             deleted += batch

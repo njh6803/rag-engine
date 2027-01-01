@@ -6,7 +6,7 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import LiteralString
+from typing import Final, LiteralString
 
 import psycopg
 import pytest
@@ -21,7 +21,6 @@ from tests.records import (
 )
 
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
-from rag_engine.adapters.postgres.vector_index import version_index_name
 from rag_engine.domain.entities import (
     Group,
     IndexVersionStatus,
@@ -30,6 +29,9 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import LockMode
+
+# 색인 상태가 적힌 문서의 ID.
+_STATE_DOCUMENTS: Final = "SELECT document_id::text FROM document_index_states"
 
 
 def _names(database_url: str, query: LiteralString) -> set[str]:
@@ -67,6 +69,10 @@ async def test_카탈로그와_색인_쓰기는_한_트랜잭션이라_함께_�
     engine: AsyncEngine, empty_database_url: str
 ) -> None:
     unit_of_work = PostgresUnitOfWork(engine)
+    source, group = await seed_source_and_group(unit_of_work)
+    document = make_document(source, group)
+    async with unit_of_work.begin() as transaction:
+        await transaction.documents.add(document)
     knowledge_base = make_knowledge_base()
     version = make_index_version(knowledge_base, IndexVersionStatus.BUILDING)
 
@@ -74,14 +80,11 @@ async def test_카탈로그와_색인_쓰기는_한_트랜잭션이라_함께_�
         async with unit_of_work.begin() as transaction:
             await transaction.catalog.add_knowledge_base(knowledge_base)
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
+            await transaction.index.create_pending_states(version.id, [document.id], NOW)
             raise _Abort
 
     assert _names(empty_database_url, "SELECT name FROM knowledge_bases") == set()
-    assert _names(empty_database_url, "SELECT indexname FROM pg_indexes") >= {"ix_chunks_keywords"}
-    assert version_index_name(version.id) not in _names(
-        empty_database_url, "SELECT indexname FROM pg_indexes"
-    )
+    assert _names(empty_database_url, _STATE_DOCUMENTS) == set()
 
 
 async def test_카탈로그와_문서와_색인과_작업_쓰기는_한_트랜잭션이라_함께_롤백된다(
@@ -98,16 +101,14 @@ async def test_카탈로그와_문서와_색인과_작업_쓰기는_한_트랜�
             await transaction.catalog.add_group(Group(new_id(), "롤백될 그룹", ""))
             await transaction.catalog.add_knowledge_base(knowledge_base)
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
             await transaction.documents.add(document)
+            await transaction.index.create_pending_states(version.id, [document.id], NOW)
             await transaction.jobs.enqueue(document.id, new_id(), NOW)
             raise _Abort
 
     assert _names(empty_database_url, "SELECT name FROM groups") == {group.name}
     assert _names(empty_database_url, "SELECT name FROM knowledge_bases") == set()
-    assert version_index_name(version.id) not in _names(
-        empty_database_url, "SELECT indexname FROM pg_indexes"
-    )
+    assert _names(empty_database_url, _STATE_DOCUMENTS) == set()
     assert _names(empty_database_url, "SELECT key FROM documents") == set()
     assert _names(empty_database_url, "SELECT status FROM jobs") == set()
 
@@ -124,14 +125,12 @@ async def test_네_속성의_쓰기는_한_번에_커밋되고_작업이_그_문
     async with unit_of_work.begin() as transaction:
         await transaction.catalog.add_knowledge_base(knowledge_base)
         await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
         await transaction.documents.add(document)
+        await transaction.index.create_pending_states(version.id, [document.id], NOW)
         await transaction.jobs.enqueue(document.id, new_id(), NOW)
 
     assert _names(empty_database_url, "SELECT name FROM knowledge_bases") == {knowledge_base.name}
-    assert version_index_name(version.id) in _names(
-        empty_database_url, "SELECT indexname FROM pg_indexes"
-    )
+    assert _names(empty_database_url, _STATE_DOCUMENTS) == {str(document.id)}
     assert _names(empty_database_url, "SELECT key FROM documents") == {document.key}
     assert _names(empty_database_url, "SELECT document_id::text FROM jobs") == {str(document.id)}
     async with unit_of_work.begin() as transaction:
@@ -181,31 +180,6 @@ async def test_조각의_복사_칸은_문서_행의_지금_값으로_모든_버
             changed.effective_date,
             ["가", "나"],
         )
-
-
-async def test_버전의_HNSW_부분_색인은_버전마다_코사인_거리로_만들어져_카탈로그에_있다(
-    engine: AsyncEngine, empty_database_url: str
-) -> None:
-    unit_of_work = PostgresUnitOfWork(engine)
-    knowledge_base = make_knowledge_base()
-    version = make_index_version(knowledge_base, IndexVersionStatus.BUILDING)
-
-    async with unit_of_work.begin() as transaction:
-        await transaction.catalog.add_knowledge_base(knowledge_base)
-        await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
-
-    with psycopg.connect(empty_database_url, autocommit=True) as connection:
-        rows = connection.execute(
-            "SELECT indexdef FROM pg_indexes WHERE indexname = %s",
-            [version_index_name(version.id)],
-        ).fetchall()
-    assert len(rows) == 1
-    definition: str = rows[0][0]
-    assert "USING hnsw" in definition
-    assert "(embedding)::vector(1024)" in definition
-    assert "vector_cosine_ops" in definition
-    assert str(version.id) in definition
 
 
 async def test_카탈로그는_원천과_그룹과_지식베이스를_이름으로_찾는다(engine: AsyncEngine) -> None:

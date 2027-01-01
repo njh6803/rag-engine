@@ -16,6 +16,7 @@ import { aKnowledgeBaseDetail } from "../../testing/knowledgeBases";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
+import { EvaluationRunRemove } from "./EvaluationRunRemove";
 import { EvaluationSetPage } from "./EvaluationSetPage";
 import { EvaluationsPage } from "./EvaluationsPage";
 import { KnowledgeBaseDelete } from "./KnowledgeBaseDelete";
@@ -31,6 +32,7 @@ describe("평가 세트의 삭제", () => {
   const SET = aSetDetail("사내 규정 질의", {
     query_count: 310,
     evaluation_runs_to_delete: RUNS,
+    evaluation_schedules_to_delete: { count: 1, schedule: "0 3 * * 1" },
   });
 
   function open(state: { blockers: EvaluationBlocker[] }) {
@@ -52,6 +54,15 @@ describe("평가 세트의 삭제", () => {
     await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
     return screen.findByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
   }
+
+  test("함께 삭제되는 일정이 하나면 그 때를 적는다", async () => {
+    open({ blockers: [] });
+    const user = userEvent.setup();
+
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText("1건, 매주 월요일 03:00")).toBeTruthy();
+  });
 
   test("함께 삭제되는 평가 실행의 수와 기준 실행의 시각을 보인다", async () => {
     open({ blockers: [] });
@@ -172,8 +183,8 @@ describe("지식베이스의 삭제", () => {
   test("도는 평가가 있으면 평가 세트를 적어 알리고 삭제를 누를 수 없다", async () => {
     signedIn();
     const state = blockedScene("막는 것");
-    serveKnowledgeBasesApi([BASE]);
     const server = serveEvaluationRuns({ runs: [aRun("막는 것")] });
+    serveKnowledgeBasesApi([BASE]);
     network.use(
       http.get(api("/admin/knowledge-bases/:knowledge_base_id"), () =>
         HttpResponse.json({ ...BASE, evaluation_blockers: state.blockers }),
@@ -212,8 +223,8 @@ describe("지식베이스의 삭제", () => {
   test("취소한 뒤 다시 읽지 못하면 앞서 읽은 값을 둔 채 알린다", async () => {
     signedIn();
     const state = { failing: false };
-    serveKnowledgeBasesApi([BASE]);
     serveEvaluationRuns({ runs: [aRun("막는 것")] });
+    serveKnowledgeBasesApi([BASE]);
     network.use(
       http.get(api("/admin/knowledge-bases/:knowledge_base_id"), () =>
         state.failing
@@ -267,5 +278,180 @@ describe("지식베이스의 삭제", () => {
 
     expect(await screen.findByText(KNOWLEDGE_BASE_DELETED)).toBeTruthy();
     expect(screen.queryByText("값을 새로 읽지 못했습니다")).toBeNull();
+  });
+});
+
+describe("도는 판정이 막는 삭제", () => {
+  const SET = aSetDetail("사내 규정 질의", { query_count: 310 });
+  const judging = aBlocker("판정 중", {
+    kind: "judgment",
+    status: "completed",
+    progress: { measured: 1140, total: 3060 },
+  });
+
+  test("평가 세트의 창은 판정 취소를 두고, 확인한 뒤에 판정을 취소하면 삭제할 수 있다", async () => {
+    signedIn();
+    history.replaceState(null, "", `/evaluations/sets/${SET.id}`);
+    serveEvaluations([{ detail: SET }]);
+    const state = { blockers: [judging] };
+    const server = serveEvaluationRuns({
+      runs: [aRun("판정 중", { status: "completed" })],
+    });
+    network.use(
+      http.get(api("/admin/evaluation-sets/:set_id"), () =>
+        HttpResponse.json({ ...SET, evaluation_blockers: state.blockers }),
+      ),
+    );
+    renderPage(<EvaluationSetPage id={SET.id} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "평가 세트 동작" }));
+    await user.click(screen.getByRole("menuitem", { name: "평가 세트 삭제" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "사내 규정 질의 평가 세트를 삭제합니다",
+    });
+
+    expect(await within(dialog).findByText("도는 판정이 1건 있습니다")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "평가 취소" })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "평가 세트 삭제" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "판정 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "판정 취소" });
+    expect(confirm.textContent).toContain(
+      "판정을 취소합니다. 3,060건 중 1,140건을 판정했고, 받은 판정은 남습니다.",
+    );
+    expect(server.calls).toEqual([]);
+    state.blockers = [];
+    await user.click(within(confirm).getByRole("button", { name: "판정 취소" }));
+
+    const again = await screen.findByRole("dialog", {
+      name: "사내 규정 질의 평가 세트를 삭제합니다",
+    });
+    await waitFor(() => {
+      expect(within(again).getByRole("button", { name: "평가 세트 삭제" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    });
+    expect(server.calls.map((call) => call.path)).toEqual([
+      expect.stringMatching(/\/judgment\/cancel$/u),
+    ]);
+  });
+
+  test("평가 실행의 삭제 창도 도는 판정을 알리고 판정 취소 뒤에 삭제한다", async () => {
+    signedIn();
+    const run = aRun("판정 중", {
+      status: "completed",
+      judgment: {
+        status: "running",
+        progress: { measured: 1140, total: 3060 },
+        reason: null,
+        failure_category: null,
+        model: "claude-test",
+        finished_at: null,
+        relevant_rate: null,
+        agreement_rate: null,
+        candidate_count: null,
+      },
+    });
+    serveEvaluations([{ detail: SET }]);
+    const server = serveEvaluationRuns({ runs: [run] });
+    renderPage(
+      <EvaluationRunRemove
+        run={run}
+        onDeleted={() => undefined}
+        onFailed={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+
+    expect(await within(dialog).findByText("도는 판정이 1건 있습니다")).toBeTruthy();
+    expect(dialog.textContent).toContain("3,060건 중 1,140건까지 돌았습니다.");
+    expect(within(dialog).getByRole("button", { name: "평가 실행 삭제" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    await user.click(within(dialog).getByRole("button", { name: "판정 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "판정 취소" });
+    await user.click(within(confirm).getByRole("button", { name: "판정 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+    await waitFor(() => {
+      expect(within(again).getByRole("button", { name: "평가 실행 삭제" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    });
+    expect(within(again).queryByText("도는 판정이 1건 있습니다")).toBeNull();
+    expect(server.calls.map((call) => call.path)).toEqual([
+      expect.stringMatching(/\/judgment\/cancel$/u),
+    ]);
+  });
+
+  test("평가 실행의 삭제 창은 판정 취소 뒤에 다시 읽지 못하면 옛 값이라고 알린다", async () => {
+    signedIn();
+    const done = aRun("판정 중", { status: "completed" });
+    const judging = { ...done, judgment: { ...done.judgment, status: "running" as const } };
+    serveEvaluations([{ detail: SET }]);
+    serveEvaluationRuns({ runs: [judging] });
+    renderPage(
+      <EvaluationRunRemove
+        run={judging}
+        onDeleted={() => undefined}
+        onFailed={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "판정 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "판정 취소" });
+    network.use(
+      http.get(api("/admin/evaluation-runs/:run_id"), () =>
+        HttpResponse.json(problem("internal_error", "서버 오류", 500), { status: 500 }),
+      ),
+    );
+    await user.click(within(confirm).getByRole("button", { name: "판정 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+    expect(await within(again).findByText("값을 새로 읽지 못했습니다")).toBeTruthy();
+  });
+
+  test("그사이 끝난 판정이라 취소가 거절되면 실행의 삭제 창으로 돌아와 삭제할 수 있다", async () => {
+    signedIn();
+    const done = aRun("판정 중", { status: "completed" });
+    const judging = { ...done, judgment: { ...done.judgment, status: "running" as const } };
+    serveEvaluations([{ detail: SET }]);
+    const server = serveEvaluationRuns({ runs: [judging] });
+    network.use(
+      http.post(api("/admin/evaluation-runs/:run_id/judgment/cancel"), () => {
+        server.change(done);
+        return HttpResponse.json(problem("judgment_not_running", "도는 판정이 아닙니다", 409), {
+          status: 409,
+        });
+      }),
+    );
+    renderPage(
+      <EvaluationRunRemove
+        run={judging}
+        onDeleted={() => undefined}
+        onFailed={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "판정 취소" }));
+    const confirm = await screen.findByRole("dialog", { name: "판정 취소" });
+    await user.click(within(confirm).getByRole("button", { name: "판정 취소" }));
+
+    const again = await screen.findByRole("dialog", { name: "평가 실행을 삭제합니다" });
+    await waitFor(() => {
+      expect(within(again).getByRole("button", { name: "평가 실행 삭제" })).toHaveProperty(
+        "disabled",
+        false,
+      );
+    });
   });
 });

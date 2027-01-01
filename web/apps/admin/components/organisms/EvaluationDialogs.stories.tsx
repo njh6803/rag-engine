@@ -146,6 +146,7 @@ export const SetDelete: Story = {
       name="사내 규정 질의"
       queryCount={310}
       runs={RUNS}
+      schedules={{ count: 1, schedule: "0 3 * * 1" }}
       blocked={null}
       readFailure={null}
       pending={false}
@@ -167,9 +168,11 @@ export const SetDeleteBusy: Story = {
       name="사내 규정 질의"
       queryCount={310}
       runs={{ ...RUNS, count: 6 }}
+      schedules={{ count: 1, schedule: "0 3 * * 1" }}
       blocked={{
         title: "도는 평가가 있어 삭제할 수 없습니다",
         body: "12-23 09:52에 시작한 평가가 310건 중 124건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+        action: "평가 취소",
         onCancel: fn(),
       }}
       readFailure={null}

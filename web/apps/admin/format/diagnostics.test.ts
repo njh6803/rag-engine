@@ -31,8 +31,8 @@ function check(
   return { name, status, code, message };
 }
 
-/** 일곱 점검이 모두 정상이고 리랭커만 쓰지 않는 묶음. 덮어쓸 점검은 이름으로 바꾼다. */
-function sevenChecks(overrides: readonly DiagnosticCheck[] = []): DiagnosticCheck[] {
+/** 여덟 점검이 모두 정상이고 리랭커만 쓰지 않는 묶음. 덮어쓸 점검은 이름으로 바꾼다. */
+function eightChecks(overrides: readonly DiagnosticCheck[] = []): DiagnosticCheck[] {
   const base = CHECK_ORDER.map((name) =>
     name === "reranker" ? check(name, "unused", "unused") : check(name),
   );
@@ -40,10 +40,11 @@ function sevenChecks(overrides: readonly DiagnosticCheck[] = []): DiagnosticChec
 }
 
 describe("점검의 차례", () => {
-  test("일곱 이름이 정해 둔 차례로 선다", () => {
+  test("여덟 이름이 정해 둔 차례로 선다", () => {
     expect(CHECK_ORDER).toEqual([
       "database",
       "migration",
+      "qdrant",
       "index",
       "embedding",
       "reranker",
@@ -56,7 +57,7 @@ describe("점검의 차례", () => {
 describe("상자 머리의 표지", () => {
   test("문제가 있으면 그 수를 붙인 '문제 N' 이다", () => {
     const result = latestResult(
-      sevenChecks([
+      eightChecks([
         check("embedding", "problem", "embedding_unreachable", "임베딩 서버에 닿지 못했습니다."),
         check("sources", "problem", "source_unreadable", "원천 폴더를 읽을 수 없습니다."),
       ]),
@@ -67,7 +68,7 @@ describe("상자 머리의 표지", () => {
 
   test("문제는 없고 확인 못 함이 있으면 '확인 못 함 N' 이다", () => {
     const result = latestResult(
-      sevenChecks([check("index", "unchecked", "timed_out", "한도 안에 끝내지 못했습니다.")]),
+      eightChecks([check("index", "unchecked", "timed_out", "한도 안에 끝내지 못했습니다.")]),
     );
 
     expect(result.badge).toEqual({ state: "unchecked", label: "확인 못 함 1" });
@@ -75,7 +76,7 @@ describe("상자 머리의 표지", () => {
 
   test("문제와 확인 못 함이 함께 있으면 문제의 수만 센다", () => {
     const result = latestResult(
-      sevenChecks([
+      eightChecks([
         check("database", "problem", "database_unreachable", "닿지 못했습니다."),
         check("migration", "unchecked", "blocked_by_database", "확인하지 못했습니다."),
         check("index", "unchecked", "blocked_by_database", "확인하지 못했습니다."),
@@ -86,20 +87,35 @@ describe("상자 머리의 표지", () => {
   });
 
   test("둘 다 없으면 '정상' 이다", () => {
-    expect(latestResult(sevenChecks()).badge).toEqual({ state: "ok", label: "정상" });
+    expect(latestResult(eightChecks()).badge).toEqual({ state: "ok", label: "정상" });
+  });
+
+  test("Qdrant 점검이 없는 옛 묶음은 'Qdrant 연결' 이 확인 못 함으로 선다", () => {
+    const result = latestResult(eightChecks().filter((one) => one.name !== "qdrant"));
+
+    expect(result.badge).toEqual({ state: "unchecked", label: "확인 못 함 1" });
+    expect(result.lines).toEqual([
+      {
+        key: "qdrant",
+        title: "Qdrant 연결",
+        kind: "missing",
+        code: null,
+        cause: "이 묶음에는 이 점검의 결과가 없습니다.",
+      },
+    ]);
   });
 
   test("checks 에 없는 점검은 확인 못 함으로 세어 표지에 넣는다", () => {
     const result = latestResult([check("database"), check("migration")]);
 
-    expect(result.badge).toEqual({ state: "unchecked", label: "확인 못 함 5" });
+    expect(result.badge).toEqual({ state: "unchecked", label: "확인 못 함 6" });
   });
 });
 
 describe("문제와 확인 못 함의 줄", () => {
   test("줄은 점검의 차례대로 서고 문제인 줄은 결과 코드와 원인 문장을 든다", () => {
     const result = latestResult(
-      sevenChecks([
+      eightChecks([
         check("sources", "problem", "source_unreadable", "원천 폴더를 읽을 수 없습니다."),
         check("embedding", "problem", "embedding_unreachable", "임베딩 서버에 닿지 못했습니다."),
       ]),
@@ -125,7 +141,7 @@ describe("문제와 확인 못 함의 줄", () => {
 
   test("확인 못 함인 줄은 결과 코드를 보이지 않고 원인 문장을 든다", () => {
     const result = latestResult(
-      sevenChecks([
+      eightChecks([
         check(
           "migration",
           "unchecked",
@@ -150,6 +166,7 @@ describe("문제와 확인 못 함의 줄", () => {
     const result = latestResult([check("database"), check("migration")]);
 
     expect(result.lines.map((line) => [line.title, line.kind, line.cause])).toEqual([
+      ["Qdrant 연결", "missing", "이 묶음에는 이 점검의 결과가 없습니다."],
       ["색인", "missing", "이 묶음에는 이 점검의 결과가 없습니다."],
       ["임베딩 서버", "missing", "이 묶음에는 이 점검의 결과가 없습니다."],
       ["리랭커", "missing", "이 묶음에는 이 점검의 결과가 없습니다."],
@@ -160,7 +177,7 @@ describe("문제와 확인 못 함의 줄", () => {
 
   test("이름을 모르는 점검은 보이지 않는다", () => {
     const result = latestResult([
-      ...sevenChecks(),
+      ...eightChecks(),
       check("disk", "problem", "disk_full", "디스크가 찼습니다."),
     ]);
 
@@ -170,7 +187,7 @@ describe("문제와 확인 못 함의 줄", () => {
 
   test("모르는 결과 코드도 그대로 보인다", () => {
     const result = latestResult(
-      sevenChecks([check("sources", "problem", "a_new_code", "새 문장입니다.")]),
+      eightChecks([check("sources", "problem", "a_new_code", "새 문장입니다.")]),
     );
 
     expect(result.lines[0]?.code).toBe("a_new_code");
@@ -180,14 +197,14 @@ describe("문제와 확인 못 함의 줄", () => {
 describe("상자의 아래 줄", () => {
   test("정상인 점검의 이름을 쉼표로 잇고 리랭커를 쓰지 않으면 그것도 붙인다", () => {
     const result = latestResult(
-      sevenChecks([
+      eightChecks([
         check("embedding", "problem", "embedding_unreachable", "닿지 못했습니다."),
         check("sources", "problem", "source_unreadable", "읽을 수 없습니다."),
       ]),
     );
 
     expect(result.foot).toBe(
-      "데이터베이스 연결, 마이그레이션, 색인, 관리자 페이지 컨테이너는 정상입니다. 리랭커는 쓰지 않습니다.",
+      "데이터베이스 연결, 마이그레이션, Qdrant 연결, 색인, 관리자 페이지 컨테이너는 정상입니다. 리랭커는 쓰지 않습니다.",
     );
   });
 
@@ -200,6 +217,7 @@ describe("상자의 아래 줄", () => {
       ).foot;
 
     expect(only("index")).toBe("색인은 정상입니다.");
+    expect(only("qdrant")).toBe("Qdrant 연결은 정상입니다.");
     expect(only("embedding")).toBe("임베딩 서버는 정상입니다.");
     expect(only("database")).toBe("데이터베이스 연결은 정상입니다.");
     expect(only("admin_page")).toBe("관리자 페이지 컨테이너는 정상입니다.");
@@ -207,7 +225,7 @@ describe("상자의 아래 줄", () => {
 
   test("정상인 점검이 없으면 정상 문장을 빼고 쓰지 않음만 적는다", () => {
     const result = latestResult(
-      sevenChecks(
+      eightChecks(
         CHECK_ORDER.filter((name) => name !== "reranker").map((name) =>
           check(name, "problem", "x", "문제입니다."),
         ),
@@ -228,14 +246,14 @@ describe("상자의 아래 줄", () => {
 
 describe("모두 정상일 때", () => {
   test("줄이 없고 쓰지 않음 문장이 따로 온다", () => {
-    const result = latestResult(sevenChecks());
+    const result = latestResult(eightChecks());
 
     expect(result.lines).toEqual([]);
     expect(result.unused).toBe("리랭커는 쓰지 않습니다.");
   });
 
   test("리랭커를 쓰면 쓰지 않음 문장이 없다", () => {
-    const result = latestResult(sevenChecks([check("reranker")]));
+    const result = latestResult(eightChecks([check("reranker")]));
 
     expect(result.unused).toBeNull();
   });

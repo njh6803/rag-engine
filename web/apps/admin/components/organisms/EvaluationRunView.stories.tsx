@@ -1,10 +1,13 @@
-// 평가 실행 하나의 화면 견본(보드 going, waiting, canceled, failed, run, run-miss, run-noeval, run-all, run-settings). 틀(AdminFrame)
-// 안에서 상태마다, 탭마다 그린다. 좁은 폭의 보드 run-m 은 사진 비교가 창 폭을 줄여 찍는다. 확인 창들도 여기서 그린다.
+// 평가 실행 하나의 화면 견본(보드 going, waiting, canceled, failed, run, run-miss, run-noeval, run-all, run-settings,
+// judge-locked, judge-nokey, judge-confirm, judge-going, judge-failed, judge-skipped, judged, 그리고 그림이 없는 판정 대기,
+// 멈춤, 취소됨). 틀(AdminFrame) 안에서 상태마다, 탭마다 그린다. 좁은 폭의 보드 run-m 은 사진 비교가 창 폭을 줄여 찍는다. 확인 창들도 여기서 그린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import type { EvaluationRun } from "../../api/evaluations/runs";
+import type { EvaluationCandidate, EvaluationRun } from "../../api/evaluations/runs";
+import type { JudgeLock } from "../../format/evaluationJudgments";
 import { NO_RUN_FILTER, type ResultTab } from "../../format/evaluationResultAddress";
 import {
+  aCandidate,
   aComparison,
   aDelta,
   aFinishedRun,
@@ -19,7 +22,9 @@ import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
 import { EvaluationBaselineDialog } from "./EvaluationBaselineDialog";
+import { EvaluationCandidateDialog } from "./EvaluationCandidateDialog";
 import { EvaluationCancelDialog } from "./EvaluationCancelDialog";
+import { EvaluationJudgeDialog } from "./EvaluationJudgeDialog";
 import { EvaluationRunView } from "./EvaluationRunView";
 
 const account = (
@@ -36,12 +41,16 @@ function Scene({
   run,
   tab = "summary",
   queries = [],
+  candidates: rows = [],
   menuOpen = false,
+  lock = "not_allowed",
 }: {
   readonly run: EvaluationRun;
   readonly tab?: ResultTab;
   readonly queries?: readonly RunQuery[];
+  readonly candidates?: readonly EvaluationCandidate[];
   readonly menuOpen?: boolean;
+  readonly lock?: JudgeLock;
 }) {
   return (
     <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
@@ -54,6 +63,7 @@ function Scene({
         onDelete={fn()}
         baselinePending={false}
         menuOpen={menuOpen}
+        judgment={{ lock, cancelling: false, onJudge: fn(), onCancel: fn() }}
         result={{
           tab,
           filter: NO_RUN_FILTER,
@@ -64,6 +74,15 @@ function Scene({
             loadingMore: false,
             moreFailure: null,
             onMore: fn(),
+          },
+          candidates: {
+            candidates: rows,
+            reading: false,
+            hasMore: false,
+            loadingMore: false,
+            moreFailure: null,
+            onMore: fn(),
+            onAdd: fn(),
           },
           onTab: fn(),
         }}
@@ -93,6 +112,24 @@ const FINISHED = aFinishedRun({
     evaluation_set_change: { since: "baseline", modified_at: atLocal(12, 9, 17, 32) },
   }),
 });
+
+/** 판정의 견본. 기준 실행 뒤에 평가 세트가 수정되지 않은 끝난 실행에 판정의 상태만 바꾼다. */
+function judged(overrides: Partial<EvaluationRun["judgment"]>): EvaluationRun {
+  return aFinishedRun({
+    judgment: {
+      status: "none",
+      progress: { measured: 1140, total: 3060 },
+      reason: null,
+      failure_category: null,
+      model: "claude-haiku",
+      finished_at: atLocal(12, 21, 3, 55),
+      relevant_rate: null,
+      agreement_rate: null,
+      candidate_count: null,
+      ...overrides,
+    },
+  });
+}
 
 const MISSED: readonly RunQuery[] = [
   aRunQuery("해외 출장 숙박비 상한은 직급마다 얼마인가요?", {
@@ -336,5 +373,199 @@ export const Cancel: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("dialog", { name: "평가 취소" })).toBeTruthy();
+  },
+};
+
+/** 허용하지 않은 지식베이스라 판정 단추가 잠겼다(보드 judge-locked). */
+export const JudgeLocked: Story = {
+  render: () => <Scene run={judged({ model: null, finished_at: null })} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("button", { name: "LLM으로 판정하기" }),
+    ).toBeDisabled();
+  },
+};
+
+/** 판정기가 없는 설치다(보드 judge-nokey). */
+export const JudgeNoKey: Story = {
+  render: () => <Scene run={judged({ model: null, finished_at: null })} lock="not_configured" />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("이 설치에는 판정기가 설정되지 않았습니다"),
+    ).toBeVisible();
+  },
+};
+
+/** 판정을 걸기 전의 확인 창(보드 judge-confirm). */
+export const JudgeConfirm: Story = {
+  render: () => (
+    <EvaluationJudgeDialog
+      stage="리랭크 뒤"
+      measuredQueries={306}
+      knowledgeBaseName="전사 지식"
+      pending={false}
+      failure={null}
+      onConfirm={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("dialog", { name: "LLM으로 관련성을 판정합니다" }),
+    ).toBeTruthy();
+  },
+};
+
+/** 판정이 돌고 있다(보드 judge-going). */
+export const JudgeGoing: Story = {
+  render: () => <Scene run={judged({ status: "running", finished_at: null })} lock={null} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("progressbar", { name: "판정 진행" }),
+    ).toBeTruthy();
+  },
+};
+
+/** 판정이 대기 중이다. 그림이 없어 명세의 문장이다. */
+export const JudgeQueued: Story = {
+  render: () => <Scene run={judged({ status: "queued", finished_at: null })} lock={null} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("button", { name: "판정 취소" })).toBeTruthy();
+  },
+};
+
+/** LLM이 거절해 판정이 실패했다(보드 judge-failed). */
+export const JudgeFailed: Story = {
+  render: () => (
+    <Scene
+      run={judged({
+        status: "failed",
+        reason: "judge_rejected",
+        failure_category: "usage_limit",
+      })}
+      lock={null}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("alert")).toBeVisible();
+  },
+};
+
+/** 허용이 꺼져 있어 건너뛰었다(보드 judge-skipped). */
+export const JudgeSkipped: Story = {
+  render: () => (
+    <Scene run={judged({ status: "skipped", reason: "llm_export_not_allowed", model: null })} />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("LLM 판정을 건너뛰었습니다")).toBeVisible();
+  },
+};
+
+/** 도는 동안 허용이 꺼져 멈췄다. 그림이 없어 명세의 문장이다. */
+export const JudgeStopped: Story = {
+  render: () => <Scene run={judged({ status: "stopped" })} />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("판정 멈춤")).toBeVisible();
+  },
+};
+
+/** 취소했다. 그림이 없어 명세의 문장이다. */
+export const JudgeCancelled: Story = {
+  render: () => <Scene run={judged({ status: "cancelled" })} lock={null} />,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("button", { name: "다시 판정하기" }),
+    ).toBeEnabled();
+  },
+};
+
+/** 판정이 끝나 참고 숫자 둘이 붙었다(보드 judged). */
+export const Judged: Story = {
+  render: () => (
+    <Scene
+      run={judged({
+        status: "completed",
+        progress: { measured: 3060, total: 3060 },
+        relevant_rate: 0.194,
+        agreement_rate: 0.948,
+        candidate_count: 268,
+      })}
+      lock={null}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("region", { name: "LLM 관련성 판정" }),
+    ).toBeVisible();
+  },
+};
+
+/** 보드 cands 의 후보 셋과, 이미 추가한 줄 하나, 문서를 완전히 지워 글이 빈 줄 하나. */
+const CANDIDATES: readonly EvaluationCandidate[] = [
+  aCandidate("해외 출장 숙박비 상한은 직급마다 얼마인가요?", {
+    tags: ["출장비", "표"],
+    rank: 1,
+    document_name: "2025 출장비 정산 사례.xlsx",
+    section: ["해외", "표"],
+    text: "출장지 | 숙박비 | 처리 도쿄 | 210,000원 | 승인 싱가포르 | 265,000원 | 상한 초과로 반려",
+  }),
+  aCandidate("경조금 지급 기준", {
+    style: "keyword",
+    text: "본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다. 사유가 생긴 날부터 30일 안에 신청합니다.",
+  }),
+  aCandidate("병가를 쓰려면 진단서가 필요한가요?", {
+    rank: 3,
+    section: ["4. 휴가", "병가"],
+    text: "사흘 넘게 쉬는 병가는 진단서를 붙여 신청합니다. 사흘까지는 진료 확인서로 대신할 수 있습니다.",
+    added: { at: atLocal(12, 23, 10, 12), by: { kind: "account", name: "ops-lead" } },
+  }),
+  aCandidate("퇴직연금 중도 인출 조건", {
+    style: "keyword",
+    rank: 6,
+    document_name: "퇴직연금 안내.pdf",
+    document_id: null,
+    section: null,
+    text: null,
+  }),
+];
+
+/** 판정이 끝난 실행의 "빠진 정답 후보" 탭(보드 cands). */
+export const CandidatesTab: Story = {
+  render: () => (
+    <Scene
+      run={judged({ status: "completed", candidate_count: 268 })}
+      tab="candidates"
+      candidates={CANDIDATES}
+      lock={null}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("region", { name: "빠진 정답 후보" }),
+    ).toBeVisible();
+    await expect(within(canvasElement).getByText("추가함")).toBeVisible();
+  },
+};
+
+/** 후보를 기대 근거에 추가하는 창(보드 cand-add). */
+export const CandidateAdd: Story = {
+  render: () => (
+    <EvaluationCandidateDialog
+      candidate={aCandidate("경조금 지급 기준", {
+        style: "keyword",
+        text: "본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다. 사유가 생긴 날부터 30일 안에 신청합니다.",
+      })}
+      setId={anEvaluationId("set", "사내 규정 질의")}
+      setName="사내 규정 질의"
+      pending={false}
+      failure={null}
+      onConfirm={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("dialog", { name: "기대 근거에 추가" }),
+    ).toBeTruthy();
   },
 };

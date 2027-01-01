@@ -64,14 +64,12 @@ async def test_작업자가_맞추기_작업으로_색인되지_않은_문서에
         key: line[key]
         for key in (
             "knowledge_base_found",
-            "vector_indexes_created",
             "index_jobs_enqueued",
             "chunks_deleted",
             "versions_cleaned",
         )
     } == {
         "knowledge_base_found": True,
-        "vector_indexes_created": 0,
         "index_jobs_enqueued": 1,
         "chunks_deleted": 0,
         "versions_cleaned": 0,

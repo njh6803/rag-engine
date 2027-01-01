@@ -22,6 +22,7 @@ const meta = {
         baseline_count: 1,
         baseline_started_at: new Date(2026, 11, 10, 11, 30).toISOString(),
       },
+      evaluationSchedules: { count: 1, schedule: "0 4 * * *" },
     },
     pending: false,
     alert: null,
@@ -58,6 +59,7 @@ export const Busy: Story = {
     blocked: {
       title: "도는 평가가 있어 삭제할 수 없습니다",
       body: "영업 문의 질의의 평가가 84건 중 31건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+      action: "평가 취소",
       onCancel: fn(),
     },
   },

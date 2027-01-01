@@ -19,6 +19,7 @@ from tests.support.diag_activity import (
     never,
     queue_report,
 )
+from tests.support.diag_search_copy import ProbedSearchCopy
 from tests.support.diag_source_fakes import FakeConnections, FakeSources
 
 from rag_engine.app.admin_knowledge_bases import KnowledgeBaseReport
@@ -144,6 +145,7 @@ async def _create(
         sources=FakeSources(),
         connectors=FakeConnections(),
         knowledge_base_reports=_no_reports,
+        search_copy=ProbedSearchCopy(),
         migration_chain=CHAIN,
         addresses=_NoAddresses(),
         database_url="postgresql+psycopg://rag:SECRET@postgres:5432/ragdb",
@@ -201,14 +203,14 @@ async def test_사실_칸_이름은_명세의_이름이다() -> None:
     assert [name.value for name in FactName] == FACT_KEYS
 
 
-async def test_검색_지연은_기간_셋의_단계_넷과_168줄의_추이다() -> None:
+async def test_검색_지연은_기간_셋의_단계_다섯과_168줄의_추이다() -> None:
     document, _ = await _create(FakeActivity())
 
     latency = _object(document["search_latency"])
     assert list(latency) == ["windows", "hourly"]
     windows = _object(latency["windows"])
     assert list(windows) == ["1h", "24h", "7d"]
-    assert list(_object(windows["1h"])) == ["total", "embedding", "sql", "rerank"]
+    assert list(_object(windows["1h"])) == ["total", "embedding", "qdrant", "sql", "rerank"]
     assert _object(_object(windows["1h"])["total"]) == {
         "count": 7,
         "p50_ms": 12.5,
@@ -375,6 +377,7 @@ async def test_한_칸을_읽는_일이_한도를_넘기면_그_칸만_timed_out
     assert document["search_latency"] != {"unavailable": "timed_out"}
     assert document["job_queue"] != {"unavailable": "timed_out"}
     assert [check.status.value for check in created.checks] == [
+        "ok",
         "ok",
         "ok",
         "ok",

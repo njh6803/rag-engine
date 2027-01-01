@@ -27,6 +27,14 @@ export type BadgeState =
   | "evaluating"
   | "eval_done"
   | "eval_not_started"
+  // LLM 판정의 상태(eval-screen 티켓 24, 보드 cmp-badge 의 `judg*`). 대기, 멈춤, 취소됨은 그림이 없어 명세의 배지다.
+  | "judge_waiting"
+  | "judging"
+  | "judged"
+  | "judge_failed"
+  | "judge_skipped"
+  | "judge_stopped"
+  | "judge_cancelled"
   // 진단 묶음의 점검 결과(시스템 화면, 보드 cmp-badge 의 `ok`, `problem`, `unchecked`).
   | "ok"
   | "problem"
@@ -119,6 +127,33 @@ const LOOKS = {
     color: "text-text-muted",
     icon: <Icon name="circle-minus" size="14" />,
     dashed: true,
+  },
+  judge_waiting: { text: "판정 대기", color: "text-text-muted", icon: CLOCK },
+  judging: { text: "판정 중", color: "text-info", icon: REFRESH },
+  judged: {
+    text: "판정 끝남",
+    color: "text-success",
+    icon: <Icon name="circle-check" size="14" />,
+  },
+  judge_failed: {
+    text: "판정 실패",
+    color: "text-danger",
+    icon: <Icon name="circle-x" size="14" />,
+  },
+  judge_skipped: {
+    text: "판정 건너뜀",
+    color: "text-text-muted",
+    icon: <Icon name="circle-minus" size="14" />,
+  },
+  judge_stopped: {
+    text: "판정 멈춤",
+    color: "text-warning",
+    icon: <Icon name="circle-pause" size="14" />,
+  },
+  judge_cancelled: {
+    text: "판정 취소됨",
+    color: "text-text-muted",
+    icon: <Icon name="circle-minus" size="14" />,
   },
   ok: { text: "정상", color: "text-success", icon: <Icon name="circle-check" size="14" /> },
   problem: { text: "문제", color: "text-danger", icon: <Icon name="circle-x" size="14" /> },
