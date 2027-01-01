@@ -209,19 +209,19 @@ test("CSV 로 평가 세트를 올려 평가하고, 지표를 본 뒤 놓친 질
       });
       expect(answered.status()).toBe(202);
     }
-    // 수집이 끝났는지는 그 문서의 낱말로 검색해 본다. 검색에 나오면 평가가 재는 색인에도 들었다.
+    // 수집이 끝났는지는 그 문서의 낱말로 검색해 본다. 검색에 나오면 평가가 재는 색인에도 들었다. 새 지식베이스의 검색은 첫
+    // 문서의 조각이 표에 든 뒤 검색 사본을 다 채우기 전에는 `search_unavailable` 로 답한다(ADR 0046). `expect.poll` 은 던진
+    // 예외를 다시 시도하지 않으므로 `toPass` 로 기다린다(Playwright 1.63.0 의 `lib/matchers/expect.js`). 한도까지 오류가
+    // 이어지면 마지막 오류를 보이며 실패한다.
     for (const [query, file] of [
       [FOUND_QUERY, FOUND_FILE],
       ["끼니 값", MISSED_FILE],
       [MISSED_QUERY, DISTRACTOR_FILE],
     ] as const) {
-      await expect
-        .poll(
-          async () =>
-            (await searchHits(token, query, LOCAL_MCP, knowledgeBaseId)).map((hit) => hit.key),
-          { timeout: INGEST_MS },
-        )
-        .toContain(file);
+      await expect(async () => {
+        const hits = await searchHits(token, query, LOCAL_MCP, knowledgeBaseId);
+        expect(hits.map((hit) => hit.key)).toContain(file);
+      }).toPass({ timeout: INGEST_MS });
     }
   });
 
