@@ -1,0 +1,202 @@
+고치기 전 (커밋 0c3517a4의 `_only_rejected_values_left`)
+
+준비 per20: 42초
+per20 문서 5,000건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.1초, 넣기 106.4초, 모두 106.4초, 이 프로세스의 CPU 88.6초 (6차례)
+per20 다 채운 검사 5,001번: 모두 24.8초, 평균 4.96ms, 중간값 3.26ms, 99번째 백분위 18.78ms, 최대 64.0ms
+per20 검사의 평균(마친 차례로 열 덩이, ms): 5.26, 4.86, 5.31, 5.24, 4.57, 4.76, 4.83, 5.02, 5.20, 4.56, 1.30
+per20 반영 반복의 차례 6번: 가장 긴 것 22.5초, 중간값 21.2초
+준비 per2000: 45초
+per2000 문서 50건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.0초, 넣기 59.1초, 모두 59.2초, 이 프로세스의 CPU 57.3초 (2차례)
+per2000 다 채운 검사 51번: 모두 1.6초, 평균 30.49ms, 중간값 2.83ms, 99번째 백분위 232.55ms, 최대 232.5ms
+per2000 검사의 평균(마친 차례로 열 덩이, ms): 45.67, 31.66, 2.91, 5.30, 3.31, 44.68, 75.82, 3.16, 47.93, 49.67, 4.48
+per2000 반영 반복의 차례 2번: 가장 긴 것 59.1초, 중간값 29.6초
+준비 single: 47초
+single 문서 100,000건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.6초, 넣기 793.6초, 모두 794.3초, 이 프로세스의 CPU 650.2초 (101차례)
+single 다 채운 검사 100,001번: 모두 482.3초, 평균 4.82ms, 중간값 4.51ms, 99번째 백분위 12.51ms, 최대 69.5ms
+single 검사의 평균(마친 차례로 열 덩이, ms): 7.08, 6.52, 5.91, 5.50, 4.85, 4.41, 3.79, 3.67, 3.35, 3.14, 1.86
+single 반영 반복의 차례 101번: 가장 긴 것 17.5초, 중간값 7.7초
+single 채우기 표시 1,000건: 문장의 실행 시간 중간값 0.085ms
+  Update on search_copies c  (cost=0.14..60.82 rows=1 width=20) (actual time=0.102..0.102 rows=0.00 loops=1)
+    Buffers: shared hit=15
+    ->  Nested Loop Anti Join  (cost=0.14..60.82 rows=1 width=20) (actual time=0.101..0.102 rows=0.00 loops=1)
+          Buffers: shared hit=15
+          ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..34.80 rows=1 width=22) (actual time=0.097..0.098 rows=1.00 loops=1)
+                Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+                Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND ((NOT (ANY (index_version_id = (hashed SubPlan 2).col1))) OR EXISTS(SubPlan 3)))
+                Index Searches: 1
+                Buffers: shared hit=13
+                SubPlan 2
+                  ->  Seq Scan on search_copy_marks m_1  (cost=0.00..23.50 rows=1 width=16) (actual time=0.091..0.091 rows=0.00 loops=1)
+                        Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+                        Rows Removed by Filter: 1000
+                        Buffers: shared hit=11
+                SubPlan 3
+                  ->  Nested Loop Anti Join  (cost=0.28..36666.00 rows=99000 width=0) (never executed)
+                        ->  Seq Scan on chunks h  (cost=0.00..3690.00 rows=100000 width=32) (never executed)
+                              Filter: (index_version_id = c.index_version_id)
+                        ->  Index Only Scan using pk_search_copy_marks on search_copy_marks x  (cost=0.28..0.32 rows=1 width=32) (never executed)
+                              Index Cond: ((document_id = h.document_id) AND (index_version_id = c.index_version_id))
+                              Heap Fetches: 0
+                              Index Searches: 0
+          ->  Seq Scan on search_copy_marks m  (cost=0.00..26.00 rows=1000 width=22) (actual time=0.003..0.003 rows=1.00 loops=1)
+                Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid))
+                Buffers: shared hit=2
+  Planning:
+    Buffers: shared hit=28
+  Planning Time: 0.227 ms
+  Execution Time: 0.123 ms
+single 채우기 표시 10,000건: 문장의 실행 시간 중간값 0.506ms
+  Update on search_copies c  (cost=0.14..536.89 rows=1 width=20) (actual time=0.404..0.405 rows=0.00 loops=1)
+    Buffers: shared hit=128
+    ->  Nested Loop Anti Join  (cost=0.14..536.89 rows=1 width=20) (actual time=0.404..0.404 rows=0.00 loops=1)
+          Buffers: shared hit=128
+          ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..272.87 rows=1 width=22) (actual time=0.396..0.397 rows=1.00 loops=1)
+                Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+                Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND ((NOT (ANY (index_version_id = (hashed SubPlan 2).col1))) OR EXISTS(SubPlan 3)))
+                Index Searches: 1
+                Buffers: shared hit=116
+                SubPlan 2
+                  ->  Seq Scan on search_copy_marks m_1  (cost=0.00..239.00 rows=1 width=16) (actual time=0.390..0.390 rows=0.00 loops=1)
+                        Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+                        Rows Removed by Filter: 10000
+                        Buffers: shared hit=114
+                SubPlan 3
+                  ->  Nested Loop Anti Join  (cost=0.29..38078.00 rows=90000 width=0) (never executed)
+                        ->  Seq Scan on chunks h  (cost=0.00..3690.00 rows=100000 width=32) (never executed)
+                              Filter: (index_version_id = c.index_version_id)
+                        ->  Index Only Scan using pk_search_copy_marks on search_copy_marks x  (cost=0.29..0.33 rows=1 width=32) (never executed)
+                              Index Cond: ((document_id = h.document_id) AND (index_version_id = c.index_version_id))
+                              Heap Fetches: 0
+                              Index Searches: 0
+          ->  Seq Scan on search_copy_marks m  (cost=0.00..264.00 rows=10000 width=22) (actual time=0.007..0.007 rows=1.00 loops=1)
+                Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid))
+                Buffers: shared hit=12
+  Planning:
+    Buffers: shared hit=28
+  Planning Time: 0.216 ms
+  Execution Time: 0.424 ms
+single 채우기 표시 100,000건: 문장의 실행 시간 중간값 5.101ms
+  Update on search_copies c  (cost=0.14..13008.18 rows=1 width=20) (actual time=4.875..4.878 rows=0.00 loops=1)
+    Buffers: shared hit=1262
+    ->  Nested Loop Anti Join  (cost=0.14..13008.18 rows=1 width=20) (actual time=4.874..4.876 rows=0.00 loops=1)
+          Buffers: shared hit=1262
+          ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..10363.16 rows=1 width=22) (actual time=4.739..4.743 rows=1.00 loops=1)
+                Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+                Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND ((NOT (ANY (index_version_id = (hashed SubPlan 2).col1))) OR (ANY (index_version_id = (hashed SubPlan 4).col1))))
+                Index Searches: 1
+                Buffers: shared hit=1147
+                SubPlan 2
+                  ->  Seq Scan on search_copy_marks m_1  (cost=0.00..2395.00 rows=1 width=16) (actual time=4.731..4.731 rows=0.00 loops=1)
+                        Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+                        Rows Removed by Filter: 100000
+                        Buffers: shared hit=1145
+                SubPlan 4
+                  ->  Hash Anti Join  (cost=3645.00..7835.00 rows=1 width=16) (never executed)
+                        Hash Cond: ((h.index_version_id = x.index_version_id) AND (h.document_id = x.document_id))
+                        ->  Seq Scan on chunks h  (cost=0.00..3440.00 rows=100000 width=32) (never executed)
+                        ->  Hash  (cost=2145.00..2145.00 rows=100000 width=32) (never executed)
+                              ->  Seq Scan on search_copy_marks x  (cost=0.00..2145.00 rows=100000 width=32) (never executed)
+          ->  Seq Scan on search_copy_marks m  (cost=0.00..2645.00 rows=100000 width=22) (actual time=0.131..0.131 rows=1.00 loops=1)
+                Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid))
+                Buffers: shared hit=115
+  Planning:
+    Buffers: shared hit=32
+  Planning Time: 0.305 ms
+  Execution Time: 4.907 ms
+
+고친 뒤 (이 티켓의 `CASE`)
+
+per20 문서 5,000건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.1초, 넣기 105.7초, 모두 105.8초, 이 프로세스의 CPU 91.7초 (6차례)
+per20 다 채운 검사 5,001번: 모두 23.0초, 평균 4.59ms, 중간값 2.76ms, 99번째 백분위 17.93ms, 최대 49.7ms
+per20 검사의 평균(마친 차례로 열 덩이, ms): 4.10, 4.19, 5.09, 4.87, 4.63, 4.53, 4.61, 4.45, 4.63, 4.81, 1.18
+per20 반영 반복의 차례 6번: 가장 긴 것 22.5초, 중간값 20.9초
+per2000 문서 50건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.1초, 넣기 71.1초, 모두 71.2초, 이 프로세스의 CPU 67.8초 (2차례)
+per2000 다 채운 검사 51번: 모두 1.7초, 평균 34.08ms, 중간값 2.28ms, 99번째 백분위 224.54ms, 최대 224.5ms
+per2000 검사의 평균(마친 차례로 열 덩이, ms): 31.33, 33.92, 31.68, 8.88, 75.38, 2.25, 31.97, 33.54, 36.09, 62.28, 1.55
+per2000 반영 반복의 차례 2번: 가장 긴 것 71.1초, 중간값 35.6초
+single 문서 100,000건, 조각 100,000개, 함께 4, 요청당 200: 표시 남기기 0.7초, 넣기 750.3초, 모두 751.0초, 이 프로세스의 CPU 661.4초 (101차례)
+single 다 채운 검사 100,001번: 모두 293.8초, 평균 2.94ms, 중간값 2.76ms, 99번째 백분위 6.35ms, 최대 70.9ms
+single 검사의 평균(마친 차례로 열 덩이, ms): 3.28, 2.85, 2.81, 3.00, 2.86, 2.78, 2.71, 2.80, 2.96, 3.34, 4.34
+single 반영 반복의 차례 101번: 가장 긴 것 10.3초, 중간값 7.3초
+single 채우기 표시 1,000건: 문장의 실행 시간 중간값 0.029ms
+  Update on search_copies c  (cost=0.14..1055.88 rows=1 width=14) (actual time=0.008..0.009 rows=0.00 loops=1)
+    Buffers: shared hit=4
+    ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..1055.88 rows=1 width=14) (actual time=0.008..0.009 rows=0.00 loops=1)
+          Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+          Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND CASE WHEN EXISTS(SubPlan 1) THEN false ELSE ((NOT (ANY (index_version_id = (hashed SubPlan 4).col1))) OR EXISTS(SubPlan 5)) END)
+          Rows Removed by Filter: 1
+          Index Searches: 1
+          Buffers: shared hit=4
+          SubPlan 1
+            ->  Seq Scan on search_copy_marks m  (cost=0.00..1046.00 rows=1000 width=0) (actual time=0.003..0.003 rows=1.00 loops=1)
+                  Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = c.index_version_id))
+                  Buffers: shared hit=2
+          SubPlan 4
+            ->  Seq Scan on search_copy_marks m_1  (cost=0.00..1043.50 rows=1 width=16) (never executed)
+                  Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+          SubPlan 5
+            ->  Nested Loop Anti Join  (cost=0.28..40138.00 rows=99000 width=0) (never executed)
+                  ->  Seq Scan on chunks h  (cost=0.00..3690.00 rows=100000 width=32) (never executed)
+                        Filter: (index_version_id = c.index_version_id)
+                  ->  Index Only Scan using pk_search_copy_marks on search_copy_marks x  (cost=0.28..0.35 rows=1 width=32) (never executed)
+                        Index Cond: ((document_id = h.document_id) AND (index_version_id = c.index_version_id))
+                        Heap Fetches: 0
+                        Index Searches: 0
+  Planning:
+    Buffers: shared hit=34
+  Planning Time: 0.195 ms
+  Execution Time: 0.025 ms
+single 채우기 표시 10,000건: 문장의 실행 시간 중간값 0.037ms
+  Update on search_copies c  (cost=0.14..1190.02 rows=1 width=14) (actual time=0.016..0.017 rows=0.00 loops=1)
+    Buffers: shared hit=15
+    ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..1190.02 rows=1 width=14) (actual time=0.016..0.016 rows=0.00 loops=1)
+          Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+          Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND CASE WHEN EXISTS(SubPlan 1) THEN false ELSE ((NOT (ANY (index_version_id = (hashed SubPlan 4).col1))) OR EXISTS(SubPlan 5)) END)
+          Rows Removed by Filter: 1
+          Index Searches: 1
+          Buffers: shared hit=15
+          SubPlan 1
+            ->  Seq Scan on search_copy_marks m  (cost=0.00..1181.00 rows=10000 width=0) (actual time=0.011..0.011 rows=1.00 loops=1)
+                  Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = c.index_version_id))
+                  Buffers: shared hit=13
+          SubPlan 4
+            ->  Seq Scan on search_copy_marks m_1  (cost=0.00..1156.00 rows=1 width=16) (never executed)
+                  Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+          SubPlan 5
+            ->  Nested Loop Anti Join  (cost=0.29..41554.00 rows=90000 width=0) (never executed)
+                  ->  Seq Scan on chunks h  (cost=0.00..3690.00 rows=100000 width=32) (never executed)
+                        Filter: (index_version_id = c.index_version_id)
+                  ->  Index Only Scan using pk_search_copy_marks on search_copy_marks x  (cost=0.29..0.37 rows=1 width=32) (never executed)
+                        Index Cond: ((document_id = h.document_id) AND (index_version_id = c.index_version_id))
+                        Heap Fetches: 0
+                        Index Searches: 0
+  Planning:
+    Buffers: shared hit=32
+  Planning Time: 0.190 ms
+  Execution Time: 0.033 ms
+single 채우기 표시 100,000건: 문장의 실행 시간 중간값 0.046ms
+  Update on search_copies c  (cost=0.14..10481.18 rows=1 width=14) (actual time=0.019..0.019 rows=0.00 loops=1)
+    Buffers: shared hit=14
+    ->  Index Scan using pk_search_copies on search_copies c  (cost=0.14..10481.18 rows=1 width=14) (actual time=0.018..0.019 rows=0.00 loops=1)
+          Index Cond: (index_version_id = '01a2cba6-3ed3-7015-a351-f28e3b13e777'::uuid)
+          Filter: ((collection_created_at IS NOT NULL) AND (filled_at IS NULL) AND CASE WHEN EXISTS(SubPlan 1) THEN false ELSE ((NOT (ANY (index_version_id = (hashed SubPlan 4).col1))) OR (ANY (index_version_id = (hashed SubPlan 6).col1))) END)
+          Rows Removed by Filter: 1
+          Index Searches: 1
+          Buffers: shared hit=14
+          SubPlan 1
+            ->  Seq Scan on search_copy_marks m  (cost=0.00..2704.00 rows=100000 width=0) (actual time=0.013..0.013 rows=1.00 loops=1)
+                  Filter: (left_by_filling AND (failure_code IS DISTINCT FROM 'invalid'::text) AND (index_version_id = c.index_version_id))
+                  Buffers: shared hit=12
+          SubPlan 4
+            ->  Seq Scan on search_copy_marks m_1  (cost=0.00..2454.00 rows=1 width=16) (never executed)
+                  Filter: (left_by_filling AND (failure_code = 'invalid'::text))
+          SubPlan 6
+            ->  Hash Anti Join  (cost=3704.00..7894.00 rows=1 width=16) (never executed)
+                  Hash Cond: ((h.index_version_id = x.index_version_id) AND (h.document_id = x.document_id))
+                  ->  Seq Scan on chunks h  (cost=0.00..3440.00 rows=100000 width=32) (never executed)
+                  ->  Hash  (cost=2204.00..2204.00 rows=100000 width=32) (never executed)
+                        ->  Seq Scan on search_copy_marks x  (cost=0.00..2204.00 rows=100000 width=32) (never executed)
+  Planning:
+    Buffers: shared hit=36
+  Planning Time: 0.228 ms
+  Execution Time: 0.040 ms

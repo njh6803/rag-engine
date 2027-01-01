@@ -126,10 +126,10 @@ expect_output = ["값이 잘못됨을 적은 뒤에도 새 버전이 현재 버�
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''
-        f" AND NOT EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid)"
+        f" AND CASE WHEN EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid) THEN FALSE"
 '''
 new = '''
-        f" AND NOT EXISTS ({marks})"
+        f" AND CASE WHEN EXISTS ({marks}) THEN FALSE"
 '''
 
 [[mutation]]
@@ -141,10 +141,10 @@ expect_output = ["모든 문서가 거절된 뒤에 이미 바뀌었다"]
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''
-        f" AND (NOT EXISTS ({marks} AND m.failure_code = :invalid)"
+        f" ELSE NOT EXISTS ({marks} AND m.failure_code = :invalid)"
 '''
 new = '''
-        f" AND (true"
+        f" ELSE true"
 '''
 
 [[mutation]]
