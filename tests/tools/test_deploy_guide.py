@@ -1972,16 +1972,21 @@ def _api_request(command: str) -> _ApiRequest | None:
         return None
     url = urlsplit(urls[0])
     pairs = list(zip(words, words[1:], strict=False))
-    data = [value for flag, value in pairs if flag in _QUERY_OR_BODY_FLAGS]
+    data = [(flag, value) for flag, value in pairs if flag in _QUERY_OR_BODY_FLAGS]
     form = [value for flag, value in pairs if flag in _FORM_FLAGS]
     methods = [value for flag, value in pairs if flag in _METHOD_FLAGS]
     query = [name for name, _ in parse_qsl(url.query, keep_blank_values=True)]
     if "-G" in words or "--get" in words:
-        query += [item.split("=", 1)[0] for item in data]
+        # `--data-urlencode`는 값의 `&`를 글자로 싣고, 나머지는 `&`에서 다음 이름이 시작한다.
+        for flag, value in data:
+            if flag == "--data-urlencode":
+                query.append(value.split("=", 1)[0])
+            else:
+                query += _data_names(value)
         data = []
     body = None
     if data or form:
-        body = [name for item in data for name in _data_names(item)]
+        body = [name for _, item in data for name in _data_names(item)]
         body += [item.split("=", 1)[0] for item in form]
     method = methods[0] if methods else ("POST" if body is not None else "GET")
     return _ApiRequest(method.lower(), url.path, query, body)
@@ -2089,8 +2094,12 @@ def test_API_요청이_하나도_모이지_않으면_실패한다() -> None:
             "본문을 받지 않는 요청에 본문을 싣는다",
         ),
         ("curl http://127.0.0.1:8000/api/v1/admin/documents?zz=1", "주소 뒤에서 받지 않는 이름 zz"),
+        (
+            "curl -G https://h/api/v1/admin/documents -d 'source=default&zz=1'",
+            "주소 뒤에서 받지 않는 이름 zz",
+        ),
     ],
-    ids=["form-name", "data-raw", "json-on-bodyless", "plain-http"],
+    ids=["form-name", "data-raw", "json-on-bodyless", "plain-http", "get-joined-data"],
 )
 def test_다른_꼴로_적은_어긋난_API_요청도_잡는다(command: str, expected: str) -> None:
     guide = f"```bash\n{command}\n```\n"

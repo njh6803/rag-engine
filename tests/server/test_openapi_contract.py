@@ -391,19 +391,27 @@ def _request_schemas(document: dict[str, object]) -> dict[str, dict[str, object]
     return reached
 
 
-def _takes_any_name(schema: object) -> bool:
-    """이 칸의 값에 문서에 적지 않은 이름을 실을 수 있는가."""
+def _takes_any_name(
+    schema: object,
+    schemas: dict[str, dict[str, object]],
+    seen: frozenset[str] = frozenset(),
+) -> bool:
+    """이 칸의 값에 문서에 적지 않은 이름을 실을 수 있는가. `$ref`는 가리키는 스키마로 판정하고,
+    따라오던 스키마로 되돌아오면 그 갈래에서는 더 찾지 않는다."""
     fields = _OBJECT.validate_python(schema)
-    if "$ref" in fields or "const" in fields or "enum" in fields:
+    if "$ref" in fields:
+        name = str(fields["$ref"]).rsplit("/", 1)[-1]
+        return name not in seen and _takes_any_name(schemas[name], schemas, seen | {name})
+    if "const" in fields or "enum" in fields:
         return False
     for key in ("anyOf", "oneOf", "allOf"):
         if key in fields:
             options = TypeAdapter(list[object]).validate_python(fields[key])
-            return any(_takes_any_name(option) for option in options)
+            return any(_takes_any_name(option, schemas, seen) for option in options)
     if fields.get("type") == "object":
         return fields.get("additionalProperties") is not False
     if fields.get("type") == "array":
-        return _takes_any_name(fields.get("items"))
+        return _takes_any_name(fields.get("items"), schemas, seen)
     return "type" not in fields
 
 
@@ -421,11 +429,12 @@ def test_모든_요청_본문은_모르는_칸을_거절한다고_적는다() ->
 
 
 def test_아무_이름이나_받는_칸은_셋뿐이다() -> None:
+    schemas = _schemas(contract_document())
     open_fields = sorted(
         f"{name}.{field}"
         for name, schema in _request_schemas(contract_document()).items()
         for field, value in _OBJECT.validate_python(schema.get("properties", {})).items()
-        if _takes_any_name(value)
+        if _takes_any_name(value, schemas)
     )
 
     assert open_fields == [
@@ -433,6 +442,18 @@ def test_아무_이름이나_받는_칸은_셋뿐이다() -> None:
         "CreatePullSourceRequest.config",
         "UpdateSourceRequest.config",
     ]
+
+
+def test_참조로_적은_칸은_가리키는_스키마로_판정한다() -> None:
+    schemas: dict[str, dict[str, object]] = {
+        "AnyValue": {},
+        "Color": {"type": "string", "enum": ["red"]},
+        "Nested": {"type": "array", "items": _ref("Nested")},
+    }
+
+    assert _takes_any_name(_ref("AnyValue"), schemas)
+    assert not _takes_any_name(_ref("Color"), schemas)
+    assert not _takes_any_name(_ref("Nested"), schemas)
 
 
 def test_계약의_설명은_응답의_낱말이_늘_수_있다고_말한다() -> None:

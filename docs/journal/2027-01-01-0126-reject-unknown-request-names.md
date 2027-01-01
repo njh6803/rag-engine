@@ -80,6 +80,18 @@
 > pytest 건너뛰기
 
 - 건너뛴 것은 pre-commit 검사 러너의 pytest 하나다(`tools/run_checks.py` 독스트링이 `SKIP=pytest` 우회는 막지 않는다고 적는다). 마지막 전체 시험은 두 번째 커밋의 것(10898개 통과, 1개 실패)이고 기준 커밋 `71bdc377`에서 돌았다. 그 뒤 기준이 `9f538e1c`로 옮겨졌는데, 두 커밋 사이에서 `src`·`tests`·`openapi.json`·`tools`는 달라지지 않았다. 그 뒤 이 브랜치가 고친 것은 일지와 대기열 문서다. 전체 시험은 PR의 CI 필수 검사 `verify`가 판정한다.
+- 커밋은 `983a4adf`다. 건너뛰지 않은 검사는 모두 통과했다(검사 러너 1372초, 웹 검사 포함).
+
+## PR 직전 리뷰 (CodeRabbit CLI 0.7.5, 기준 `9f538e1c`)
+
+- `coderabbit review`가 `983a4adf`의 파일 31개를 끝까지 봤다(`review_completed`, `Seat: not assigned`). Critical과 Major는 없고 Minor 둘, 둘 다 유효로 판정해 고쳤다.
+- **Minor 1.** `test_openapi_contract.py`의 `_takes_any_name`이 `$ref` 칸을 따라가지 않고 "아무 이름이나 받지 않는다"로 냈다. 이름 붙은 아무 값 스키마를 가리키는 칸이 새로 생겨도 "셋뿐" 시험이 초록이었다. **고침**: 가리키는 스키마로 판정하고 순환은 지나온 이름으로 끊는다. 시험을 먼저 더해 빨강을 봤고, 지금 계약의 칸은 그대로 셋이다.
+- **Minor 2.** `test_deploy_guide.py`의 `_api_request`가 `-G`의 `-d 'source=default&zz=1'`에서 첫 이름만 봤다. **고침**: `--data-urlencode`만 첫 `=` 앞을 이름으로 보고 나머지는 `&`에서 가른다. 빨강을 보고 고쳤다. 지금 설치 안내의 판정은 같다.
+- **dev 합침.** 리뷰 사이에 `origin/dev`가 `9d2c696c`(eval-screen 25, #369)로 앞서 가 병합 커밋으로 합쳤다. 충돌은 없었고 `openapi.json`과 웹의 만든 API 코드는 다시 만들어도 같았다. 합친 상태에서 영향 받는 시험(계약, 설치 안내, 이름, 권한 표, 평가 후보, 재수집 왕복, 계획표) 124개가 통과했다.
+- **변이 전체 실행.** 반영 뒤에 `request_names_mutations.toml`의 다섯을 다시 돌렸다. 다섯 모두 기대대로 빨강이었다. 돌린 상태는 병합 커밋 `a1de32b7`에 위 두 고침을 얹은 작업 트리이고, 표가 돌리는 시험 파일 `test_request_names.py`는 그 커밋 그대로다.
+- **리뷰 반영 커밋.** pytest 검사를 건너뛸지 다시 물었고 답은 아래다. `SKIP=pytest`로 커밋했고, 전체 시험은 PR의 CI가 판정한다.
+
+> 이번에도 건너뛰기
 
 ## 회고
 
