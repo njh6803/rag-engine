@@ -741,7 +741,7 @@ cp -r ../rag-engine-<새 번호>/proxy/. proxy/
 
 `proxy/` 안을 비우지 않고 덮어쓰기만 하면 새 릴리스가 지웠거나 이름을 바꾼 옛 파일이 남습니다(개발 PC에서 옛 묶음에만 있던 파일을 두고 쳐 보았고, 비운 뒤에는 그 파일이 사라졌습니다). 폴더째 지우고 새로 만들거나 다른 이름으로 바꿔 놓지 마십시오. 도는 프록시는 처음 얹은 폴더를 계속 읽기 때문에 새 폴더의 파일을 보지 못합니다.
 
-`.env`, `tls/`, `models/`, `sources/`, 12절이나 18절에서 만든 `compose.override.yaml`은 그대로 둡니다. 설치 폴더의 `README.md`, `LICENSE`, `.env.example`은 옛 묶음의 것으로 남습니다. `LICENSE`가 없던 묶음으로 설치했다면 설치 폴더에는 그 파일이 없습니다. 새 안내는 `../rag-engine-<새 번호>/README.md`에서, 새 판을 쓰는 조건은 `../rag-engine-<새 번호>/LICENSE`에서 읽으십시오. `proxy/`의 파일을 고쳐 쓰고 있었다면 옛 것과 새 것을 견주어 고친 값을 새 파일에 다시 넣습니다.
+`.env`, `tls/`, `models/`, `sources/`, 12절, 18절, 19절에서 만든 `compose.override.yaml`과 19절의 `judge_api_key` 파일은 그대로 둡니다. 설치 폴더의 `README.md`, `LICENSE`, `.env.example`은 옛 묶음의 것으로 남습니다. `LICENSE`가 없던 묶음으로 설치했다면 설치 폴더에는 그 파일이 없습니다. 새 안내는 `../rag-engine-<새 번호>/README.md`에서, 새 판을 쓰는 조건은 `../rag-engine-<새 번호>/LICENSE`에서 읽으십시오. `proxy/`의 파일을 고쳐 쓰고 있었다면 옛 것과 새 것을 견주어 고친 값을 새 파일에 다시 넣습니다.
 
 ```bash
 diff -r proxy.old proxy
@@ -1010,6 +1010,7 @@ curl --resolve <이름>:<번호>:127.0.0.1 https://<이름>:<번호>/health
 
 - `.env`: 서버 이름과 설정 값이 들어 있습니다. 비밀 값이 들어 있으므로 백업 파일처럼 남이 읽지 못하게 둡니다.
 - `tls/`: 인증서와 키입니다.
+- `judge_api_key`(19절에서 만든 경우): LLM 판정의 키입니다. 남이 읽지 못하게 둡니다.
 - `sources/`(또는 `.env`의 `RAG_ENGINE_SOURCES_DIR`이 가리키는 폴더): 서버 폴더의 문서를 가져오는 원천의 문서 파일입니다. 백업에는 그 문서에서 만든 조각이 들지만 파일 자체는 들지 않습니다. 복원한 서버에도 같은 폴더가 붙어 있어야 합니다.
 - `models/`: 폐쇄망이면 새 서버에도 모델 폴더가 있어야 합니다(12절). 인터넷이 열려 있으면 첫 시작이 다시 내려받습니다.
 - 고쳐 쓴 `compose.yaml`, `proxy/`의 파일, `compose.override.yaml`: 묶음에서 다시 풀 수 있는 파일이지만 고친 값은 묶음에 없습니다.
@@ -1080,7 +1081,7 @@ docker compose run --rm --no-deps -T server rag-engine backup restore <파일 �
 
 아무것도 띄우지 않은 새 서버(기계)에 복원하는 차례는 다섯입니다.
 
-1. 설치 폴더를 준비합니다. 새 기계에서 묶음을 풀고(2절) 따로 보관해 둔 `.env`, `tls/`, `sources/`의 문서 파일을 둡니다. 폐쇄망이면 `models/`와 이미지도 준비합니다(12절). 묶음의 번호는 백업을 만든 서버와 같거나 더 새것이어야 합니다. 옮겨 온 `.env`에 여는 주소(`RAG_ENGINE_API_BIND`, `RAG_ENGINE_ADMIN_BIND`)를 적어 두었으면 새 기계의 주소로 고칩니다. 옛 기계의 주소가 새 기계에 없으면 프록시가 뜨지 않아 두 포트가 모두 닫힙니다.
+1. 설치 폴더를 준비합니다. 새 기계에서 묶음을 풀고(2절) 따로 보관해 둔 `.env`, `tls/`, `sources/`의 문서 파일을 둡니다. 19절의 비밀 파일을 쓰던 설치는 `judge_api_key`와 `compose.override.yaml`도 함께 두고, `judge_api_key`에는 19절의 소유자와 권한(`root:10001`, 640)을 다시 줍니다. 가져온 `compose.override.yaml`은 새로 만들지 않습니다. 폐쇄망이면 그 파일의 이미지 이름만 새 묶음에 맞추고(12절) `secrets`는 남깁니다. 폐쇄망이면 `models/`와 이미지도 준비합니다(12절). 묶음의 번호는 백업을 만든 서버와 같거나 더 새것이어야 합니다. 옮겨 온 `.env`에 여는 주소(`RAG_ENGINE_API_BIND`, `RAG_ENGINE_ADMIN_BIND`)를 적어 두었으면 새 기계의 주소로 고칩니다. 옛 기계의 주소가 새 기계에 없으면 프록시가 뜨지 않아 두 포트가 모두 닫힙니다.
 2. 데이터베이스만 띄웁니다.
 3. 백업 파일을 넣습니다("넣기").
 4. 복원 명령을 칩니다.
@@ -1312,6 +1313,74 @@ docker compose logs migrate
 리랭커의 설정(`RAG_DEFAULT_RERANKER_URL`, 모델을 바꿨다면 `RAG_DEFAULT_RERANKER_MODEL`)은 서버와 작업자에 같게 주십시오. 이 묶음의 compose는 서버와 작업자가 `.env`를 함께 받으므로 `.env`에 적으면 같습니다. 서버와 작업자를 따로 설정하는 설치에서 리랭커 주소가 서버에만 있으면, 리랭크까지 재는 평가는 시작은 되지만 작업자가 "리랭커 서버가 없어 시작하지 못했습니다"로 실패로 끝냅니다. 시작 창에서 "리랭크까지 재기"를 끄면 리랭크 없이 끝까지 돕니다.
 
 작업자를 둘 이상 띄우면 평가가 동시에 여럿 돌지만, 리랭커가 하나면 그 하나를 나눠 써 각각 느려지고 운영 검색도 느려집니다(재지 않은 어림입니다). 동시에 돌려 빨라지려면 리랭커도 함께 늘리십시오.
+
+### LLM 판정 켜기(선택)
+
+끝난 평가의 검색 결과를 LLM에 보내, 조각이 질의와 관련 있는지 판정받을 수 있습니다. LLM이 관련 있다고 본 조각 가운데 기대 근거에 없는 것은 "빠진 정답 후보"로 보이고, 운영자가 읽어 보고 맞는 것만 평가 세트에 추가합니다. 적중률 같은 지표는 바뀌지 않습니다.
+
+**판정을 켜면 질의와 조각의 글이 설치 밖의 LLM으로 나갑니다.** 아래 둘을 모두 해야 판정이 돕니다. 하나라도 빠지면 글은 나가지 않습니다.
+
+- 판정기의 설정 셋을 서버와 작업자에 줍니다.
+- 관리자 페이지의 지식베이스 설정에서 "LLM으로 내보내기 허용"을 켭니다. 모든 지식베이스가 꺼진 채 시작합니다.
+
+설정을 마쳐도 판정은 저절로 돌지 않습니다. 관리자 페이지에서 끝난 평가의 "LLM으로 판정하기"를 누르거나, 평가 시작 창이나 일정 창에서 "끝나면 LLM으로 판정하기"를 켭니다.
+
+설정 셋은 아래와 같습니다. 서버 기계에서 끝점의 주소에 닿을 수 있어야 합니다(폐쇄망 설치는 닿는 끝점이 따로 있어야 합니다).
+
+- `RAG_JUDGE_URL`: Claude의 Messages API 형식으로 답하는 끝점의 주소입니다. `http`나 `https`로 시작합니다(예: `https://api.anthropic.com`).
+- `RAG_JUDGE_MODEL`: 판정에 쓸 모델의 이름입니다.
+- `RAG_JUDGE_API_KEY`: 그 끝점의 키입니다.
+
+`.env`에 적는 방법이 가장 간단합니다. 이 묶음의 compose는 서버와 작업자가 `.env`를 함께 받으므로 한 번만 적으면 둘에 같은 값이 갑니다. 적은 뒤에는 `docker compose up -d`로 서버와 작업자를 다시 띄웁니다.
+
+```bash
+RAG_JUDGE_URL=https://api.anthropic.com
+RAG_JUDGE_MODEL=<모델 이름>
+RAG_JUDGE_API_KEY=<키>
+```
+
+서버와 작업자를 따로 설정하는 설치는 두 곳에 같은 값을 주고 둘 다 다시 띄우십시오. 판정을 도는 것은 작업자이고, 화면이 판정 단추를 열지는 서버의 설정이 정합니다. 두 곳이 다르면 아래처럼 어긋납니다.
+
+- 작업자에만 설정이 있으면 단추가 잠깁니다.
+- 서버에만 설정이 있으면 끝난 평가에서 건 판정은 `judge_not_configured`로 실패합니다. 평가를 시작하며 걸었거나 일정에 걸어 둔 판정은 건너뜁니다.
+- 두 곳의 모델 이름이 다르면 끝난 평가에서 건 판정은 요청 없이 `evaluation_settings_changed`로 실패합니다. 평가를 시작하며 걸었거나 일정에 걸어 둔 판정은 작업자의 모델로 돕니다.
+
+셋 가운데 일부만 있으면 서버와 작업자는 판정기 없이 뜨고, 시작 로그에 빠진 이름과 함께 `judge_settings_incomplete` 한 줄이 남습니다. 주소가 `http`나 `https` 주소로 읽히지 않으면 `judge_settings_invalid` 한 줄이 남습니다. 두 경우 모두 검색과 색인은 그대로 돕니다.
+
+#### 키를 비밀 파일로 넣기
+
+키를 `.env`에 두지 않으려면 파일로 넣습니다. 설치 폴더에 `judge_api_key` 파일을 만들어 키 한 줄만 적고, 컨테이너가 쓰는 그룹 번호 10001이 읽을 수 있게 합니다. `root`만 읽는 파일(0600)은 컨테이너가 읽지 못합니다.
+
+```bash
+sudo chown root:10001 judge_api_key
+sudo chmod 640 judge_api_key
+```
+
+설치 폴더의 `compose.override.yaml`에 아래를 적습니다. 서버와 작업자 **둘 다** 붙여야 합니다. 한쪽에만 붙이면 화면이 판정기가 있다고 보이는 것과 실제로 판정할 수 있는지가 어긋납니다. 12절이나 18절에서 이 파일을 이미 만들었다면 새 파일로 덮지 말고 `server`와 `worker` 아래에 `secrets`를 더하고 맨 아래의 `secrets`를 더합니다. `compose.yaml`은 고치지 않습니다.
+
+```yaml
+services:
+  server:
+    secrets:
+      - source: judge_api_key
+        target: RAG_JUDGE_API_KEY
+  worker:
+    secrets:
+      - source: judge_api_key
+        target: RAG_JUDGE_API_KEY
+
+secrets:
+  judge_api_key:
+    file: ./judge_api_key
+```
+
+그리고 `.env`에 `RAG_JUDGE_API_KEY` 줄이 있으면 지웁니다. 환경 변수가 비밀 파일보다 먼저라, 값이 빈 줄(`RAG_JUDGE_API_KEY=`)이 남아 있어도 비밀 파일을 가려 판정기가 설정되지 않은 것이 됩니다. `RAG_JUDGE_URL`과 `RAG_JUDGE_MODEL`은 `.env`에 그대로 적습니다. 마지막으로 `docker compose up -d`를 칩니다.
+
+나중에 `judge_api_key`의 키만 바꿨으면 `docker compose up -d`로는 반영되지 않습니다. compose 설정이 그대로라 컨테이너를 다시 만들지 않기 때문입니다. 아래 명령으로 서버와 작업자를 다시 시작합니다.
+
+```bash
+docker compose restart server worker
+```
 
 ### 결과가 차지하는 크기
 

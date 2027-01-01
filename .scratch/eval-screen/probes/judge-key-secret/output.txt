@@ -1,0 +1,7 @@
+0600 root:root: cat: /run/secrets/RAG_JUDGE_API_KEY: Permission denied
+0640 root:10001: old-key
+up -d: 같은 컨테이너
+up -d 뒤: old-key
+restart 뒤: new-key
+Docker Compose version v5.8.1
+Docker Engine 29.10.2

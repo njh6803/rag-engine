@@ -1,0 +1,81 @@
+# eval-screen 26(둘째 브라우저 장면)이 그 요구를 실제로 재는지 보는 변이. 장면은 구현 뒤에 써서 빨강을 본 적이 없었다.
+# 사용: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/second_scene_mutations.toml
+# 변이마다 실제 서버와 작업자와 관리자 페이지를 띄워 돌리므로 하나에 2분쯤 걸린다. 시험용 PostgreSQL 과 Qdrant 가 떠
+# 있어야 하고 web 의 의존성과 브라우저가 깔려 있어야 한다(compose.test.yml, web/apps/admin/playwright.config.ts).
+
+[runner.playwright]
+command = ["pnpm", "--filter", "@rag-engine/admin", "exec", "playwright", "test", "--trace", "off"]
+cwd = "web"
+judge = "playwright"
+
+[[mutation]]
+name = "허용하지 않은 지식베이스의 판정 요청을 받는다"
+runner = "playwright"
+tests = ["evaluation-judgment"]
+expect = "red"
+expect_output = ["Expected: 409"]
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_judgments.py"
+old = '''    if not knowledge_base.llm_export_allowed:
+        return RequestError('''
+new = '''    if not knowledge_base.name:
+        return RequestError('''
+
+[[mutation]]
+name = "판정을 거부하면서도 LLM 자리에 요청을 보낸다"
+runner = "playwright"
+tests = ["evaluation-judgment"]
+expect = "red"
+expect_output = ["Expected: 0"]
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_runs.py"
+old = '''        if problem is not None or identity is None:
+            raise problem or RuntimeError("판정기가 없는데 거절하지 않았다")
+'''
+new = '''        if problem is not None or identity is None:
+            try:
+                __import__("urllib.request").request.urlopen(
+                    "http://127.0.0.1:8112/v1/messages", b"{}", 5
+                )
+            except Exception:
+                pass
+            raise problem or RuntimeError("판정기가 없는데 거절하지 않았다")
+'''
+
+[[mutation]]
+name = "허용하지 않은 지식베이스에서도 판정 단추를 잠그지 않는다"
+runner = "playwright"
+tests = ["evaluation-judgment"]
+expect = "red"
+expect_output = ["toBeDisabled"]
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationJudgments.ts"
+old = '''  if (allowed === false) {
+    return "not_allowed";
+  }
+'''
+new = ''''''
+
+[[mutation]]
+name = "가짜 판정 끝점이 수를 세지 못한다"
+runner = "playwright"
+tests = ["evaluation-judgment"]
+expect = "red"
+expect_output = ["toBeGreaterThan"]
+[[mutation.edit]]
+file = "tests/support/claude_stub_main.py"
+old = '''        return {"count": stub.count()}'''
+new = '''        return {"count": stub.count() * 0}'''
+
+[[mutation]]
+name = "추가한 기대 근거를 평가 세트에 쓰지 않는다"
+runner = "playwright"
+tests = ["evaluation-judgment"]
+expect = "red"
+expect_output = ["외 1곳"]
+[[mutation.edit]]
+file = "src/rag_engine/app/evaluation_candidates.py"
+old = '''    combined = (*target.evidence, evidence)
+'''
+new = '''    combined = target.evidence
+'''

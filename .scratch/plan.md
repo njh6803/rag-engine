@@ -55,7 +55,7 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 2 | [api-port-and-reader-token](api-port-and-reader-token/plan.md) | 프로그램이 부르는 포트의 번호와 여는 주소를 `.env`로 바꾸고, 검색만 할 수 있는 읽기 토큰을 만드는 관리 명령을 더한다 | release-image, admin | done |
 | 2 | [backup-upgrade](backup-upgrade/plan.md) | 색인, 원본 문서, 데이터베이스를 화면의 백업 예약이나 명령으로 백업하고 명령으로 복원하며, 업그레이드 때 다시 색인해야 하는지 알린다 | source-sync, admin | done |
 | 2 | [diag-bundle](diag-bundle/plan.md) | 진단 묶음을 관리 명령과 관리자 페이지의 시스템 화면에서 만든다. 점검 결과, 릴리스 번호와 계약 버전, 색인 상태, 원천의 동기화 기록, 검색 지연을 비밀 없이 JSON 파일 하나로 묶는다 | source-sync, admin | done |
-| 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | in-progress |
+| 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | done |
 | 2 | [group-kb](group-kb/plan.md) | 그룹과 지식베이스를 관리자 페이지에서 만들고 고치고 지운다 | admin | done |
 | 2 | [qdrant-search](qdrant-search/plan.md) | 검색을 Qdrant에서 하도록 옮긴다. 조각은 PostgreSQL에 그대로 두고 Qdrant에는 언제든 다시 채울 수 있는 검색 사본만 둔다 | group-kb | in-progress |
 | 2 | [release-0-1](release-0-1/plan.md) | 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다 | release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token | in-progress |
@@ -76,4 +76,4 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 
 ## 프론티어
 
-done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `eval-screen`, `qdrant-search`
+done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `qdrant-search`
