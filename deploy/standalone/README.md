@@ -618,7 +618,7 @@ docker load -i rag-engine-images.tar
 for image in $(cut -d' ' -f2 rag-engine-images.layers); do echo "$(docker image inspect --format '{{json .RootFS.Layers}}' "$image" | sha256sum | cut -d' ' -f1) $image"; done | diff - rag-engine-images.layers && echo 같다
 ```
 
-마지막 줄이 `같다`를 찍어야 합니다. 찍지 않으면 받는 기계와 다른 이미지를 실었거나 싣지 못한 이미지가 있는 것이므로 띄우지 마십시오.
+마지막 줄이 `같다`를 찍어야 합니다. 찍지 않으면 받는 기계와 다른 이미지를 실었거나 싣지 못한 이미지가 있는 것이므로 띄우지 마십시오. 받는 기계와 싣는 기계 어느 쪽에서든 값을 읽는 줄이 `No such image`를 찍었으면 `같다`가 나와도 띄우지 마십시오. 두 쪽에 모두 없는 이미지는 값이 같게 나옵니다.
 
 `compose.override.yaml`을 묶음 폴더에 만들어 로컬 이름을 쓰게 합니다. compose는 이 파일을 `compose.yaml` 위에 자동으로 얹습니다.
 
