@@ -8,6 +8,9 @@ import type {
   FailedDocuments,
   FailedReingestion,
   KnowledgeBase,
+  PreparingKnowledgeBase,
+  QdrantStatus,
+  SearchCopy,
 } from "../api/dashboard";
 import { messageOfCode } from "../api/failure/messages";
 import type { Installation } from "../api/knowledgeBases";
@@ -158,10 +161,48 @@ export function reingestedText({ reingested, remaining }: FailedReingestion): st
 }
 
 /**
+ * Qdrant가 멈췄거나 거절할 때의 위험 줄의 글(qdrant-search 명세 "Qdrant가 멈추거나 거절할 때", 보드 dash, dash-refused).
+ * 상태마다 하나이고 `ok` 에는 줄이 없다.
+ */
+const QDRANT_LINES = {
+  unreachable: {
+    title: "Qdrant에 닿지 못해 검색이 멈췄습니다",
+    body: "Qdrant는 검색 사본을 담아 두는 데이터베이스입니다. 모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남았다가 Qdrant가 돌아오면 저절로 마칩니다. Qdrant 컨테이너가 돌고 있는지 확인하세요.",
+  },
+  bad_key: {
+    title: "Qdrant가 비밀 키를 받지 않아 검색이 멈췄습니다",
+    body: "모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. Qdrant와 서버, 작업자에 적은 비밀 키가 같은지 확인한 뒤 다시 띄우세요.",
+  },
+  no_space: {
+    title: "Qdrant가 새 조각을 받지 못하고 있습니다",
+    body: "Qdrant의 디스크에 남은 자리가 없습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. 자리를 늘리면 저절로 이어서 마칩니다.",
+  },
+  rejected: {
+    title: "Qdrant가 새 조각을 받지 못하고 있습니다",
+    body: "Qdrant가 요청을 거절했습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. Qdrant 컨테이너의 로그에서 까닭을 확인하세요.",
+  },
+} as const satisfies Record<
+  Exclude<QdrantStatus, "ok">,
+  { readonly title: string; readonly body: string }
+>;
+
+/**
  * 확인 필요 상자에 실제로 서는 줄 하나. 재색인이 실패해 옛 색인을 그대로 둔 지식베이스는 필요 줄(`needed`) 대신 `kept` 줄이 서고,
  * "재색인 시작" 단추를 그 줄이 가진다. `key` 는 줄마다 다르다.
  */
 export type AttentionItem =
+  | {
+      readonly kind: "qdrant";
+      readonly key: string;
+      readonly status: Exclude<QdrantStatus, "ok">;
+      readonly title: string;
+      readonly body: string;
+    }
+  | {
+      readonly kind: "preparing";
+      readonly key: string;
+      readonly knowledgeBases: readonly PreparingKnowledgeBase[];
+    }
   | { readonly kind: "backup"; readonly key: string; readonly row: BackupWarningRow }
   | { readonly kind: "failed"; readonly key: string; readonly failed: FailedDocuments }
   | {
@@ -173,16 +214,33 @@ export type AttentionItem =
   | (AttentionRow & { readonly key: string });
 
 /**
- * 확인 필요 상자의 줄들. 급한 정도(위험, 경고, 알림)가 먼저이고, 같은 정도에서는 실패한 문서, 재색인의 실패, 백업, 지식베이스의 줄,
- * 재색인의 진행 차례다(qdrant-search 명세 "화면: 대시보드"). 차례까지 같으면 받은 차례를 지킨다. 설치의 값을 아직 읽지 못했으면
- * 지식베이스 목록도 없어 옛 색인의 줄을 만들지 않는다. 실패한 문서의 줄은 실패한 문서가 있을 때만 선다.
+ * 확인 필요 상자의 줄들. 급한 정도(위험, 경고, 알림)가 먼저이고, 같은 정도에서는 Qdrant, 실패한 문서, 재색인의 실패, 백업, 지식베이스의
+ * 줄, 검색을 준비하는 중, 재색인의 진행 차례다(qdrant-search 명세 "화면: 대시보드"). 차례까지 같으면 받은 차례를 지킨다. 설치의 값을
+ * 아직 읽지 못했으면 지식베이스 목록도 없어 옛 색인의 줄을 만들지 않는다. 실패한 문서의 줄은 실패한 문서가 있을 때만 선다. Qdrant의
+ * 줄이 서면 검색을 준비하는 줄은 숨는다. 채우기가 나아가지 못하는데 저절로 끝난다고 말하게 되기 때문이다.
  */
 export function attentionItems(
   knowledgeBases: readonly KnowledgeBase[],
   installation: Installation | null,
   backup: BackupStatus,
   failedDocuments: FailedDocuments,
+  searchCopy: SearchCopy,
 ): readonly AttentionItem[] {
+  const qdrant: readonly AttentionItem[] =
+    searchCopy.status === "ok"
+      ? []
+      : [
+          {
+            kind: "qdrant",
+            key: "qdrant",
+            status: searchCopy.status,
+            ...QDRANT_LINES[searchCopy.status],
+          },
+        ];
+  const preparing: readonly AttentionItem[] =
+    qdrant.length > 0 || searchCopy.knowledge_bases.length === 0
+      ? []
+      : [{ kind: "preparing", key: "preparing", knowledgeBases: searchCopy.knowledge_bases }];
   const failed: readonly AttentionItem[] =
     failedCount(failedDocuments) === 0
       ? []
@@ -203,12 +261,16 @@ export function attentionItems(
       : { kind: "kept", key, knowledgeBase: row.knowledgeBase, kept };
   });
   // 정렬은 안정적이라, 급한 정도와 갈래가 같은 줄은 여기 놓인 차례(서버가 준 차례)가 남는다.
-  return [...failed, ...backups, ...rows].sort((a, b) => urgencyOf(a) - urgencyOf(b));
+  return [...qdrant, ...failed, ...backups, ...rows, ...preparing].sort(
+    (a, b) => urgencyOf(a) - urgencyOf(b),
+  );
 }
 
 /** 줄의 앞뒤를 정하는 수. 작을수록 위에 선다. 십의 자리가 급한 정도이고 일의 자리가 같은 정도 안의 갈래다. */
 function urgencyOf(item: AttentionItem): number {
   switch (item.kind) {
+    case "qdrant":
+      return 0;
     case "failed":
       return 10;
     case "kept":
@@ -218,6 +280,8 @@ function urgencyOf(item: AttentionItem): number {
     case "needed":
     case "blocked":
       return 13;
+    case "preparing":
+      return 20;
     case "building":
       return 21;
   }

@@ -112,6 +112,7 @@ export function DashboardView({
         failure={reindex.failure}
         onStart={reindex.onStart}
         failedDocuments={dashboard.failed_documents}
+        searchCopy={dashboard.search_copy}
         evaluationAttention={dashboard.evaluation_attention}
         reingest={{
           pending: reingest.pending,

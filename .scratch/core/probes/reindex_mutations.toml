@@ -83,7 +83,7 @@ expect_output = ["다시 시작한 뒤에도 물러난 버전에 조각 1개가 
 [[mutation.edit]]
 file = "src/rag_engine/app/reindex.py"
 old = '''    await clean_retired_versions(
-        maintenance, search_copy, found.id, collection_seconds=COLLECTION_DELETE_SECONDS
+        maintenance, search_copy, found.id, cleanup_seconds=CLEANUP_SECONDS
     )
 '''
 new = '''    _ = maintenance
@@ -97,9 +97,11 @@ expect_output = ["묶음 정리가 지운 조각 [1]개, 저장된 조각 2개"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/retire_cleanup.py"
-old = '''        while batch := await maintenance.delete_version_chunks(version.id, batch_chunks):
+old = '''        deleted += batch
+    return None
 '''
-new = '''        if batch := await maintenance.delete_version_chunks(version.id, batch_chunks):
+new = '''        return deleted + batch
+    return None
 '''
 
 [[mutation]]

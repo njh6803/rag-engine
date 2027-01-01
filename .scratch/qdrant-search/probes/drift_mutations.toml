@@ -147,7 +147,7 @@ expect_output = ["Left contains one more item: CleanedVersion("]
 [[mutation.edit]]
 file = "src/rag_engine/app/retire_cleanup.py"
 old = '''
-                if collection_seconds is None:
+                if cleanup_seconds is None:
                     break
                 continue
 '''
@@ -158,12 +158,12 @@ new = '''
 name = "작업자의 정리도 지우지 못한 버전 다음을 잇는다"
 tests = ["tests/app/test_copy_retired_cleanup.py"]
 expect = "red"
-expect_output = ["test_copy_retired_cleanup.py:209: AssertionError"]
+expect_output = ["test_copy_retired_cleanup.py:262: AssertionError"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/retire_cleanup.py"
 old = '''
-                if collection_seconds is None:
+                if cleanup_seconds is None:
                     break
                 continue
 '''
@@ -191,5 +191,5 @@ timeout = 300
 
 [[mutation.edit]]
 file = "src/rag_engine/app/reindex.py"
-old = "        maintenance, search_copy, found.id, collection_seconds=COLLECTION_DELETE_SECONDS\n"
+old = "        maintenance, search_copy, found.id, cleanup_seconds=CLEANUP_SECONDS\n"
 new = "        maintenance, search_copy, found.id\n"

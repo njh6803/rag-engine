@@ -200,14 +200,11 @@ expect = "red"
 expect_output = ["DID NOT RAISE CopyUnavailable"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/find_candidates.py"
+file = "src/rag_engine/domain/search_copy.py"
 old = '''
-    usable = copy_usable(target.format_version, target.collection_created_at, target.filled_at)
+        and filled_at is not None
 '''
 new = '''
-    usable = copy_usable(
-        target.format_version, target.collection_created_at, target.collection_created_at
-    )
 '''
 
 [[mutation]]

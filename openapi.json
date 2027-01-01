@@ -7549,6 +7549,16 @@
         ],
         "title": "ContractVersionResponse"
       },
+      "CopyReadiness": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "filling",
+          "waiting"
+        ],
+        "title": "CopyReadiness",
+        "description": "화면이 보이는 사본의 모습(qdrant-search 명세 \"관리 API\")."
+      },
       "CopyWaiting": {
         "type": "string",
         "enum": [
@@ -8063,6 +8073,9 @@
             "type": "array",
             "title": "Evaluation Attention",
             "description": "일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터"
+          },
+          "search_copy": {
+            "$ref": "#/components/schemas/DashboardSearchCopyResponse"
           }
         },
         "type": "object",
@@ -8072,9 +8085,32 @@
           "search_latency",
           "backup",
           "failed_documents",
-          "evaluation_attention"
+          "evaluation_attention",
+          "search_copy"
         ],
         "title": "DashboardResponse"
+      },
+      "DashboardSearchCopyResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/QdrantStatus",
+            "description": "`ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`)"
+          },
+          "knowledge_bases": {
+            "items": {
+              "$ref": "#/components/schemas/PreparingKnowledgeBaseResponse"
+            },
+            "type": "array",
+            "title": "Knowledge Bases",
+            "description": "검색 사본을 채우고 있거나 기다리는 지식베이스와, 지금 채우는 것이 시작한 뒤에 다 채운 지식베이스. 조각이 없는 지식베이스는 넣지 않고, 채우는 것이 없으면 비어 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "knowledge_bases"
+        ],
+        "title": "DashboardSearchCopyResponse"
       },
       "DiagBundleVia": {
         "type": "string",
@@ -12589,6 +12625,17 @@
           "reindex_misses": {
             "$ref": "#/components/schemas/ReindexMissesResponse"
           },
+          "search_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCopyProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 색인 버전의 검색 사본. 현재 버전이 없으면 null"
+          },
           "index_versions": {
             "items": {
               "$ref": "#/components/schemas/IndexVersionResponse"
@@ -12627,6 +12674,7 @@
           "llm_export_allowed",
           "settings",
           "reindex_misses",
+          "search_copy",
           "index_versions",
           "installation",
           "reader_token_count"
@@ -13344,6 +13392,42 @@
         ],
         "title": "PasswordLinkResponse"
       },
+      "PreparingKnowledgeBaseResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/CopyReadiness",
+            "description": "`ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks",
+            "description": "그 색인 버전의 조각 수"
+          },
+          "filled_chunks": {
+            "type": "integer",
+            "title": "Filled Chunks",
+            "description": "사본에 채운 조각 수"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "total_chunks",
+          "filled_chunks",
+          "id",
+          "name"
+        ],
+        "title": "PreparingKnowledgeBaseResponse"
+      },
       "ProblemDetails": {
         "properties": {
           "type": {
@@ -13394,6 +13478,18 @@
         ],
         "title": "ProblemDetails",
         "description": "REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다."
+      },
+      "QdrantStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unreachable",
+          "bad_key",
+          "no_space",
+          "rejected"
+        ],
+        "title": "QdrantStatus",
+        "description": "대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다."
       },
       "QueryStyle": {
         "type": "string",
@@ -14094,6 +14190,32 @@
         ],
         "title": "ScopedKnowledgeBaseResponse",
         "description": "토큰 범위의 지식베이스 하나."
+      },
+      "SearchCopyProgressResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/CopyReadiness",
+            "description": "`ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks",
+            "description": "그 색인 버전의 조각 수"
+          },
+          "filled_chunks": {
+            "type": "integer",
+            "title": "Filled Chunks",
+            "description": "사본에 채운 조각 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "total_chunks",
+          "filled_chunks"
+        ],
+        "title": "SearchCopyProgressResponse",
+        "description": "색인 버전 하나의 검색 사본의 진행. 검색 사본은 검색이 읽는 Qdrant의 사본이다."
       },
       "SearchLatencyResponse": {
         "properties": {
