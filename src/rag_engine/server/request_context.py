@@ -125,7 +125,17 @@ class RequestContextMiddleware:
                 await response(scope, receive, send_with_request_id)
 
     def _path_template(self, scope: Scope) -> str:
+        """메서드까지 맞는 첫 경로, 곧 요청에 답하는 경로다. 주소만 보면 먼저 등록된 다른 경로의
+        id 자리에도 맞을 수 있다(`POST /evaluation-sets/imports`와 `GET /evaluation-sets/{set_id}`).
+        메서드까지 맞는 경로가 없으면 주소만 맞는 첫 경로다. 답은 `/`에 마운트한 하위 앱이 하지만,
+        어느 주소를 잘못 불렀는지는 이 경로가 알려 준다."""
+        address_only: str | None = None
         for route in self._routes:
-            if route.matches(scope)[0] is not Match.NONE:
+            match, _ = route.matches(scope)
+            if match is Match.FULL:
                 return route.path
+            if match is Match.PARTIAL and address_only is None:
+                address_only = route.path
+        if address_only is not None:
+            return address_only
         return MCP_PATH if is_mcp_path(scope["path"]) else _UNMATCHED

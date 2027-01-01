@@ -4,15 +4,24 @@
 스레드에서 돌고 로그는 시험의 stdout으로 나온다.
 """
 
+import json
+import re
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
 import psycopg
+import pytest
 from psycopg import sql
+from pydantic import TypeAdapter
 from tests.harness import LogCapture, RunningServer
 
 PATH = "/api/v1/admin/tokens"
+SAMPLE_ID = "01960000-0000-7000-8000-000000000000"
+CONTRACT_FILE = Path(__file__).resolve().parents[2] / "openapi.json"
+HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
+_PATHS = TypeAdapter(dict[str, dict[str, object]])
 
 
 def _auth(server: RunningServer) -> dict[str, str]:
@@ -36,10 +45,9 @@ def test_요청마다_http_request_한_줄이_응답_헤더의_요청_ID와_함�
 def test_경로는_템플릿으로_남고_실제_id와_쿼리_문자열은_남지_않는다(
     server: RunningServer, log_capture: LogCapture
 ) -> None:
-    token_id = "01960000-0000-7000-8000-000000000000"
     log_capture.text()
 
-    httpx.delete(f"{server.base_url}{PATH}/{token_id}", headers=_auth(server))
+    httpx.delete(f"{server.base_url}{PATH}/{SAMPLE_ID}", headers=_auth(server))
     httpx.get(server.base_url + "/health?key=비밀_문서_키")
     httpx.get(server.base_url + "/없는/경로/비밀")
 
@@ -50,7 +58,7 @@ def test_경로는_템플릿으로_남고_실제_id와_쿼리_문자열은_남�
         (401, "unmatched"),
     ]
     text = log_capture.text()
-    assert token_id not in text
+    assert SAMPLE_ID not in text
     assert "비밀" not in text
 
 
@@ -73,6 +81,62 @@ def test_계정_경로도_템플릿으로_남고_계정_이름은_남지_않는�
         (403, "/api/v1/accounts/{name}/active"),
     ]
     assert "zed.person" not in log_capture.text()
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        ("/api/v1/admin/evaluation-sets/imports", 422),
+        ("/api/v1/admin/evaluation-schedules/preview", 422),
+        ("/api/v1/admin/documents/reingest-failed", 202),
+    ],
+)
+def test_다른_경로의_id_자리에도_맞는_주소는_실제로_답한_경로로_남는다(
+    server: RunningServer, log_capture: LogCapture, path: str, status: int
+) -> None:
+    log_capture.text()
+
+    httpx.post(server.base_url + path, headers=_auth(server))
+
+    (line,) = log_capture.events("http_request", count=1)
+    assert (line["method"], line["status"], line["path"]) == ("POST", status, path)
+
+
+def test_메서드가_틀린_요청은_주소가_맞는_경로의_템플릿이_남는다(
+    server: RunningServer, log_capture: LogCapture
+) -> None:
+    log_capture.text()
+
+    response = httpx.put(f"{server.base_url}{PATH}/{SAMPLE_ID}", headers=_auth(server))
+
+    # 지금은 모든 주소를 받는 `/mcp` 하위 앱이 404로 답한다.
+    assert response.status_code in (404, 405)
+    (line,) = log_capture.events("http_request", count=1)
+    assert (line["method"], line["path"]) == ("PUT", f"{PATH}/{{token_id}}")
+
+
+def test_계약_파일의_모든_요청이_제_경로의_템플릿으로_남는다(
+    server: RunningServer, log_capture: LogCapture
+) -> None:
+    """인증 없이 보내 아무것도 바꾸지 않는다. 거절된 요청에도 경로는 남는다."""
+    paths = _PATHS.validate_python(json.loads(CONTRACT_FILE.read_text(encoding="utf-8"))["paths"])
+    operations = [
+        (method.upper(), template)
+        for template, item in paths.items()
+        for method in item
+        if method in HTTP_METHODS
+    ]
+    assert operations
+    log_capture.text()
+
+    sent: dict[str, tuple[str, str]] = {}
+    with httpx.Client(base_url=server.base_url) as client:
+        for method, template in operations:
+            response = client.request(method, re.sub(r"\{[^}]+\}", SAMPLE_ID, template))
+            sent[response.headers["x-request-id"]] = (method, template)
+
+    lines = log_capture.events("http_request", count=len(operations))
+    assert {line["request_id"]: (line["method"], line["path"]) for line in lines} == sent
 
 
 def test_인증에_실패한_요청도_요청_ID와_상태가_로그에_남는다(
