@@ -125,10 +125,11 @@ class RequestContextMiddleware:
                 await response(scope, receive, send_with_request_id)
 
     def _path_template(self, scope: Scope) -> str:
-        """메서드까지 맞는 첫 경로, 곧 요청에 답하는 경로다. 주소만 보면 먼저 등록된 다른 경로의
-        id 자리에도 맞을 수 있다(`POST /evaluation-sets/imports`와 `GET /evaluation-sets/{set_id}`).
-        메서드까지 맞는 경로가 없으면 주소만 맞는 첫 경로다. 답은 `/`에 마운트한 하위 앱이 하지만,
-        어느 주소를 잘못 불렀는지는 이 경로가 알려 준다."""
+        """메서드까지 맞는 첫 경로를 고른다. 라우터가 요청을 넘기는 경로와 같고, 인증이 거절한
+        요청이면 넘어갔을 경로다. 주소만 보면 먼저 등록된 다른 경로의 id 자리에도 맞을 수 있다
+        (`POST /evaluation-sets/imports`와 `GET /evaluation-sets/{set_id}`).
+        메서드까지 맞는 경로가 없으면 주소만 맞는 첫 경로를 고른다. 주소가 겹치는 곳에서는 id 자리가
+        있는 쪽이 남을 수 있다."""
         address_only: str | None = None
         for route in self._routes:
             match, _ = route.matches(scope)
