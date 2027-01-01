@@ -52,6 +52,40 @@ export function someFailedDocuments(
   };
 }
 
+/** 대시보드가 싣는 검색 사본의 칸. 기본은 Qdrant가 정상이고 채우는 것이 없는 상태다. */
+export function aSearchCopy(
+  overrides: Partial<Dashboard["search_copy"]> = {},
+): Dashboard["search_copy"] {
+  return { status: "ok", knowledge_bases: [], ...overrides };
+}
+
+/** 검색 사본을 채우는 중인 지식베이스 셋(보드 dash-filling). 채우는 중, 다 채움, 기다리는 중이다. */
+export function somePreparingKnowledgeBases(): Dashboard["search_copy"]["knowledge_bases"] {
+  return [
+    {
+      id: aKnowledgeBaseId("전사 지식"),
+      name: "전사 지식",
+      state: "filling",
+      total_chunks: 18902,
+      filled_chunks: 11200,
+    },
+    {
+      id: aKnowledgeBaseId("영업 지원"),
+      name: "영업 지원",
+      state: "ready",
+      total_chunks: 6210,
+      filled_chunks: 6210,
+    },
+    {
+      id: aKnowledgeBaseId("개발 문서"),
+      name: "개발 문서",
+      state: "waiting",
+      total_chunks: 9876,
+      filled_chunks: 0,
+    },
+  ];
+}
+
 /**
  * 기본값은 실패한 문서 줄이 서지 않는 값이다(`failed_documents` 가 모두 0). 줄을 볼 시험과 견본은 `someFailedDocuments` 로 덮는다.
  */
@@ -71,6 +105,7 @@ export function aDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
     backup: aBackupStatus(),
     failed_documents: noFailedDocuments(),
     evaluation_attention: [],
+    search_copy: aSearchCopy(),
     ...overrides,
   };
 }
@@ -99,6 +134,7 @@ export function anEmptyDashboard(): Dashboard {
     ]),
     failed_documents: noFailedDocuments(),
     evaluation_attention: [],
+    search_copy: aSearchCopy(),
   };
 }
 

@@ -11,6 +11,9 @@ export type KnowledgeBase = KnowledgeBaseSummary;
 export type BackupStatus = components["schemas"]["BackupStatusResponse"];
 export type BackupWarning = components["schemas"]["BackupWarningResponse"];
 export type FailedDocuments = Dashboard["failed_documents"];
+export type SearchCopy = Dashboard["search_copy"];
+export type QdrantStatus = SearchCopy["status"];
+export type PreparingKnowledgeBase = SearchCopy["knowledge_bases"][number];
 export type FailedReingestion = components["schemas"]["FailedDocumentsReingestedResponse"];
 
 // 지식베이스 목록을 읽는 것과 재색인 시작은 지식베이스 화면과 같은 요청이라 `api/knowledgeBases` 에 두고 여기서 다시 내보낸다.

@@ -71,8 +71,10 @@ async def test_검색이_없으면_건수가_0이고_가운데값과_느린_쪽�
         "backup",
         "failed_documents",
         "evaluation_attention",
+        "search_copy",
     }
     assert body["evaluation_attention"] == []
+    assert body["search_copy"] == {"status": "ok", "knowledge_bases": []}
     assert body["search_latency"] == {
         "window_hours": 24,
         "count": 0,
