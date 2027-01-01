@@ -24,11 +24,10 @@ from rag_engine.adapters.backup_closing import close_and_log
 from rag_engine.app.admin_dashboard import DashboardReport, read_dashboard
 from rag_engine.app.backup_warnings import read_backup_warnings
 from rag_engine.app.close_interrupted_backups import BackupClosingDeps
-from rag_engine.app.copy_block import find_copy_block
+from rag_engine.app.copy_block import FoundCopyBlock, find_copy_block_with_answer
 from rag_engine.app.evaluation_attention import AttentionItem, list_evaluation_attention
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.ports import SearchCopy, SearchTimingStore, UnitOfWork
-from rag_engine.domain.search_copy import CopyBlock
 from rag_engine.server.admin_evaluation_attention_models import EvaluationAttentionResponse
 from rag_engine.server.admin_knowledge_base_models import SearchCopyProgressResponse
 from rag_engine.server.api_version import API_VERSION
@@ -104,17 +103,21 @@ class FailedDocumentsResponse(BaseModel):
 
 
 class QdrantStatus(StrEnum):
-    """대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다."""
+    """대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다. `worker_bad_key`는
+    서버의 키는 받아들여지는데 작업자에 적은 키가 거절당한 것이다."""
 
     OK = "ok"
     UNREACHABLE = "unreachable"
     BAD_KEY = "bad_key"
+    WORKER_BAD_KEY = "worker_bad_key"
     NO_SPACE = "no_space"
     REJECTED = "rejected"
 
     @staticmethod
-    def of(block: CopyBlock | None) -> "QdrantStatus":
-        return QdrantStatus.OK if block is None else QdrantStatus(block.value)
+    def of(found: FoundCopyBlock) -> "QdrantStatus":
+        if found.only_worker_key_rejected:
+            return QdrantStatus.WORKER_BAD_KEY
+        return QdrantStatus.OK if found.block is None else QdrantStatus(found.block.value)
 
 
 class PreparingKnowledgeBaseResponse(SearchCopyProgressResponse):
@@ -127,8 +130,9 @@ class DashboardSearchCopyResponse(BaseModel):
 
     status: QdrantStatus = Field(
         description=(
-            "`ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), Qdrant의 디스크에 남은"
-            " 자리가 없음(`no_space`), 그 밖의 거절(`rejected`)"
+            "`ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), 작업자의 비밀 키만"
+            " 다름(`worker_bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의"
+            " 거절(`rejected`)"
         )
     )
     knowledge_bases: list[PreparingKnowledgeBaseResponse] = Field(
@@ -166,7 +170,7 @@ class DashboardResponse(BaseModel):
         report: DashboardReport,
         backup: BackupStatusResponse,
         attention: Sequence[AttentionItem],
-        block: CopyBlock | None,
+        found: FoundCopyBlock,
     ) -> "DashboardResponse":
         documents = report.documents
         latency = report.search_latency
@@ -202,16 +206,16 @@ class DashboardResponse(BaseModel):
             ),
             evaluation_attention=[EvaluationAttentionResponse.of(item) for item in attention],
             search_copy=DashboardSearchCopyResponse(
-                status=QdrantStatus.of(block),
+                status=QdrantStatus.of(found),
                 knowledge_bases=[
                     PreparingKnowledgeBaseResponse(
-                        id=found.knowledge_base_id,
-                        name=found.name,
-                        state=found.progress.state,
-                        total_chunks=found.progress.total_chunks,
-                        filled_chunks=found.progress.filled_chunks,
+                        id=preparing.knowledge_base_id,
+                        name=preparing.name,
+                        state=preparing.progress.state,
+                        total_chunks=preparing.progress.total_chunks,
+                        filled_chunks=preparing.progress.filled_chunks,
                     )
-                    for found in report.preparing
+                    for preparing in report.preparing
                 ],
             ),
         )
@@ -241,9 +245,9 @@ def build_admin_dashboard_router(
             attention = await list_evaluation_attention(unit_of_work)
             return report, BackupStatusResponse.without_sizes(warnings, timezone), attention
 
-        (report, backup, attention), block = await asyncio.gather(
-            read(), find_copy_block(unit_of_work, search_copy, None)
+        (report, backup, attention), found = await asyncio.gather(
+            read(), find_copy_block_with_answer(unit_of_work, search_copy, None)
         )
-        return DashboardResponse.of(report, backup, attention, block)
+        return DashboardResponse.of(report, backup, attention, found)
 
     return router

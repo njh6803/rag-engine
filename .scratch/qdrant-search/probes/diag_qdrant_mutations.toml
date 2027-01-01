@@ -98,12 +98,10 @@ expect_output = ["Differing items"]
 [[mutation.edit]]
 file = "src/rag_engine/adapters/postgres/vector_index.py"
 old = '''
-            marks.c.index_version_id == index_version_id, marks.c.left_by_filling
-        )
+            unreflected = unreflected.where(marks.c.left_by_filling)
 '''
 new = '''
-            marks.c.index_version_id == index_version_id
-        )
+            pass
 '''
 
 [[mutation]]

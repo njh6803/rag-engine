@@ -2561,7 +2561,7 @@ export interface components {
     };
     /** DashboardSearchCopyResponse */
     DashboardSearchCopyResponse: {
-      /** @description `ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`) */
+      /** @description `ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), 작업자의 비밀 키만 다름(`worker_bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`) */
       status: components["schemas"]["QdrantStatus"];
       /**
        * Knowledge Bases
@@ -5412,10 +5412,11 @@ export interface components {
     };
     /**
      * QdrantStatus
-     * @description 대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다.
+     * @description 대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다. `worker_bad_key`는
+     *     서버의 키는 받아들여지는데 작업자에 적은 키가 거절당한 것이다.
      * @enum {string}
      */
-    QdrantStatus: "ok" | "unreachable" | "bad_key" | "no_space" | "rejected";
+    QdrantStatus: "ok" | "unreachable" | "bad_key" | "worker_bad_key" | "no_space" | "rejected";
     /**
      * QueryStyle
      * @description 질의의 문체.
