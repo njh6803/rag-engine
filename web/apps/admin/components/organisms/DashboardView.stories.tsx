@@ -1,6 +1,7 @@
-// 대시보드 본문의 견본(보드 dash, dash-empty, dash-error, dash-m). 틀(AdminFrame) 안에서 그린다. 기본 화면, 검색이 없는 화면, 색인
+// 대시보드 본문의 견본(보드 dash, dash-empty, dash-error, dash-m, 평가가 떨어진 eval-screen 의 dash 와 dash-m). 틀(AdminFrame) 안에서 그린다. 기본 화면, 검색이 없는 화면, 색인
 // 버전을 만드는 중, 첫 설치, 읽지 못한 채 값이 남은 화면과 값이 없는 화면, 읽는 중이다. 실패한 문서의 줄(보드 8a, 8b, 까닭이 여섯
-// 가지 이상)도 선다. 폭 375의 그림(10a)은 사진 비교가 좁은 창으로도 찍는다.
+// 가지 이상), Qdrant의 위험 줄(보드 4a, 4b, 비밀 키가 다름, 그 밖의 거절), 검색을 준비하는 중(8c)과 알림이 여럿인 화면(8d)도
+// 선다. 폭 375의 그림(10a, 10b)은 사진 비교가 좁은 창으로도 찍는다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { RequestFailure } from "../../api/failure";
@@ -10,8 +11,11 @@ import {
   aDashboard,
   aKnowledgeBase,
   anEmptyDashboard,
+  aSearchCopy,
   someFailedDocuments,
+  somePreparingKnowledgeBases,
 } from "../../testing/dashboard";
+import { aDropItem, aFailureItem } from "../../testing/evaluationSchedules";
 import { anInstallation } from "../../testing/knowledgeBases";
 import { aLastReindex, anIndexVersion } from "../../testing/reindexHistory";
 import { aPushSource, aRecord, aSource, at } from "../../testing/sources";
@@ -81,8 +85,11 @@ const meta = {
   component: DashboardView,
   parameters: { layout: "fullscreen" },
   decorators: [
-    (Story) => (
-      <AdminFrame nav={<AdminNav current="dashboard" />} account={account}>
+    (Story, { parameters }) => (
+      <AdminFrame
+        nav={<AdminNav current="dashboard" evaluationWarning={parameters["warning"] === true} />}
+        account={account}
+      >
         {header("19:38")}
         <Story />
       </AdminFrame>
@@ -483,5 +490,128 @@ export const FailedDocumentsManyReasons: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("그 밖의 까닭 3가지로 12건")).toBeTruthy();
+  },
+};
+
+/** Qdrant에 닿지 못해 검색이 멈췄다(보드 dash). 채우는 것이 있어도 검색을 준비하는 줄은 숨는다. */
+export const QdrantUnreachable: Story = {
+  args: {
+    dashboard: aDashboard({
+      search_copy: aSearchCopy({
+        status: "unreachable",
+        knowledge_bases: somePreparingKnowledgeBases(),
+      }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Qdrant에 닿지 못해 검색이 멈췄습니다")).toBeTruthy();
+    await expect(canvas.queryByText("검색을 준비하는 중입니다")).toBeNull();
+    await expect(canvas.getByText("1건")).toBeTruthy();
+  },
+};
+
+/** Qdrant의 디스크가 찼다(보드 dash-refused). */
+export const QdrantNoSpace: Story = {
+  args: { dashboard: aDashboard({ search_copy: aSearchCopy({ status: "no_space" }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Qdrant가 새 조각을 받지 못하고 있습니다")).toBeTruthy();
+    await expect(canvas.getByText(/Qdrant의 디스크에 남은 자리가 없습니다/)).toBeTruthy();
+  },
+};
+
+/** Qdrant와 서버나 작업자에 적은 비밀 키가 다르다. */
+export const QdrantBadKey: Story = {
+  args: { dashboard: aDashboard({ search_copy: aSearchCopy({ status: "bad_key" }) }) },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText("Qdrant가 비밀 키를 받지 않아 검색이 멈췄습니다"),
+    ).toBeTruthy();
+  },
+};
+
+/** 그 밖의 까닭으로 Qdrant가 요청을 거절했다. */
+export const QdrantRejected: Story = {
+  args: { dashboard: aDashboard({ search_copy: aSearchCopy({ status: "rejected" }) }) },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/Qdrant 컨테이너의 로그에서 까닭을 확인하세요/),
+    ).toBeTruthy();
+  },
+};
+
+/** 검색 사본을 조각에서 다시 채우는 중이다(보드 dash-filling, 폭 375는 dash-m-filling). */
+export const Preparing: Story = {
+  args: {
+    dashboard: aDashboard({
+      search_copy: aSearchCopy({ knowledge_bases: somePreparingKnowledgeBases() }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("검색을 준비하는 중입니다")).toBeTruthy();
+    const list = canvas.getByRole("list", { name: "지식베이스마다의 준비" });
+    await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+    const filling = within(list).getByRole("progressbar", { name: "전사 지식" });
+    await expect(filling.getAttribute("aria-valuenow")).toBe("11200");
+    await expect(filling.getAttribute("aria-valuemax")).toBe("18902");
+    await expect(within(list).getByText("11,200 / 18,902 조각")).toBeTruthy();
+    await expect(within(list).getByText("채우는 중")).toBeTruthy();
+    await expect(within(list).getByText("검색됩니다")).toBeTruthy();
+    await expect(within(list).getByText("기다리는 중")).toBeTruthy();
+  },
+};
+
+/** 알림이 여럿이다(보드 dash-many). Qdrant의 위험, 실패한 문서, 옛 색인을 그대로 쓰는 재색인 순으로 선다. */
+export const ManyAlerts: Story = {
+  args: {
+    dashboard: {
+      ...failingDashboard({}),
+      search_copy: aSearchCopy({
+        status: "no_space",
+        knowledge_bases: somePreparingKnowledgeBases(),
+      }),
+    },
+    knowledgeBases: [aKnowledgeBase(), KEPT],
+  },
+  play: async ({ canvasElement }) => {
+    const titles = within(canvasElement)
+      .getAllByText(/^(위험|경고|알림):$/)
+      .map((mark) => mark.parentElement?.textContent);
+    await expect(titles).toEqual([
+      "위험: Qdrant가 새 조각을 받지 못하고 있습니다",
+      "경고: 실패한 문서가 7건 있습니다",
+      "경고: 개발 문서 재색인이 실패해 옛 색인을 그대로 씁니다",
+    ]);
+  },
+};
+
+/**
+ * eval-screen 의 보드 dash, dash-m. 다시 색인할 지식베이스의 줄은 그대로이고, 일정으로 돈 평가의 떨어짐이 한 줄 더 선다. 메뉴의
+ * "검색 평가"에는 경고 세모가 붙는다.
+ */
+export const EvaluationDropped: Story = {
+  parameters: { warning: true },
+  args: {
+    dashboard: aDashboard({ evaluation_attention: [aDropItem()] }),
+    knowledgeBases: [
+      aKnowledgeBase({ reindex_needed: true, reindex_reasons: ["tokenizer_changed"] }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "재색인 시작" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "결과 보기" })).toBeVisible();
+    await expect(canvas.getByText("2건")).toBeVisible();
+  },
+};
+
+/** 한 짝에 떨어짐과 실패가 함께 선 대시보드. */
+export const EvaluationDroppedAndFailed: Story = {
+  parameters: { warning: true },
+  args: { dashboard: aDashboard({ evaluation_attention: [aFailureItem(), aDropItem()] }) },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "자세히 보기" })).toBeVisible();
   },
 };

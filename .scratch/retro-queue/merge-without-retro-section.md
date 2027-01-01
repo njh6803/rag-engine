@@ -1,6 +1,6 @@
 # merge-without-retro-section: 회고를 마치지 않은 일지로 PR을 병합해, 회고를 새 PR로 따로 실어야 했다
 
-**상태:** 열림
+**상태:** 만료 2027-01-01
 **어디로:** `tools/hook_journal_retro.py`(그 훅이 retro가 돈 흔적으로 읽는 `## 회고` 절 판정을 병합 명령 쪽 훅이 같이 쓰게 한다. `gh pr merge`를 부를 때 이 브랜치가 더한 일지에 그 절이 없으면 막는다. 일지는 `uv run python tools/sibling_overlap.py --journal`이 찍는 경로로 찾고, 일지를 더하지 않는 PR(출시 PR, 운영에서 개발로 합치기)은 거르는 조건을 함께 정한다. 막는 훅으로 할지 알리기만 하는 훅으로 할지는 `.claude/rules/tools.md`의 계기 훅과 막는 훅 가름을 읽고 반영하는 chore가 정한다)
 **승인:** 자체 승인 2026-12-17, 1회차(이미 있는 지침을 어긴 사건이라 회차를 센다. 더하는 것이라 다섯 번째에 반영한다. 병합 뒤 새 PR로 회고를 실을 수 있어 잃은 작업이 없으므로 손상이 아니다), 일지 2026-12-16-1251-diag-bundle-07-index-check-and-knowledge-base-facts.md, ADR 불필요
 

@@ -1,6 +1,7 @@
 // 평가 실행과 짝의 서버 응답 틀. 생성 타입으로 적어 계약이 바뀌면 컴파일에서 깨진다. 시각은 화면 시간대의 값이다.
 
 import type {
+  EvaluationCandidate,
   Comparison,
   EvaluationBlocker,
   EvaluationPair,
@@ -48,6 +49,7 @@ export function aRun(
       finished_at: null,
       relevant_rate: null,
       agreement_rate: null,
+      candidate_count: null,
     },
     progress: { measured: 124, total: 310 },
     started_by: { kind: "account", name: "ops-lead" },
@@ -151,6 +153,40 @@ export function aRunQuery(name: string, overrides: Partial<RunQuery> = {}): RunQ
     miss_cause: null,
     first_ranks: { vector: 1, keyword: 1, fused: 1, rerank: 1 },
     evidence: [],
+    ...overrides,
+  };
+}
+
+/** 빠진 정답 후보 하나. `name` 은 후보의 UUID 를 가른다. */
+export function aCandidate(
+  name: string,
+  overrides: Partial<EvaluationCandidate> = {},
+): EvaluationCandidate {
+  return {
+    id: anEvaluationId("run", `후보 ${name}`),
+    run_query_id: anEvaluationId("query", name),
+    query: name,
+    style: "sentence",
+    tags: [],
+    stage: "rerank",
+    rank: 2,
+    source: "drive",
+    key: "신규 입사자 안내.hwpx",
+    document_name: "신규 입사자 안내.hwpx",
+    section: ["5. 복리후생", "경조금"],
+    text: "본인 결혼은 500,000원을 지급합니다. 30일 안에 신청합니다.",
+    document_id: anEvaluationId("document", "신규 입사자 안내.hwpx"),
+    target_evidence: [
+      {
+        kind: "document",
+        source: "drive",
+        key: "policies/복리후생 안내.docx",
+        passage: null,
+        page: null,
+        document_id: null,
+      },
+    ],
+    added: null,
     ...overrides,
   };
 }

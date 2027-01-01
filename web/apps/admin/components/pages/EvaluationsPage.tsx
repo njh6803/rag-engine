@@ -2,7 +2,8 @@
 
 // 검색 평가의 첫 화면(`/evaluations`, eval-screen 명세 "화면", 그려 둔 보드 eval, eval-m, eval-sets, eval-empty). "평가 결과"
 // 탭이 먼저 보이고 `?tab=sets` 면 "평가 세트" 탭이다. 평가 결과 탭에는 "평가 시작"이, 평가 세트 탭에는 CSV 올리기와 세트
-// 생성이 선다. 평가 세트가 하나도 없으면 탭 없이 안내만 선다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다.
+// 생성이 선다. 평가 세트가 하나도 없으면 탭 없이 안내만 선다. 읽기가 실패하면 마지막 값을 둔 채 알림을 보인다. 평가 결과
+// 탭의 표 위에는 일정으로 돈 평가의 떨어짐과 실패("확인 필요")가 선다.
 
 import { Button } from "@rag-engine/ui";
 import { useState } from "react";
@@ -12,10 +13,12 @@ import { goTo } from "../../api/session";
 import { useCurrentUrl } from "../../hooks/useCurrentUrl";
 import { count } from "../../format/time";
 import { useEvaluationSets } from "../../hooks/queries/evaluations";
+import { useEvaluationAttention } from "../../hooks/queries/evaluations/attention";
 import { useBaselineSetting } from "../../hooks/queries/evaluations/results";
 import { useEvaluationPairs } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
+import { EvaluationAttentionBox } from "../organisms/EvaluationAttentionBox";
 import { EvaluationBaselineDialog } from "../organisms/EvaluationBaselineDialog";
 import { EvaluationResultsView } from "../organisms/EvaluationResultsView";
 import { ScreenHeader } from "../molecules/ScreenHeader";
@@ -66,7 +69,12 @@ function Content() {
   const results = tab !== SETS_TAB;
   const pairs = useEvaluationPairs(results && (sets.data?.total ?? 0) > 0);
   // 실패해도 다시 읽는다. 그사이 실행이 삭제됐으면 그 줄이 바로 내려간다.
-  const baseline = useBaselineSetting(pairs.refresh, pairs.refresh);
+  const attention = useEvaluationAttention();
+  const reread = (): void => {
+    pairs.refresh();
+    attention.refresh();
+  };
+  const baseline = useBaselineSetting(reread, reread);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const close = (): void => {
     setOverlay(null);
@@ -137,6 +145,13 @@ function Content() {
           error={pairs.failure.error}
         />
       )}
+      {!results || attention.failure === null ? null : (
+        <ReadFailureAlert
+          since={attention.failure.since}
+          readAt={attention.readAt}
+          error={attention.failure.error}
+        />
+      )}
       {baseline.failure === null || baseline.question !== null ? null : (
         <FailureAlert
           title="기준 실행을 정하지 못했습니다"
@@ -163,8 +178,10 @@ function Content() {
           : { role: "tabpanel", "aria-labelledby": tabIdOf(results ? RESULTS_TAB : SETS_TAB) })}
         className="flex flex-col gap-3"
       >
+        {results && total > 0 ? <EvaluationAttentionBox items={attention.data ?? []} /> : null}
         {results && total > 0 ? (
           <EvaluationResultsView
+            failures={attention.data ?? []}
             pairs={pairs.data ?? null}
             reading={pairs.failure === null}
             pending={baseline.pending}
@@ -233,6 +250,7 @@ function Content() {
           onGone={sets.refresh}
           onDeleted={() => {
             sets.refresh();
+            attention.refresh();
             close();
           }}
           onClose={close}
@@ -244,7 +262,7 @@ function Content() {
 
 export function EvaluationsPage() {
   return (
-    <AdminScreen current="evaluations">
+    <AdminScreen current="evaluations" attention="watch">
       <Content />
     </AdminScreen>
   );

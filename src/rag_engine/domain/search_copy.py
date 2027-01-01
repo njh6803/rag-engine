@@ -84,8 +84,57 @@ class CopyTarget:
     dimensions: int
     copy_id: UUID | None
     format_version: int | None
+    fill_started_at: datetime | None
     collection_created_at: datetime | None
     filled_at: datetime | None
+
+    @property
+    def usable_copy_id(self) -> UUID | None:
+        """물을 수 있는 사본의 UUID. 줄이 있고, 형식 버전이 맞고, 컬렉션을 만들었고, 다 채운
+        것이다."""
+        usable = copy_usable(self.format_version, self.collection_created_at, self.filled_at)
+        return self.copy_id if usable else None
+
+
+class CopyReadiness(StrEnum):
+    """화면이 보이는 사본의 모습(qdrant-search 명세 "관리 API")."""
+
+    READY = "ready"
+    FILLING = "filling"
+    WAITING = "waiting"
+
+
+@dataclass(frozen=True, slots=True)
+class FillChunks:
+    """한 색인 버전의 조각 수와, 그 가운데 채우기가 남긴 표시가 있는 문서의 조각 수."""
+
+    total: int
+    left_to_fill: int
+
+
+@dataclass(frozen=True, slots=True)
+class CopyProgress:
+    state: CopyReadiness
+    total_chunks: int
+    filled_chunks: int
+
+
+def measure_copy(target: CopyTarget, chunks: FillChunks) -> CopyProgress:
+    """사본의 모습과 조각 수 둘. 쓸 수 있는 사본은 모두 채운 것으로 센다('값이 잘못됨'으로 남은
+    표시가 있어도 검색은 그 사본으로 답한다). 컬렉션을 아직 만들지 못했거나 형식 버전이 다른
+    사본은 채운 조각이 없다. 그 밖에는 채우기가 남긴 표시가 없는 문서의 조각을 채운 것으로 센다.
+    그래서 채운 수는 문서 단위로 늘고, 0이면 차례를 기다리는 것으로 본다. 작업자는 버전의 줄과
+    표시를 먼저 적고 문서를 표시 번호 차례로 반영하므로, 줄만 있는 것은 채우는 중이 아니다."""
+    if target.usable_copy_id is not None:
+        return CopyProgress(CopyReadiness.READY, chunks.total, chunks.total)
+    holds_nothing = (
+        target.collection_created_at is None or target.format_version != SEARCH_COPY_FORMAT_VERSION
+    )
+    if holds_nothing:
+        return CopyProgress(CopyReadiness.WAITING, chunks.total, 0)
+    filled = chunks.total - chunks.left_to_fill
+    state = CopyReadiness.FILLING if filled > 0 else CopyReadiness.WAITING
+    return CopyProgress(state, chunks.total, filled)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +181,9 @@ class CopyVersionReport:
 
     @property
     def filled_chunk_count(self) -> int:
-        """사본에 채운 조각 수. 줄이 없거나 형식 버전이 다르면 0이다(채우는 진행은 조각의 수로
-        센다)."""
-        if self.format_version != SEARCH_COPY_FORMAT_VERSION:
+        """사본에 채운 조각 수. 줄이 없거나 형식 버전이 다르거나 컬렉션을 아직 만들지 못했으면
+        0이다(채우는 진행은 조각의 수로 센다)."""
+        if self.format_version != SEARCH_COPY_FORMAT_VERSION or self.collection_created_at is None:
             return 0
         return self.chunk_count - self.unfilled_chunk_count
 

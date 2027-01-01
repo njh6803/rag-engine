@@ -12,6 +12,7 @@ from rag_engine.domain.errors import (
     EvaluationInProgressError,
     EvidenceRefusedError,
     GroupNotEmptyError,
+    SearchUnavailable,
     TooManyQueriesError,
 )
 from rag_engine.server.problems import (
@@ -24,6 +25,7 @@ from rag_engine.server.problems import (
     EvidenceRefusedProblem,
     GroupNotEmptyProblem,
     ProblemDetails,
+    SearchUnavailableProblem,
     TooManyQueriesProblem,
     ValidationIssue,
     ValidationProblem,
@@ -48,6 +50,25 @@ def problem_response(
         problem.model_dump(mode="json", exclude_none=True),
         status_code=problem.status,
         headers=headers,
+        media_type=PROBLEM_MEDIA_TYPE,
+    )
+
+
+def search_unavailable_response(error: SearchUnavailable, request_id: UUID) -> JSONResponse:
+    """503 `search_unavailable`에 까닭(`cause`)을 더한 응답. 까닭을 가를 수 없는 검색 실패는
+    `problem_response`가 낸다."""
+    code = ErrorCode.SEARCH_UNAVAILABLE
+    problem = SearchUnavailableProblem(
+        title=ERROR_TITLE[code],
+        status=ERROR_STATUS[code],
+        code=code,
+        request_id=request_id,
+        detail=str(error),
+        cause=error.cause,
+    )
+    return JSONResponse(
+        problem.model_dump(mode="json", exclude_none=True),
+        status_code=problem.status,
         media_type=PROBLEM_MEDIA_TYPE,
     )
 

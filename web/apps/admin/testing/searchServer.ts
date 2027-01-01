@@ -48,11 +48,12 @@ export function serveSearch(
   return { bodies };
 }
 
-/** 검색이 서버 오류로 끝난다. */
-export function searchUnavailable(): Response {
-  return HttpResponse.json(problem("search_unavailable", "검색을 쓸 수 없다", 503), {
-    status: 503,
-  });
+/** 검색이 서버 오류로 끝난다. `cause`를 주면 그 까닭을 싣는다. */
+export function searchUnavailable(cause?: string): Response {
+  return HttpResponse.json(
+    { ...problem("search_unavailable", "검색을 쓸 수 없다", 503), cause },
+    { status: 503 },
+  );
 }
 
 /** 검색이 칸 하나를 거절한다(422). */

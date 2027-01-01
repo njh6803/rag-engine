@@ -1,4 +1,4 @@
-// 검색 평가 첫 화면의 평가 결과 탭 견본(보드 eval, eval-m). 틀(AdminFrame) 안에서 제목, 탭, 표를 그린다. 좁은 폭(320)의 사진이
+// 검색 평가 첫 화면의 평가 결과 탭 견본(보드 eval, eval-m, eval-round-failed). 틀(AdminFrame) 안에서 제목, 탭, 표를 그린다. 좁은 폭(320)의 사진이
 // 보드 eval-m 의 쌓은 모양이다. 짝이 있을 때, 하나도 없을 때, 읽는 중이다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "@rag-engine/ui";
@@ -11,12 +11,14 @@ import {
   aTrendRun,
   atLocal,
 } from "../../testing/evaluationRuns";
+import { aDropItem, aFailureItem, aSchedule } from "../../testing/evaluationSchedules";
 import { anEvaluationId } from "../../testing/ids";
 import { ScreenHeader } from "../molecules/ScreenHeader";
 import { Tabs } from "../molecules/Tabs";
 import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
+import { EvaluationAttentionBox } from "./EvaluationAttentionBox";
 import { EvaluationResultsView } from "./EvaluationResultsView";
 
 const account = (
@@ -59,6 +61,7 @@ const PAIRS = [
   aPair(
     {
       has_baseline: true,
+      schedule: aSchedule({ schedule: "0 4 * * *", next_run_at: atLocal(12, 24, 4, 0) }),
       baseline_stages: { fused: aStage(0.854, 0.712) },
       recent_runs: trend("fused", [
         [16, 0.854],
@@ -83,6 +86,7 @@ const PAIRS = [
   aPair(
     {
       has_baseline: true,
+      schedule: aSchedule(),
       baseline_stages: { rerank: aStage(0.901, 0.781) },
       recent_runs: trend("rerank", [
         [2, 0.901],
@@ -117,10 +121,13 @@ const meta = {
   title: "organisms/EvaluationResultsView",
   component: EvaluationResultsView,
   parameters: { layout: "fullscreen" },
-  args: { pairs: PAIRS, reading: false, pending: false, onSetBaseline: fn() },
+  args: { failures: [], pairs: PAIRS, reading: false, pending: false, onSetBaseline: fn() },
   decorators: [
-    (Story) => (
-      <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
+    (Story, { parameters }) => (
+      <AdminFrame
+        nav={<AdminNav current="evaluations" evaluationWarning={parameters["warning"] === true} />}
+        account={account}
+      >
         <ScreenHeader
           title="검색 평가"
           description="평가 세트의 질의로 지식베이스를 검색해, 찾아야 할 문서를 얼마나 잘 찾는지 잽니다."
@@ -172,5 +179,51 @@ export const Loading: Story = {
     await expect(
       within(canvasElement).getByRole("progressbar", { name: "평가 결과를 읽는 중" }),
     ).toBeTruthy();
+  },
+};
+
+/** 보드 eval. 일정으로 돈 평가가 떨어져 표 위에 "확인 필요"가 서고 메뉴에 경고 세모가 붙는다. */
+export const Dropped: Story = {
+  parameters: { warning: true },
+  render: (args) => (
+    <>
+      <EvaluationAttentionBox items={[aDropItem()]} />
+      <EvaluationResultsView {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("link", { name: "결과 보기" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "검색 평가, 확인 필요" })).toBeVisible();
+  },
+};
+
+/** 보드 eval-round-failed. 일정으로 돌린 평가가 실패했다. 그 짝의 "최근 평가"에 실패 배지가 함께 선다. */
+export const RoundFailed: Story = {
+  parameters: { warning: true },
+  args: { failures: [aFailureItem()] },
+  render: (args) => (
+    <>
+      <EvaluationAttentionBox items={[aFailureItem()]} />
+      <EvaluationResultsView {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("link", { name: "자세히 보기" })).toBeVisible();
+  },
+};
+
+/** 한 짝에 떨어짐과 실패가 함께 서서 "확인 필요"가 두 줄이다. */
+export const TwoAttention: Story = {
+  parameters: { warning: true },
+  args: { failures: [aFailureItem()] },
+  render: (args) => (
+    <>
+      <EvaluationAttentionBox items={[aFailureItem(), aDropItem()]} />
+      <EvaluationResultsView {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("2건")).toBeVisible();
   },
 };

@@ -186,6 +186,16 @@ interface RunningLine {
   readonly rest: string;
 }
 
+/** 대기 중의 화면의 제목. 앞에서 판정만 돌고 있으면 평가가 아니라 판정을 기다린다고 적는다. */
+export function queueHeading(queue: RunQueue): string {
+  if (queue.running.length === 0) {
+    return "시작을 기다립니다";
+  }
+  return queue.running.every((line) => line.kind === "judgment")
+    ? "앞의 판정이 끝나기를 기다립니다"
+    : "앞의 평가가 끝나기를 기다립니다";
+}
+
 /** 대기 중의 화면의 문장. 도는 것이 하나, 여럿, 없을 때의 마지막 문장이 다르다. */
 export function queueSentences(queue: RunQueue): {
   readonly running: readonly RunningLine[];
@@ -203,11 +213,12 @@ export function queueSentences(queue: RunQueue): {
         "지금 도는 평가가 없습니다. 이 화면이 몇 분째 그대로이면 작업자가 켜져 있는지 확인하세요.",
     };
   }
+  const alone = queue.running[0]?.kind === "judgment" ? "그 판정이" : "그 평가가";
   return {
     running,
     after:
       running.length === 1
-        ? "그 평가가 끝나면 이어서 시작합니다."
+        ? `${alone} 끝나면 이어서 시작합니다.`
         : "먼저 끝나는 것이 있으면 이어서 시작합니다.",
   };
 }
@@ -230,40 +241,58 @@ export function runsToDeleteText(runs: RunsToDelete): string {
   return `${total}, 기준 실행 ${baseline} 포함`;
 }
 
-/** 삭제를 막는 평가를 알리는 말과, "평가 취소"가 취소할 평가. */
+/** 삭제를 막는 평가나 판정을 알리는 말과, 취소 단추가 취소할 것. */
 interface Blocked extends FailureText {
   readonly target: EvaluationBlocker;
 }
 
 /**
- * 삭제를 막는 평가가 있으면 창이 보일 말. 도는 것이 있으면 그것을 먼저 고른다. 도는 평가를 알릴 때 지식베이스의 창은 어느
- * 평가 세트의 평가인지 함께 적는다. 대기 중인 평가만 있으면 수만 적는다.
+ * 삭제를 막는 평가나 판정이 있으면 창이 보일 말. 도는 평가를 먼저 고르고, 그다음이 대기 중인 평가, 그다음이 판정이다.
+ * 도는 것을 알릴 때 지식베이스의 창은 어느 평가 세트의 것인지 함께 적는다. 실행의 삭제 창은 그 실행의 것이라 진행만
+ * 적는다. 대기 중인 평가만 있으면 수만 적는다. 끝난 실행의 판정은 실행의 상태가 끝남이라 갈래(`kind`)로 가른다.
  */
 export function blockedSentences(
   blockers: readonly EvaluationBlocker[],
-  owner: "set" | "knowledge-base",
+  owner: "set" | "knowledge-base" | "run",
 ): Blocked | null {
-  const target = blockers.find((line) => line.status === "running") ?? blockers[0];
+  const evaluations = blockers.filter((line) => line.kind === "evaluation");
+  const judgments = blockers.filter((line) => line.kind === "judgment");
+  const target =
+    evaluations.find((line) => line.status === "running") ?? evaluations[0] ?? judgments[0];
   if (target === undefined) {
     return null;
   }
-  if (target.status !== "running") {
+  const progress = `${count(target.progress.total)}건 중 ${count(target.progress.measured)}건까지 돌았습니다.`;
+  const name = target.evaluation_set_name ?? "평가 세트";
+  const started =
+    owner === "set" && target.started_at !== null
+      ? `${monthDayTime(target.started_at)}에 시작한 평가`
+      : null;
+  if (target.kind === "judgment") {
+    const subject = started === null ? `${name}의 판정이 ` : `${started}의 판정이 `;
+    const others = judgments.length - 1;
+    const more = others === 0 ? "" : ` 도는 판정이 ${count(others)}건 더 있습니다.`;
     return {
-      title: `대기 중인 평가가 ${count(blockers.length)}건 있습니다`,
-      body: "먼저 취소한 뒤 삭제하세요.",
+      title: `도는 판정이 ${count(judgments.length)}건 있습니다`,
+      body: `${owner === "run" ? "" : subject}${progress} 먼저 취소한 뒤 삭제하세요.${more}`,
       target,
     };
   }
-  const progress = `${count(target.progress.total)}건 중 ${count(target.progress.measured)}건까지 돌았습니다.`;
-  const subject =
-    owner === "set" && target.started_at !== null
-      ? `${monthDayTime(target.started_at)}에 시작한 평가가`
-      : `${target.evaluation_set_name ?? "평가 세트"}의 평가가`;
-  const others = blockers.length - 1;
+  const judging =
+    judgments.length === 0 ? "" : ` 도는 판정이 ${count(judgments.length)}건 더 있습니다.`;
+  if (target.status !== "running") {
+    return {
+      title: `대기 중인 평가가 ${count(evaluations.length)}건 있습니다`,
+      body: `먼저 취소한 뒤 삭제하세요.${judging}`,
+      target,
+    };
+  }
+  const subject = started === null ? `${name}의 평가가` : `${started}가`;
+  const others = evaluations.length - 1;
   const more = others === 0 ? "" : ` 대기 중이거나 도는 평가가 ${count(others)}건 더 있습니다.`;
   return {
     title: "도는 평가가 있어 삭제할 수 없습니다",
-    body: `${subject} ${progress} 먼저 취소한 뒤 삭제하세요.${more}`,
+    body: `${subject} ${progress} 먼저 취소한 뒤 삭제하세요.${more}${judging}`,
     target,
   };
 }

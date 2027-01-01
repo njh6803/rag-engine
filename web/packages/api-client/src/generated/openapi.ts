@@ -785,6 +785,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/evaluation-runs/{run_id}/candidates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Candidates */
+    get: operations["list_evaluation_candidates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add Evidence */
+    post: operations["add_evaluation_candidate_evidence"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
     parameters: {
       query?: never;
@@ -1862,6 +1896,49 @@ export interface components {
       /** Failed */
       failed: number;
     };
+    /**
+     * CandidateAdditionResponse
+     * @description 기대 근거에 추가한 기록. 뒤에 세트에서 그 기대 근거를 지워도 남는다.
+     */
+    CandidateAdditionResponse: {
+      /** @description 추가한 때(UTC) */
+      at: components["schemas"]["UtcTime"];
+      /** @description 추가한 사람이나 관리 토큰 */
+      by: components["schemas"]["RunStarterResponse"];
+    };
+    /**
+     * CandidateEvidenceResponse
+     * @description 후보의 질의에 지금 있는 기대 근거 하나.
+     */
+    CandidateEvidenceResponse: {
+      /** @description 정하는 방식 */
+      kind: components["schemas"]["EvidenceKind"];
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Passage
+       * @description 글귀. 글귀 방식이 아니면 null
+       */
+      passage: string | null;
+      /**
+       * Page
+       * @description 쪽. 쪽 방식이 아니면 null
+       */
+      page: number | null;
+      /**
+       * Document Id
+       * @description 그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null
+       */
+      document_id: string | null;
+    };
     /** ChangePasswordRequest */
     ChangePasswordRequest: {
       /**
@@ -2125,6 +2202,12 @@ export interface components {
       /** Version */
       version: string;
     };
+    /**
+     * CopyReadiness
+     * @description 화면이 보이는 사본의 모습(qdrant-search 명세 "관리 API").
+     * @enum {string}
+     */
+    CopyReadiness: "ready" | "filling" | "waiting";
     /**
      * CopyWaiting
      * @description 문서의 색인 버전 하나가 검색 사본에 반영되기를 기다리는 까닭. `queued`는 까닭이 적히지 않은
@@ -2450,6 +2533,17 @@ export interface components {
        * @description 일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터
        */
       evaluation_attention: components["schemas"]["EvaluationAttentionResponse"][];
+      search_copy: components["schemas"]["DashboardSearchCopyResponse"];
+    };
+    /** DashboardSearchCopyResponse */
+    DashboardSearchCopyResponse: {
+      /** @description `ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`) */
+      status: components["schemas"]["QdrantStatus"];
+      /**
+       * Knowledge Bases
+       * @description 검색 사본을 채우고 있거나 기다리는 지식베이스와, 지금 채우는 것이 시작한 뒤에 다 채운 지식베이스. 조각이 없는 지식베이스는 넣지 않고, 채우는 것이 없으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["PreparingKnowledgeBaseResponse"][];
     };
     /**
      * DiagBundleVia
@@ -2552,6 +2646,17 @@ export interface components {
        * @description 원인 문장
        */
       message: string;
+    };
+    /**
+     * DocumentCandidateEvidenceRequest
+     * @description 후보를 문서만으로 추가한다.
+     */
+    DocumentCandidateEvidenceRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "document";
     };
     /** DocumentCountsResponse */
     DocumentCountsResponse: {
@@ -2827,6 +2932,9 @@ export interface components {
       | "evaluation_set_not_found"
       | "evaluation_set_name_taken"
       | "evaluation_query_not_found"
+      | "evaluation_candidate_not_found"
+      | "evaluation_query_changed"
+      | "too_many_evidence"
       | "evaluation_run_not_found"
       | "evaluation_set_empty"
       | "knowledge_base_not_indexed"
@@ -2954,6 +3062,89 @@ export interface components {
       status: components["schemas"]["RunStatus"];
       started_at: components["schemas"]["UtcTime"] | null;
       progress: components["schemas"]["RunProgressResponse"];
+    };
+    /** EvaluationCandidateListResponse */
+    EvaluationCandidateListResponse: {
+      /** Evaluation Candidates */
+      evaluation_candidates: components["schemas"]["EvaluationCandidateResponse"][];
+    };
+    /**
+     * EvaluationCandidateResponse
+     * @description 빠진 정답 후보 하나. 그때 검색한 조각의 글을 담는다.
+     */
+    EvaluationCandidateResponse: {
+      /**
+       * Id
+       * Format: uuid
+       * @description 후보의 UUID. 기대 근거에 추가할 때 쓴다
+       */
+      id: string;
+      /**
+       * Run Query Id
+       * Format: uuid
+       * @description 이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다
+       */
+      run_query_id: string;
+      /**
+       * Query
+       * @description 시작할 때의 질의의 글
+       */
+      query: string;
+      /** @description 문체 */
+      style: components["schemas"]["QueryStyle"];
+      /**
+       * Tags
+       * @description 꼬리표
+       */
+      tags: string[];
+      /**
+       * Stage
+       * @description 순위를 낸 마지막 단계
+       * @enum {string}
+       */
+      stage: "rerank" | "fused";
+      /**
+       * Rank
+       * @description 그 단계의 순위. 1부터 센다
+       */
+      rank: number;
+      /**
+       * Source
+       * @description 문서를 가진 원천의 이름
+       */
+      source: string;
+      /**
+       * Key
+       * @description 그 원천 안의 문서 키
+       */
+      key: string;
+      /**
+       * Document Name
+       * @description 평가할 때의 문서 이름
+       */
+      document_name: string;
+      /**
+       * Section
+       * @description 절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null
+       */
+      section: string[] | null;
+      /**
+       * Text
+       * @description 그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null이고 추가할 수 없다
+       */
+      text: string | null;
+      /**
+       * Document Id
+       * @description 평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null
+       */
+      document_id: string | null;
+      /**
+       * Target Evidence
+       * @description 지금 추가하면 기대 근거가 더해질 평가 세트 질의의 기대 근거. 그 질의를 찾지 못하거나 글이 바뀌었으면 null
+       */
+      target_evidence: components["schemas"]["CandidateEvidenceResponse"][] | null;
+      /** @description 기대 근거에 추가한 기록. 추가한 적이 없으면 null */
+      added: components["schemas"]["CandidateAdditionResponse"] | null;
     };
     /**
      * EvaluationComparisonResponse
@@ -4650,6 +4841,11 @@ export interface components {
        * @description 기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 아니거나 닿은 조각이 없으면 null
        */
       agreement_rate: number | null;
+      /**
+       * Candidate Count
+       * @description 빠진 정답 후보(기대 근거에는 없는데 LLM이 관련 있다고 본 조각)의 수. 판정이 끝남이 아니면 null
+       */
+      candidate_count: number | null;
     };
     /**
      * JudgmentStatus
@@ -4761,6 +4957,8 @@ export interface components {
       llm_export_allowed: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       reindex_misses: components["schemas"]["ReindexMissesResponse"];
+      /** @description 현재 색인 버전의 검색 사본. 현재 버전이 없으면 null */
+      search_copy: components["schemas"]["SearchCopyProgressResponse"] | null;
       /**
        * Index Versions
        * @description 물러난 버전까지 모든 색인 버전. 최근 순
@@ -5104,6 +5302,22 @@ export interface components {
       page: number;
     };
     /**
+     * PassageCandidateEvidenceRequest
+     * @description 후보를 글귀로 추가한다.
+     */
+    PassageCandidateEvidenceRequest: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      kind: "passage";
+      /**
+       * Passage
+       * @description 그 조각의 글과 지금의 문서에 모두 있어야 하는 글귀. 앞뒤 공백을 떼고 1자 이상 2,000자 이하다
+       */
+      passage: string;
+    };
+    /**
      * PassageEvidenceRequest
      * @description 글귀로 정하는 기대 근거.
      */
@@ -5145,6 +5359,28 @@ export interface components {
        */
       link_expires_at: string;
     };
+    /** PreparingKnowledgeBaseResponse */
+    PreparingKnowledgeBaseResponse: {
+      /** @description `ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림 */
+      state: components["schemas"]["CopyReadiness"];
+      /**
+       * Total Chunks
+       * @description 그 색인 버전의 조각 수
+       */
+      total_chunks: number;
+      /**
+       * Filled Chunks
+       * @description 사본에 채운 조각 수
+       */
+      filled_chunks: number;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
     /**
      * ProblemDetails
      * @description REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다.
@@ -5180,6 +5416,12 @@ export interface components {
        */
       detail?: string | null;
     };
+    /**
+     * QdrantStatus
+     * @description 대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다.
+     * @enum {string}
+     */
+    QdrantStatus: "ok" | "unreachable" | "bad_key" | "no_space" | "rejected";
     /**
      * QueryStyle
      * @description 질의의 문체.
@@ -5591,6 +5833,24 @@ export interface components {
       name: string | null;
     };
     /**
+     * SearchCopyProgressResponse
+     * @description 색인 버전 하나의 검색 사본의 진행. 검색 사본은 검색이 읽는 Qdrant의 사본이다.
+     */
+    SearchCopyProgressResponse: {
+      /** @description `ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림 */
+      state: components["schemas"]["CopyReadiness"];
+      /**
+       * Total Chunks
+       * @description 그 색인 버전의 조각 수
+       */
+      total_chunks: number;
+      /**
+       * Filled Chunks
+       * @description 사본에 채운 조각 수
+       */
+      filled_chunks: number;
+    };
+    /**
      * SearchLatencyResponse
      * @description 최근 `window_hours`시간의 검색 건수와 전체 시간(ms)의 가운데값과 느린 쪽의 값. 한 건도 없으면
      *     `count`가 0이고 둘은 null이다.
@@ -5783,6 +6043,54 @@ export interface components {
        * @description 조각이 속한 그룹의 이름
        */
       group: string;
+    };
+    /**
+     * SearchUnavailableCause
+     * @description 검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 "관리 API").
+     *     `qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에
+     *     넣지 않는다.
+     * @enum {string}
+     */
+    SearchUnavailableCause:
+      "qdrant_unreachable" | "qdrant_refused" | "search_copy_filling" | "embedding_model_changed";
+    /**
+     * SearchUnavailableProblem
+     * @description 검색 시험의 503 `search_unavailable` 응답. 까닭을 가를 수 있으면 `cause`를 싣고, 그 밖의
+     *     까닭(시간 제한, 데이터베이스에 닿지 못함, 색인 버전이 바뀌는 중, 리랭커의 실패, 리랭커가 없는데
+     *     최소 점수가 있음, 그 밖의 임베딩 실패)이면 칸이 없다(qdrant-search 명세 "관리 API").
+     */
+    SearchUnavailableProblem: {
+      /**
+       * Type
+       * @description 문제 유형. 지금은 늘 `about:blank`다.
+       * @default about:blank
+       */
+      type?: string;
+      /**
+       * Title
+       * @description 사람이 읽는 짧은 제목
+       */
+      title: string;
+      /**
+       * Status
+       * @description HTTP 상태 코드
+       */
+      status: number;
+      /** @description 기계가 읽는 오류 코드 */
+      code: components["schemas"]["ErrorCode"];
+      /**
+       * Request Id
+       * Format: uuid
+       * @description 요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다
+       */
+      request_id: string;
+      /**
+       * Detail
+       * @description 자세한 설명(선택)
+       */
+      detail?: string | null;
+      /** @description 검색하지 못한 까닭. `qdrant_unreachable`(Qdrant에 닿지 못함), `qdrant_refused`(Qdrant가 거절함), `search_copy_filling`(검색 사본을 채우는 중), `embedding_model_changed`(임베딩 모델이 바뀜). 그 밖의 까닭이면 칸이 없다 */
+      cause?: components["schemas"]["SearchUnavailableCause"] | null;
     };
     /** SetAccountActiveRequest */
     SetAccountActiveRequest: {
@@ -8778,6 +9086,125 @@ export interface operations {
       };
     };
   };
+  list_evaluation_candidates: {
+    parameters: {
+      query?: {
+        /** @description 이 문체의 질의에서 나온 것만 */
+        style?: components["schemas"]["QueryStyle"] | null;
+        /** @description 이 꼬리표가 붙은 질의에서 나온 것만 */
+        tag?: string | null;
+        /** @description 꼬리표가 없는 질의에서 나온 것만 */
+        untagged?: boolean;
+        /** @description 한 번에 낼 개수(기본 50) */
+        limit?: number;
+        /** @description 마지막으로 본 항목의 ID. 그 다음부터 낸다 */
+        after?: string | null;
+      };
+      header?: never;
+      path: {
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationCandidateListResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없다(`evaluation_run_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝까지 돌지 않은 평가다(`evaluation_not_completed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
+    };
+  };
+  add_evaluation_candidate_evidence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        run_id: string;
+        hit_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json":
+          | components["schemas"]["PassageCandidateEvidenceRequest"]
+          | components["schemas"]["DocumentCandidateEvidenceRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["EvaluationCandidateResponse"];
+        };
+      };
+      /** @description 그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 빠진 정답 후보가 없다(`evaluation_candidate_not_found`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 끝까지 돌지 않은 평가이거나(`evaluation_not_completed`) 추가할 질의를 평가 세트에서 찾지 못했거나 그 글이 바뀌었다(`evaluation_query_changed`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description 문서가 없거나 삭제됐거나(`evidence_document_not_found`) 글귀가 지금의 문서에 없거나(`passage_not_in_document`) 질의의 기대 근거가 상한을 넘거나(`too_many_evidence`) 글귀가 비었거나 조각의 글에 없다(`validation_error`) */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json":
+            | components["schemas"]["EvidenceRefusedProblem"]
+            | components["schemas"]["ValidationProblem"]
+            | components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
   cancel_evaluation: {
     parameters: {
       query?: never;
@@ -9509,13 +9936,13 @@ export interface operations {
           "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
-      /** @description 임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`) */
+      /** @description 지금은 검색을 마치지 못했다(`search_unavailable`). 임베딩 서버, 리랭커, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다. 까닭을 가를 수 있으면 `cause`를 싣는다 */
       503: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/problem+json": components["schemas"]["ProblemDetails"];
+          "application/problem+json": components["schemas"]["SearchUnavailableProblem"];
         };
       };
     };

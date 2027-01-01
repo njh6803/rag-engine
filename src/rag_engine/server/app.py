@@ -73,6 +73,7 @@ from rag_engine.domain.errors import (
     GroupNotEmptyError,
     InvalidInput,
     RequestError,
+    SearchUnavailable,
     TooManyQueriesError,
 )
 from rag_engine.domain.evaluation_judgments import JudgeIdentity
@@ -121,6 +122,7 @@ from rag_engine.server.problem_response import (
     evidence_refused_response,
     group_not_empty_response,
     problem_response,
+    search_unavailable_response,
     too_many_queries_response,
     validation_response,
 )
@@ -186,6 +188,10 @@ def _install_error_handlers(app: FastAPI) -> None:
         assert isinstance(error, EvaluationInProgressError)
         return evaluation_in_progress_response(error, request_id_of(request.scope))
 
+    async def on_search_unavailable(request: Request, error: Exception) -> JSONResponse:
+        assert isinstance(error, SearchUnavailable)
+        return search_unavailable_response(error, request_id_of(request.scope))
+
     async def on_request_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestError)
         # 401에는 미들웨어의 401처럼 `WWW-Authenticate`를 싣는다. 글 없이 올린 오류는 `detail`이
@@ -211,6 +217,7 @@ def _install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(EvidenceRefusedError, on_evidence_refused)
     app.add_exception_handler(CsvInvalidError, on_csv_invalid)
     app.add_exception_handler(EvaluationInProgressError, on_evaluation_in_progress)
+    app.add_exception_handler(SearchUnavailable, on_search_unavailable)
     app.add_exception_handler(RequestError, on_request_error)
     app.add_exception_handler(Exception, on_unhandled)
 
@@ -439,7 +446,12 @@ def assemble_app(
         backup_folder, f"{socket.gethostname()}-{os.getpid()}", float(settings.job_lease_seconds)
     )
     admin_dashboard_router = build_admin_dashboard_router(
-        unit_of_work, timing_store, login_clock, backup_closing, settings.schedule_timezone
+        unit_of_work,
+        timing_store,
+        login_clock,
+        backup_closing,
+        settings.schedule_timezone,
+        search_copy,
     )
     admin_backup_router = build_admin_backup_router(
         unit_of_work, backup_folder, backup_closing, login_clock, settings.schedule_timezone

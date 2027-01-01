@@ -167,6 +167,7 @@ def test_끝난_평가에_판정을_걸면_202이고_취소하면_판정_취소�
         "finished_at": None,
         "relevant_rate": None,
         "agreement_rate": None,
+        "candidate_count": None,
     }
     assert _code(_judge(world, run_id)) == (409, "judgment_in_progress")
     assert _code(_call(world, "DELETE", f"{RUNS}/{run_id}")) == (409, "evaluation_in_progress")
