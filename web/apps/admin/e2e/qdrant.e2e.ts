@@ -249,7 +249,16 @@ test("재색인에서 문서 하나가 실패하면 옛 설정의 조각으로 �
     );
     await settings.getByRole("button", { name: "저장", exact: true }).click();
     expect((await saved).status()).toBe(200);
+    // 응답을 보고 화면을 옮긴다. 먼저 옮기면 요청이 끊기거나 거절을 못 보고, 뒤의 기다림이 실패한
+    // 까닭이 가려진다.
+    const started = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname ===
+          `/api/v1/admin/knowledge-bases/${knowledgeBaseId}/reindex`,
+    );
     await page.getByRole("button", { name: "재색인 시작", exact: true }).click();
+    expect((await started).status()).toBe(202);
 
     await page.goto(groupAddress);
     await expect(rowOf(page, KEPT_FILE).getByText(OLD_SETTINGS_LINE, { exact: true })).toBeVisible({
