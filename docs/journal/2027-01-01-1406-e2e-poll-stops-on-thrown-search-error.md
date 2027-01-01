@@ -28,6 +28,8 @@
 
 - `f5fabc9c`(PR 372)까지 합친 상태: `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `pytest -q -n 2`(10955개 통과), `pnpm -C web verify`(2829개), `LANG=C.UTF-8 pnpm -C web e2e --trace off`(21개), `sibling_overlap.py`가 모두 종료 코드 0이었다.
 - `8ae3c20e`(PR 375)는 그 뒤에 합쳤다. 시험 파일 하나와 문서만 바뀌어 전체 검증은 다시 돌리지 않았고, 아래 커밋의 검사와 `pytest tests/test_backup_restore_command.py`를 돌렸다.
+- `68156b40`(PR 365, 376)까지 합친 상태: `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `pytest -q -n 2`(10963개 통과), `pnpm -C web verify`(2831개), `LANG=C.UTF-8 pnpm -C web e2e --trace off`(21개), `sibling_overlap.py`가 모두 종료 코드 0이었다.
+- `b62d06ee`(PR 374)는 그 뒤에 합쳤다. 설치 안내, 라이선스 글, 시험 파일 하나가 바뀌어 전체 검증은 다시 돌리지 않았고, `pytest tests/tools/test_deploy_guide.py tests/test_plan_status.py`(44개 통과), `ruff check`, `sibling_overlap.py`를 돌렸다.
 
 ## 셀프 리뷰: 명세 축
 
@@ -74,6 +76,6 @@
 ## 다음
 
 - **dev로 가는 PR의 CI와 봇 리뷰를 확인하고 병합한다.** CI의 `e2e` 잡은 PR에서 처음 돈다.
-- 이 브랜치가 닫은 대기열 항목의 승인 줄에, 열린 PR 374도 회차를 더한다. PR 365는 병합되어(`68156b40`) 이 브랜치에 합쳤고 충돌은 없었다. 이 브랜치는 상태 줄만 고쳤다.
+- 이 브랜치가 닫은 대기열 항목의 승인 줄에 회차를 더한 PR 365와 374는 병합되어 이 브랜치에 합쳤고 충돌은 없었다. 이 브랜치는 상태 줄만 고쳤다.
 - 열린 PR 377(eval-screen 26)이 `evaluation.e2e.ts`의 준비 코드를 새 파일 `evaluation.ts`로 옮기며 같은 `toPass` 수정을 넣었다(그 브랜치의 커밋 `c07155a8`을 읽었다). `evaluation.e2e.ts`의 그 덩어리는 나중에 합치는 쪽에서 충돌하고, PR 377의 것을 두면 수정이 남는다. `group-kb.e2e.ts`와 `mcp.ts`는 그 PR이 고치지 않는다.
 - PR 377도 `cloud-container-no-locale`에 4회차를 적었다. 나중에 합치는 쪽이 자기 것을 5회차로 옮긴다. 그러면 그 항목은 반영할 횟수(다섯 번)에 이른다.
