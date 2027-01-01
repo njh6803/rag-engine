@@ -108,7 +108,7 @@ describe("기준과 견준 문장", () => {
 
   test("기준 실행이 마지막 단계를 재지 않았으면 그 말을 적는다", () => {
     const comparison = aComparison({
-      baseline_stages: ["vector", "keyword", "fused"],
+      baseline_measured_stages: ["vector", "keyword", "fused"],
       stages: { fused: aDelta(0.01, 0.01) },
     });
     expect(comparisonNote(run({ baseline_comparison: comparison }))).toEqual([

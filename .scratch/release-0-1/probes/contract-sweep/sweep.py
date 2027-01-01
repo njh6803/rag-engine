@@ -1,7 +1,7 @@
 """0.1.0에 실려 굳을 형식을 훑을 때 볼 것을 늘 같은 차례로 찍는다.
 
-계약 파일(`openapi.json`)과, 제품이 등록하는 MCP 도구의 입력과 출력을 읽는다. 데이터베이스나 추론
-서버에 닿지 않는다. 찍는 것은 여섯이다.
+계약 파일(`openapi.json`)과, 제품이 등록하는 MCP 도구의 입력과 출력을 읽는다. 데이터베이스,
+Qdrant, 추론 서버에 닿지 않는다. 찍는 것은 여섯이다.
 
 1. 동작, 스키마, 도구의 수
 2. 이름을 모르는 칸을 거절하지 않는 요청 본문, 본문 안쪽에서 아무 이름이나 받는 칸, 주소 뒤에 붙는
@@ -29,6 +29,7 @@ from pydantic import JsonValue, TypeAdapter
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.postgres.engine import create_engine
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.tei import TeiEmbedderPool, TeiRerankerPool
 from rag_engine.app.search import SearchDeps
 from rag_engine.server.read_tools import register_read_tools
@@ -223,6 +224,7 @@ async def tool_schemas() -> list[tuple[str, Json, Json]]:
             embedder_for=TeiEmbedderPool(client, batch_size=1),
             reranker_for=TeiRerankerPool(client, batch_size=1),
             tokenize_keywords=tokenize_keywords,
+            search_copy=QdrantSearchCopy("http://127.0.0.1:1", "sweep", "sweep"),
             candidates=1,
             max_top_k=1,
             timeout_seconds=1,

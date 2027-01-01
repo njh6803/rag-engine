@@ -125,6 +125,7 @@ def test_기준으로_정하면_그_실행이_기준이고_다른_실행에_오�
     assert comparison["baseline_run_id"] == baseline
     assert comparison["baseline_started_at"] == "2026-12-09T08:32:00Z"
     assert comparison["common_query_count"] == 1
+    assert comparison["baseline_measured_stages"] == ["vector", "keyword", "fused"]
     fused = OBJECT.validate_python(OBJECT.validate_python(comparison["stages"])["fused"])
     assert fused["mrr"] == 0.5
     assert comparison["evaluation_set_change"] is None

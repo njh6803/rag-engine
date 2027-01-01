@@ -158,7 +158,7 @@ class BaselineComparisonResponse(BaseModel):
     baseline_run_id: UUID
     baseline_started_at: UtcTime | None = Field(description="기준 실행을 시작한 때(UTC)")
     common_query_count: int = Field(description="함께 든 질의의 수. 0이면 `stages`가 비어 있다")
-    baseline_stages: list[str] = Field(description="기준 실행이 잰 단계")
+    baseline_measured_stages: list[str] = Field(description="기준 실행이 잰 단계")
     stages: dict[str, StageDeltaResponse] = Field(
         description="두 실행이 모두 잰 단계마다의 차이. 최소 점수로 거른 참고 단계 `min_score`의 "
         "차이는 실행 하나를 읽는 응답에만 싣는다"
@@ -175,7 +175,7 @@ class BaselineComparisonResponse(BaseModel):
             baseline_run_id=comparison.baseline_run_id,
             baseline_started_at=comparison.baseline_started_at,
             common_query_count=comparison.common_queries,
-            baseline_stages=list(comparison.baseline_stages),
+            baseline_measured_stages=list(comparison.baseline_stages),
             stages={
                 stage: StageDeltaResponse.of(delta) for stage, delta in comparison.stages.items()
             },

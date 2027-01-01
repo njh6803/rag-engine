@@ -41,7 +41,7 @@ class EvaluationDropResponse(BaseModel):
     )
     hit_at_5: EvaluationAttentionValuesResponse
     mrr: EvaluationAttentionValuesResponse
-    threshold: float = Field(description="그 일정의 알리는 하락 폭")
+    drop_threshold: float = Field(description="그 일정의 알리는 하락 폭")
 
     @staticmethod
     def of(drop: Drop) -> "EvaluationDropResponse":
@@ -50,7 +50,7 @@ class EvaluationDropResponse(BaseModel):
             stage=drop.stage,
             hit_at_5=EvaluationAttentionValuesResponse.of(drop.hit_at_5),
             mrr=EvaluationAttentionValuesResponse.of(drop.mrr),
-            threshold=float(drop.threshold),
+            drop_threshold=float(drop.threshold),
         )
 
 

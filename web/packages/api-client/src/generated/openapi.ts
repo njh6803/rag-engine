@@ -1790,10 +1790,10 @@ export interface components {
        */
       common_query_count: number;
       /**
-       * Baseline Stages
+       * Baseline Measured Stages
        * @description 기준 실행이 잰 단계
        */
-      baseline_stages: string[];
+      baseline_measured_stages: string[];
       /**
        * Stages
        * @description 두 실행이 모두 잰 단계마다의 차이. 최소 점수로 거른 참고 단계 `min_score`의 차이는 실행 하나를 읽는 응답에만 싣는다
@@ -3234,10 +3234,10 @@ export interface components {
       hit_at_5: components["schemas"]["EvaluationAttentionValuesResponse"];
       mrr: components["schemas"]["EvaluationAttentionValuesResponse"];
       /**
-       * Threshold
+       * Drop Threshold
        * @description 그 일정의 알리는 하락 폭
        */
-      threshold: number;
+      drop_threshold: number;
     };
     /**
      * EvaluationFailureResponse

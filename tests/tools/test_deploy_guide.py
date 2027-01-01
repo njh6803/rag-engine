@@ -35,6 +35,7 @@ from tools.release import build_bundle
 
 from rag_engine.adapters.settings import Settings
 from rag_engine.domain.evaluation_csv import CSV_MAX_BYTES
+from rag_engine.domain.media_types import SUPPORTED_EXTENSIONS
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "deploy" / "standalone"
@@ -1944,6 +1945,50 @@ def test_라이선스_글_두_벌은_같고_사실이_아닌_문장이_없다() 
     assert (STANDALONE / "LICENSE").read_text(encoding="utf-8") == text
     assert "저마다의 라이선스를 따릅니다." in text
     assert UNTRUE_LICENSE_SENTENCE not in text
+
+
+# 0.1.0의 소개 글이 드는 파일 형식은 서버가 받는 것과 같아야 한다. 처음 설치하는 운영자가 되는
+# 일과 아직 되지 않는 일을 이 글에서 읽는다(release-0-1 티켓 08). "아직 되지 않는 일" 문단은 받지
+# 않는 형식을 부르므로 빼고 본다. 아래 이름에 없는 형식은 이 시험이 보지 못한다.
+INTRO = REPO / "docs" / "release-notes" / "intro" / "0.1.0.md"
+INTRO_NOT_YET: Final = "**아직 되지 않는 일"
+DOCUMENT_FORMAT_NAME: Final = re.compile(
+    r"(?<![A-Za-z])(?:PDF|DOCX|DOC|HWPX|HWP|XLSX|XLS|PPTX|PPT|TXT|HTML|ODT|RTF)(?![A-Za-z])"
+)
+
+
+def _intro_format_problems(text: str) -> list[str]:
+    paragraphs = text.split("\n\n")
+    not_yet = [one for one in paragraphs if one.startswith(INTRO_NOT_YET)]
+    if len(not_yet) != 1:
+        return [f"'{INTRO_NOT_YET}'로 시작하는 문단이 하나가 아니다: {len(not_yet)}개"]
+    named = {
+        name
+        for one in paragraphs
+        if one not in not_yet
+        for name in DOCUMENT_FORMAT_NAME.findall(one)
+    }
+    accepted = {extension.removeprefix(".").upper() for extension in SUPPORTED_EXTENSIONS}
+    return [f"서버가 받는데 소개 글에 없다: {name}" for name in sorted(accepted - named)] + [
+        f"서버가 받지 않는데 소개 글이 든다: {name}" for name in sorted(named - accepted)
+    ]
+
+
+def test_이_저장소의_소개_글이_드는_파일_형식은_서버가_받는_형식과_같다() -> None:
+    assert _intro_format_problems(INTRO.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("PDF, DOCX를 받습니다.\n\n**아직 되지 않는 일.** HWP는 안 됩니다.", "없다: HWPX"),
+        ("PDF, DOCX, HWPX, XLSX를 받습니다.\n\n**아직 되지 않는 일.** HWP.", "든다: XLSX"),
+        ("PDF, DOCX, HWPX, HWP를 받습니다.\n\n**아직 되지 않는 일.** 없습니다.", "든다: HWP"),
+        ("PDF, DOCX, HWPX를 받습니다.", "하나가 아니다"),
+    ],
+)
+def test_파일_형식이_어긋난_소개_글을_잡는다(text: str, expected: str) -> None:
+    assert any(expected in problem for problem in _intro_format_problems(text))
 
 
 def test_배포_파일_묶음의_맨_위에_저장소의_라이선스_파일이_그대로_든다(tmp_path: Path) -> None:
