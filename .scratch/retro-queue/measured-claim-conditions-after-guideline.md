@@ -14,4 +14,6 @@ harness wait-ci-names-review-limit에서도 한 번 있었다(59회차, 2026-12-
 
 harness judge-takeover-test-claims-right-job에서도 한 번 있었다(62회차, 2027-01-01, 일지 2027-01-01-0111-judge-takeover-test.md. 티켓이 비슷한 시험 셋이 안전한 까닭을 한 시험에는 맞지 않게 적고 손 확인의 명령을 빠뜨려 셀프 리뷰 두 축이 잡았다). 승인 줄 대신 여기에 적는다.
 
+release-0-1 05에서도 한 번 있었다(63회차, 2027-01-01, 일지 2027-01-01-0222-05-license-text-and-image-compare-command.md. 설치 안내에 잰 범위를 "만"으로 닫아 적고 한 가지로 바꿔 본 결과를 넓게 적어 셀프 리뷰가 잡았다). 승인 줄 대신 여기에 적는다.
+
 release-0-1 07에서도 한 번 있었다(64회차, 2027-01-01, 일지 2027-01-01-0058-release-0-1-07-backup-test-compares-every-table.md. 일지에 잰 값 넷을 친 명령 없이 적어 셀프 리뷰 표준 축이 잡았다). 승인 줄 대신 여기에 적는다.
