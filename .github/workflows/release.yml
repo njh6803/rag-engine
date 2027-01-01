@@ -64,9 +64,10 @@ jobs:
     # 합이 135분이다. 단독 compose 시험에 진단 묶음의 장면 일곱(diag-bundle 15)이 더해져 ci.yml 의 standalone 잡과 같이 10분을
     # 얹은 145분이라 150분으로 둔다(장면 일곱은 개발 PC 에서 손으로 본 2분 34초에 정리 21초이고 티켓 Comments 에 있다. 러너에서 몇 배
     # 걸릴지는 재지 않은 어림이다). API 포트를 옮겨 닫는 장면(api-port-and-reader-token 04, 클라우드 컨테이너에서 35초였고 근거는
-    # ci.yml의 standalone 잡 주석)의 몫으로 2분을 더 얹은 147분도 150분 안이다.
+    # ci.yml의 standalone 잡 주석)의 몫으로 2분을 더 얹으면 147분이다. 검색 사본의 장면(qdrant-search 24, 클라우드
+    # 컨테이너에서 합쳐 2분 23초였고 근거는 ci.yml의 같은 주석)의 몫으로 10분을 더 얹은 157분이라 160분으로 둔다.
     # agent-os 의 짓는 잡 30분을 옮기지 않았다. 1800초의 기다림보다 잡이 먼저 끝난다.
-    timeout-minutes: 150
+    timeout-minutes: 160
     environment: release
     env:
       PYTHONUTF8: "1"

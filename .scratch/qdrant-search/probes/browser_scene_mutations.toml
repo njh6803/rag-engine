@@ -1,0 +1,35 @@
+# qdrant-search 티켓 24의 브라우저 장면 둘이 제품의 결함을 잡는지 보는 변이 표. 구현 뒤에 써서 빨강을 본
+# 적이 없는 장면이라, 장면이 보는 제품 코드를 하나씩 망가뜨린다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant(`compose.test.yml`),
+# `web/`의 의존성과 Chromium이 필요하다). 변이 하나에 2~3분 걸린다.
+
+[runner.e2e]
+command = ["pnpm", "--filter", "@rag-engine/admin", "exec", "playwright", "test"]
+cwd = "web"
+judge = "playwright"
+
+[[mutation]]
+name = "대시보드가 Qdrant의 멈춤을 알리지 않는다"
+runner = "e2e"
+tests = ["e2e/qdrant.e2e.ts", "-g", "Qdrant 에 닿지 못하면"]
+expect = "red"
+expect_output = ["Qdrant에 닿지 못해 검색이 멈췄습니다"]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_dashboard_api.py"
+old = "return QdrantStatus.OK if found.block is None else QdrantStatus(found.block.value)"
+new = "return QdrantStatus.OK"
+
+[[mutation]]
+name = "모두 다시 수집이 아무 문서도 다시 걸지 않는다"
+runner = "e2e"
+tests = ["e2e/qdrant.e2e.ts", "-g", "재색인에서 문서 하나가 실패하면"]
+expect = "red"
+expect_output = ["다시 수집합니다"]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reingest_failed_documents.py"
+old = "        for document in documents:\n            source = sources.get(document.source_id)"
+new = "        for document in documents[:0]:\n            source = sources.get(document.source_id)"
