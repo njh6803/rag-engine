@@ -1,8 +1,8 @@
 # release-0-1 프로브
 
-release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 근거로 삼으려고 돌린 스크립트와 그 출력이다. 프로브는 여섯이고 모두 명세 세션이 2026-12-31에 짓고 돌렸다. 표의 끝 두 줄은 티켓 04가 더했다.
+release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 근거로 삼으려고 돌린 스크립트와 그 출력이다. 프로브는 여섯이고 모두 명세 세션이 2026-12-31에 짓고 돌렸다. 표의 끝 세 줄은 티켓이 더했다(앞의 둘은 티켓 04, 마지막은 티켓 03).
 
-**돌린 기계.** 이 문단은 표의 끝 두 줄을 뺀 것의 이야기다(끝 두 줄의 기계와 커밋은 그 줄과 그 일지가 적는다). 개발 PC 하나다. 처리 장치는 AMD Ryzen 7 3700X(코어 8개, 스레드 16개), 메모리 32GB, Windows 10이고, Docker Desktop의 Docker Engine은 29.9.2다(리눅스 쪽에 준 메모리는 약 15.6GiB). 표에서 "컨테이너"라고 적은 것도 이 PC의 Docker Desktop이 띄운 리눅스 컨테이너다. 실제 리눅스 서버에서 돌린 것은 하나도 없다. 제품의 코드는 저장소 커밋 `65c91d5f`의 것을 불렀다. `unknown-form-fields`만 커밋 `bdc287cc`에서 넓혀 다시 돌렸다. `image-id-by-store`는 제품의 코드와 이미지를 쓰지 않는다.
+**돌린 기계.** 이 문단은 표의 끝 세 줄을 뺀 것의 이야기다(끝 세 줄의 기계와 커밋은 그 줄과 그 일지가 적는다). 개발 PC 하나다. 처리 장치는 AMD Ryzen 7 3700X(코어 8개, 스레드 16개), 메모리 32GB, Windows 10이고, Docker Desktop의 Docker Engine은 29.9.2다(리눅스 쪽에 준 메모리는 약 15.6GiB). 표에서 "컨테이너"라고 적은 것도 이 PC의 Docker Desktop이 띄운 리눅스 컨테이너다. 실제 리눅스 서버에서 돌린 것은 하나도 없다. 제품의 코드는 저장소 커밋 `65c91d5f`의 것을 불렀다. `unknown-form-fields`만 커밋 `bdc287cc`에서 넓혀 다시 돌렸다. `image-id-by-store`는 제품의 코드와 이미지를 쓰지 않는다.
 
 | 프로브 | 무엇을 재는지 | 어디가 근거로 드는지 | 다시 돌 때 필요한 것 | 잰 버전 |
 |---|---|---|---|---|
@@ -14,6 +14,7 @@ release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 
 | `image-id-by-store/run.py`(출력 `image-id-by-store/run_out.txt`) | 이미지를 두는 방식(저장소)이 다른 Docker 사이로 이미지를 옮기면, 설치 안내 "폐쇄망 설치"의 ID 견주기가 맞게 옮긴 이미지를 다르다고 하는지. 새로 깐 29.9.2, 새로 깐 28.3.3, 옛 저장소를 쓰게 한 29.9.2가 서로 담고 싣는 아홉 짝에서 ID, 파일 층의 목록, 실행 설정을 저마다 견준다. 이름은 같고 내용이 다른 이미지로 바꿔 놓고도 견준다. 이름을 다시 붙이지 않고 digest로 담은 이미지를 실은 뒤에 그 이름으로 찾을 수 있는지도 본다 | 명세 "옮긴 이미지를 견주는 명령" | 높은 권한(privileged)의 컨테이너를 띄울 수 있는 Docker와 인터넷. Docker Hub의 공식 이미지 셋을 받는다(`docker:29.9.2-dind` 약 122MB, `docker:28.3.3-dind` 약 148MB, 띄운 엔진 안에서 `alpine` 약 4MB). 5분 안팎 | Docker Engine 29.9.2와 28.3.3(출력 2, 5, 8행), `alpine` 3.25.1(출력 3~4행) |
 | `reindex-start/leftover.py`를 고치기 전과 뒤의 코드로 다시 돌린 것(출력 `reindex-start/leftover_cloud_before_out.txt`, `reindex-start/leftover_cloud_after_out.txt`, `reindex-start/leftover_cloud_300k_before_out.txt`, `reindex-start/leftover_cloud_300k_after_out.txt`) | 재색인 시작이 치우는 시간을 5초로 묶기 전(커밋 `6ade61f5`)과 뒤(커밋 `81badca8`)에, 조각 100,000개와 300,000개(`--chunks-per-document 30`)가 남은 채 시작에 걸리는 시간과 끝난 뒤 남은 조각. 저마다 한 번 | 티켓 04의 `## Comments` | 위의 것에 더해 서버 이미지. 클라우드 컨테이너(리눅스, 처리 장치 4개, 메모리 약 15GiB. `nproc`, `free -g`로 손으로 봤다)에서 돌렸다. 서버 이미지는 `deploy/images/Dockerfile`의 `server` 대상에 그 컨테이너의 프록시 인증서와 HTTPS apt 주소를 더해 지었고, 제품의 코드는 체크아웃의 `src`를 얹어 돌렸다 | Docker 29.10.2, PostgreSQL `pgvector/pgvector:0.8.7-pg18-trixie`, Qdrant 1.20.0(각 출력의 "0. 환경") |
 | `reindex_time_limit_mutations.toml` | 티켓 04의 시험이 치우는 시간의 한도를 재는지 | 티켓 04의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 04의 코드 |
+| `upload_cut_mutations.toml` | 티켓 03의 시험이 끊는 자리의 경계, 거는 범위, 권한 확인, 답의 형식을 재는지 | 티켓 03의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 03의 코드 |
 
 이 폴더의 `backup_compare_mutations.toml`은 프로브가 아니라 티켓 07의 변이 표다. 백업 시험이 빠진 표를 정말 잡는지 `uv run python tools/mutate.py <표>`로 본다(테스트 PostgreSQL과 Qdrant가 필요하다).
 
