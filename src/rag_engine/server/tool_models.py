@@ -39,9 +39,10 @@ def _to_utc(value: datetime) -> datetime:
 type UtcDatetime = Annotated[AwareDatetime, AfterValidator(_to_utc)]
 
 _VERSION_DESCRIPTION: Final = (
-    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 다만 정식 "
-    "릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 버전을 "
-    "올리지 않고 지우거나 뜻을 바꾼다"
+    "이 결과 형식의 버전(semver). 칸을 더하면 minor, 지우거나 뜻을 바꾸면 major다. 조각의 종류나 "
+    "오류의 코드처럼 정해진 낱말만 오는 칸에 낱말을 더할 때도 minor다. 있던 낱말을 지우거나 뜻을 "
+    "바꾸면 major다. 다만 정식 릴리스에 아직 실리지 않은 칸은, 정식 릴리스에 실린 호출이 받던 "
+    "결과를 바꾸지 않는 한 버전을 올리지 않고 지우거나 뜻을 바꾼다"
 )
 
 
@@ -54,7 +55,9 @@ class SearchLocation(BaseModel):
     section: list[str] = Field(
         description="절 경로의 제목 글을 바깥에서 안쪽 순으로 담는다. 절이 없으면 빈 배열"
     )
-    block_kind: BlockKind = Field(description="첫 블록의 종류")
+    block_kind: BlockKind = Field(
+        description="첫 블록의 종류. 낱말이 늘 수 있으니 모르는 낱말은 오류로 다루지 말고 넘긴다"
+    )
     block_range: tuple[int, int] = Field(
         description="조각이 덮은 블록 순번의 [처음, 끝]. 0부터이고 양 끝을 포함한다"
     )

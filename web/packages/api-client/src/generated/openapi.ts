@@ -1865,11 +1865,35 @@ export interface components {
     /** Body_ingest_document */
     Body_ingest_document: {
       /**
+       * Key
+       * @description 원천 안의 문서 키. 없으면 파일 이름이다
+       */
+      key?: string | null;
+      /** @description 문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다 */
+      source?: components["schemas"]["SourceName"] | null;
+      /**
+       * Group
+       * @description 그룹의 UUID. 없으면 기본 그룹이다
+       */
+      group?: string | null;
+      /**
+       * Metadata
+       * @description 문서의 메타데이터(JSON 객체 문자열로 받는다)
+       */
+      metadata?: {
+        [key: string]: components["schemas"]["JsonValue"];
+      };
+      /**
+       * Updated At
+       * @description 문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다
+       */
+      updated_at?: string | null;
+      /**
        * File
        * @description 문서 파일(PDF, DOCX, HWPX)
        */
       file: Blob;
-    } & components["schemas"]["IngestFields"];
+    };
     /**
      * BuildProgressResponse
      * @description 만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 색인 상태가 성공이어도 검색
@@ -4588,36 +4612,6 @@ export interface components {
      */
     IngestAction: "created" | "updated" | "unchanged" | "restored" | "requeued";
     /**
-     * IngestFields
-     * @description `POST /api/v1/ingest/documents`의 폼 칸(파일 제외).
-     */
-    IngestFields: {
-      /**
-       * Key
-       * @description 원천 안의 문서 키. 없으면 파일 이름이다
-       */
-      key?: string | null;
-      /** @description 문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다 */
-      source?: components["schemas"]["SourceName"] | null;
-      /**
-       * Group
-       * @description 그룹의 UUID. 없으면 기본 그룹이다
-       */
-      group?: string | null;
-      /**
-       * Metadata
-       * @description 문서의 메타데이터(JSON 객체 문자열로 받는다)
-       */
-      metadata?: {
-        [key: string]: components["schemas"]["JsonValue"];
-      };
-      /**
-       * Updated At
-       * @description 문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다
-       */
-      updated_at?: string | null;
-    };
-    /**
      * IngestResponse
      * @description 수집 응답. `job_id`는 작업이 없으면 null이다.
      *
@@ -5886,7 +5880,7 @@ export interface components {
        * @description 절 경로의 제목 글을 바깥에서 안쪽 순으로 담는다. 절이 없으면 빈 배열
        */
       section: string[];
-      /** @description 첫 블록의 종류 */
+      /** @description 첫 블록의 종류. 낱말이 늘 수 있으니 모르는 낱말은 오류로 다루지 말고 넘긴다 */
       block_kind: components["schemas"]["BlockKind"];
       /**
        * Block Range
@@ -6912,6 +6906,15 @@ export interface operations {
           "application/json": components["schemas"]["TokenListResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   create_token: {
@@ -7023,6 +7026,15 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   log_out: {
@@ -7040,6 +7052,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
       };
     };
   };
@@ -7141,6 +7162,15 @@ export interface operations {
           "application/json": components["schemas"]["MeResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   get_setup: {
@@ -7161,6 +7191,15 @@ export interface operations {
           "application/json": components["schemas"]["SetupResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   list_accounts: {
@@ -7179,6 +7218,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AccountListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -7546,6 +7594,15 @@ export interface operations {
           "application/json": components["schemas"]["GroupListResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   create_group: {
@@ -7749,6 +7806,15 @@ export interface operations {
           "application/json": components["schemas"]["DashboardResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   list_backups: {
@@ -7812,6 +7878,15 @@ export interface operations {
           "application/problem+json": components["schemas"]["ProblemDetails"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   get_backup_status: {
@@ -7830,6 +7905,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BackupStatusResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -7898,6 +7982,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["BackupScheduleListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -8791,6 +8884,15 @@ export interface operations {
           "application/json": components["schemas"]["EvaluationOptionsResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   list_evaluation_runs: {
@@ -9419,6 +9521,15 @@ export interface operations {
           "application/json": components["schemas"]["EvaluationPairListResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   get_evaluation_pair: {
@@ -9709,6 +9820,15 @@ export interface operations {
           "application/json": components["schemas"]["EvaluationAttentionListResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   get_release_info: {
@@ -9729,6 +9849,15 @@ export interface operations {
           "application/json": components["schemas"]["ReleaseInfoResponse"];
         };
       };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
+        };
+      };
     };
   };
   list_diagnostic_bundles: {
@@ -9747,6 +9876,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["DiagnosticBundleListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
       /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`) */
@@ -9785,6 +9923,15 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
       /** @description 묶음 폴더가 없거나 쓸 수 없다(`diagnostic_folder_unavailable`)거나 폴더를 확인한 뒤 묶음을 쓰지 못했다(`diagnostic_bundle_write_failed`) */
@@ -10120,6 +10267,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["FailedDocumentsReingestedResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };
@@ -10895,6 +11051,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["KnowledgeBaseListResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ValidationProblem"];
         };
       };
     };

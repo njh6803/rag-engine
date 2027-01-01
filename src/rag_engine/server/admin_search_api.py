@@ -50,7 +50,7 @@ class SearchTestRequest(BaseModel):
     시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
     지식베이스의 기본값을 따른다."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(min_length=1, description="찾을 질문. 저장하지도 로그에 남기지도 않는다")
     knowledge_base: UUID = Field(description="찾을 지식베이스의 UUID")
