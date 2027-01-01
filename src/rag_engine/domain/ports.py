@@ -849,8 +849,8 @@ class VectorIndex(Protocol):
     async def count_fill_chunks(
         self, index_version_ids: Collection[UUID]
     ) -> dict[UUID, FillChunks]:
-        """버전마다의 조각 수와, 채우기가 남긴 표시가 있는 문서의 조각 수. 조각이 없는 버전은
-        결과에 없다."""
+        """버전마다의 조각 수와, 반영 대기 표시가 있는 문서의 조각 수. 채우기가 남긴 표시인지
+        가리지 않는다. 조각이 없는 버전은 결과에 없다."""
         ...
 
     async def list_copy_ids(self) -> frozenset[UUID]:

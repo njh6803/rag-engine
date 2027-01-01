@@ -1023,7 +1023,6 @@ class PostgresVectorIndex:
         left = sa.and_(
             marks.c.document_id == chunks.c.document_id,
             marks.c.index_version_id == chunks.c.index_version_id,
-            marks.c.left_by_filling,
         )
         rows = await self._connection.execute(
             sa.select(
@@ -1111,14 +1110,17 @@ class PostgresVectorIndex:
                 sa.select(copies).where(copies.c.index_version_id == index_version_id)
             )
         ).one_or_none()
-        filling = sa.select(marks.c.document_id).where(
-            marks.c.index_version_id == index_version_id, marks.c.left_by_filling
+        unreflected = sa.select(marks.c.document_id).where(
+            marks.c.index_version_id == index_version_id
         )
+        # 다 채운 사본에서는 채우기가 남긴 표시만 뺀다. 그 뒤의 색인이 남긴 표시로 수가 줄지 않는다.
+        if row is not None and row.filled_at is not None:
+            unreflected = unreflected.where(marks.c.left_by_filling)
         counted = (
             await self._connection.execute(
                 sa.select(
                     sa.func.count().label("chunks"),
-                    sa.func.count().filter(chunks.c.document_id.in_(filling)).label("unfilled"),
+                    sa.func.count().filter(chunks.c.document_id.in_(unreflected)).label("unfilled"),
                 )
                 .select_from(chunks)
                 .where(chunks.c.index_version_id == index_version_id)
