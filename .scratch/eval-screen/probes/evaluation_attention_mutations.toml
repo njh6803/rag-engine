@@ -143,9 +143,9 @@ expect_output = ["Right contains 2 more items, first extra item:"]
 
 [[mutation.edit]]
 file = "src/rag_engine/server/admin_dashboard_api.py"
-old = '''            await list_evaluation_attention(unit_of_work),
+old = '''            attention = await list_evaluation_attention(unit_of_work)
 '''
-new = '''            [],
+new = '''            attention = []
 '''
 
 [[mutation]]

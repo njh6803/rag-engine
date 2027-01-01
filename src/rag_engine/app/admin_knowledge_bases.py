@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from uuid import UUID
 
+from rag_engine.app.copy_progress import measure_version_copies
 from rag_engine.domain.entities import (
     Group,
     IndexElements,
@@ -24,7 +25,7 @@ from rag_engine.domain.entities import (
 from rag_engine.domain.errors import ErrorCode, RequestError
 from rag_engine.domain.evaluation_runs import DeletionImpact, RunOwner
 from rag_engine.domain.ports import ComputeIndexElements, Transaction, UnitOfWork
-from rag_engine.domain.search_copy import CopyVersionReport
+from rag_engine.domain.search_copy import CopyProgress, CopyVersionReport
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,12 +94,14 @@ class KnowledgeBaseReport:
 @dataclass(frozen=True, slots=True)
 class KnowledgeBaseDetail:
     """목록의 칸에 모든 색인 버전(물러난 버전 포함, 최근 순)과 삭제 확인 창이 쓰는 것,
-    `reindex_misses`(현재 버전의 목록에 있고 지금도 실패인 문서의 수)를 더한 것."""
+    `reindex_misses`(현재 버전의 목록에 있고 지금도 실패인 문서의 수)와 `copy_progress`(현재 버전
+    검색 사본의 진행. 현재 버전이 없으면 `None`)를 더한 것."""
 
     report: KnowledgeBaseReport
     versions: tuple[IndexVersion, ...]
     deletion: DeletionImpact
     reindex_misses: ReindexMisses
+    copy_progress: CopyProgress | None
 
 
 async def list_knowledge_base_reports(
@@ -160,10 +163,27 @@ async def get_knowledge_base_detail(
                 else await transaction.index.count_reindex_misses(report.current.id)
             ),
             versions=versions,
+            copy_progress=await _current_copy(transaction, report.current),
             deletion=await transaction.evaluation_runs.deletion_impact(
                 RunOwner(knowledge_base_id=knowledge_base.id)
             ),
         )
+
+
+async def _current_copy(
+    transaction: Transaction, current: IndexVersion | None
+) -> CopyProgress | None:
+    if current is None:
+        return None
+    targets = [
+        target
+        for target in await transaction.index.list_copy_targets()
+        if target.index_version_id == current.id
+    ]
+    copies = await measure_version_copies(transaction, targets)
+    # 현재 버전을 읽은 뒤에 그 버전이 물러나면 살아 있는 버전의 목록에 없다.
+    copy = copies.get(current.id)
+    return None if copy is None else copy.progress
 
 
 async def _report(
