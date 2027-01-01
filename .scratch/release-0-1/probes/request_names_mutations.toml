@@ -1,0 +1,78 @@
+# release-0-1 01(이름을 잘못 적은 요청을 거절한다)의 시험 가운데 구현 전부터 초록이었던 것과, 빨강을 다른
+# 까닭으로만 본 것의 변이. 지나가야 할 요청(빈 본문, 설명을 비운 CSV, 여러 번 적게 되어 있는 이름)을
+# 거절하게 바꾸거나 권한 판정 뒤에 두는 차례를 뒤집어, 시험이 빨개지는지 본다.
+# 실행(테스트 DB와 Qdrant의 주소를 환경 변수로 준 뒤):
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/release-0-1/probes/request_names_mutations.toml
+
+[[mutation]]
+name = "빈 본문도 내용이 있다고 본다"
+tests = ["tests/server/test_request_names.py", "-k", "빈_본문"]
+expect = "red"
+expect_output = ['"loc":["body"],"type":"extra_forbidden"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/request_names.py"
+old = '''                return True
+    return False
+'''
+new = '''                return True
+    return True
+'''
+
+[[mutation]]
+name = "빈 글 거절을 모든 폼에 건다"
+tests = ["tests/server/test_request_names.py", "-k", "설명을_비운"]
+expect = "red"
+expect_output = ['"type":"empty"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/request_names.py"
+old = '''    if issubclass(model, IngestFields):
+        refusals += [
+            _refusal("empty", ("body", name), "Input should not be empty")
+            for name in IngestFields.model_fields
+'''
+new = '''    if issubclass(model, BaseModel):
+        refusals += [
+            _refusal("empty", ("body", name), "Input should not be empty")
+            for name in model.model_fields
+'''
+
+[[mutation]]
+name = "이름 검사를 권한 검사 앞에 둔다"
+tests = ["tests/server/test_request_names.py", "-k", "권한_판정"]
+expect = "red"
+expect_output = ['"code":"validation_error"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/app.py"
+old = '''    guard = [Depends(check_permission), Depends(check_request_names)]
+'''
+new = '''    guard = [Depends(check_request_names), Depends(check_permission)]
+'''
+
+[[mutation]]
+name = "여러 번 적게 되어 있는 이름도 한 번만 받는다"
+tests = ["tests/server/test_request_names.py", "-k", "여러_번_적게"]
+expect = "red"
+expect_output = ['"loc":["query","overall_status"],"type":"repeated"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/request_names.py"
+old = '''    return origin in (list, set, frozenset, tuple)
+'''
+new = '''    return False
+'''
+
+[[mutation]]
+name = "주소 뒤의 받는 이름을 하나도 읽지 않는다"
+tests = ["tests/server/test_request_names.py", "-k", "계약에_적힌"]
+expect = "red"
+expect_output = ["(['query', 'key'], 'extra_forbidden')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/request_names.py"
+old = '''        if isinstance(field.field_info, params.Query)
+'''
+new = '''        if False
+'''

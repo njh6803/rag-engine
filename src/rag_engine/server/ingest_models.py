@@ -2,14 +2,15 @@
 
 칸을 더하는 것은 같은 버전이고 칸을 지우거나 뜻을 바꾸면 `v2`다. 다만 정식 릴리스에 아직 실리지
 않은 칸은, 정식 릴리스에 실린 호출이 받던 결과를 바꾸지 않는 한 `v1` 그대로 지우거나 뜻을 바꾼다
-(원칙 VII, ADR 0031). 요청은 multipart이고 파일 `file`은 경로 처리기가 받는다. 아래 `IngestFields`는
-나머지 폼 칸이다.
+(원칙 VII, ADR 0031). 요청은 multipart다. `IngestFields`가 글 칸이고, 경로는 파일 `file`을 더한
+`Body_ingest_document` 하나로 받는다. 폼 전체를 한 모델로 받아야 모르는 칸을 거절할 수 있다.
 """
 
 import math
 from typing import Annotated, Final
 from uuid import UUID
 
+from fastapi import UploadFile
 from pydantic import (
     AfterValidator,
     AwareDatetime,
@@ -108,6 +109,14 @@ class IngestFields(BaseModel):
         if value is not None and _NUL in value:
             raise ValueError("NUL 문자(\\u0000)를 담을 수 없다")
         return value
+
+
+# 이 이름은 계약 파일의 스키마 이름이 된다. 파일과 글 칸을 따로 받던 때에 FastAPI가 짓던 이름을
+# 그대로 둔다(화면의 API 코드와 계약 파일로 코드를 만든 프로그램이 그 이름을 쓴다).
+class Body_ingest_document(IngestFields):
+    model_config = ConfigDict(extra="forbid")
+
+    file: UploadFile = Field(description="문서 파일(PDF, DOCX, HWPX)")
 
 
 class IngestResponse(BaseModel):

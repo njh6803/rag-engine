@@ -22,7 +22,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Response, UploadFile
+from fastapi import APIRouter, Form, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.evaluation_csv import (
@@ -106,6 +106,26 @@ class CreateEvaluationSetRequest(BaseModel):
 
     name: Annotated[str, Field(description=_NAME_DESCRIPTION)]
     description: Annotated[str, Field(description="세트의 설명. 500자 이하이고 비어도 된다")] = ""
+
+
+# 아래 두 폼 모델의 이름은 계약 파일의 스키마 이름이 된다. 파일과 글 칸을 따로 받던 때에 FastAPI가
+# 짓던 이름을 그대로 둔다(화면의 API 코드와 계약 파일로 코드를 만든 프로그램이 그 이름을 쓴다).
+class Body_import_evaluation_set(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: UploadFile = Field(description=_FILE_DESCRIPTION)
+    name: str = Field(description=_NAME_DESCRIPTION)
+    description: str = Field(default="", description="세트의 설명. 500자 이하이고 비어도 된다")
+
+
+class Body_import_evaluation_queries(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: UploadFile = Field(description=_FILE_DESCRIPTION)
+    mode: ImportMode = Field(
+        description="`replace`면 지금 질의를 모두 삭제하고 파일의 질의를 넣는다. "
+        "`append`면 뒤에 더하고 같은 질의가 있어도 합치지 않는다"
+    )
 
 
 class UpdateEvaluationSetRequest(BaseModel):
@@ -387,18 +407,14 @@ def build_admin_evaluation_set_router(
         operation_id="import_evaluation_set",
     )
     async def import_set(
-        file: Annotated[UploadFile, File(description=_FILE_DESCRIPTION)],
-        name: Annotated[str, Form(description=_NAME_DESCRIPTION)],
-        description: Annotated[
-            str, Form(description="세트의 설명. 500자 이하이고 비어도 된다")
-        ] = "",
+        form: Annotated[Body_import_evaluation_set, Form(media_type="multipart/form-data")],
     ) -> EvaluationSetImportResponse:
         imported = await import_evaluation_set(
             unit_of_work,
             estimate_style,
-            name=name,
-            description=description,
-            data=await _read_upload(file),
+            name=form.name,
+            description=form.description,
+            data=await _read_upload(form.file),
             max_queries=max_queries,
             now=clock(),
         )
@@ -411,21 +427,14 @@ def build_admin_evaluation_set_router(
     )
     async def import_queries(
         set_id: UUID,
-        file: Annotated[UploadFile, File(description=_FILE_DESCRIPTION)],
-        mode: Annotated[
-            ImportMode,
-            Form(
-                description="`replace`면 지금 질의를 모두 삭제하고 파일의 질의를 넣는다. "
-                "`append`면 뒤에 더하고 같은 질의가 있어도 합치지 않는다"
-            ),
-        ],
+        form: Annotated[Body_import_evaluation_queries, Form(media_type="multipart/form-data")],
     ) -> EvaluationSetImportResponse:
         imported = await import_evaluation_queries(
             unit_of_work,
             estimate_style,
             set_id,
-            mode=mode,
-            data=await _read_upload(file),
+            mode=form.mode,
+            data=await _read_upload(form.file),
             max_queries=max_queries,
             now=clock(),
         )

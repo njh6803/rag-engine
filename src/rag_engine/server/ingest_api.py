@@ -11,7 +11,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Form, Query, Request, Response
 
 from rag_engine.app.delete_document import delete_document
 from rag_engine.app.ingest import (
@@ -22,7 +22,11 @@ from rag_engine.app.ingest import (
 from rag_engine.domain.entities import IngestAction
 from rag_engine.domain.ports import BlobStore, UnitOfWork
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.ingest_models import DocumentKey, IngestFields, IngestResponse
+from rag_engine.server.ingest_models import (
+    Body_ingest_document,
+    DocumentKey,
+    IngestResponse,
+)
 from rag_engine.server.problems import ProblemDetails
 from rag_engine.server.request_context import request_id_of
 from rag_engine.server.source_name import SourceName
@@ -74,9 +78,9 @@ def build_ingest_router(
     async def ingest(
         request: Request,
         response: Response,
-        file: Annotated[UploadFile, File(description="문서 파일(PDF, DOCX, HWPX)")],
-        fields: Annotated[IngestFields, Form()],
+        fields: Annotated[Body_ingest_document, Form(media_type="multipart/form-data")],
     ) -> IngestResponse:
+        file = fields.file
         if file.size is not None:
             ensure_within_upload_limit(file.size, max_upload_bytes)
         result = await ingest_document(
