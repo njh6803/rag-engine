@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.accounts import (
     AccountView,
@@ -67,6 +67,8 @@ _CREATE_PROBLEMS: dict[int | str, dict[str, object]] = {
 
 
 class CreateAccountRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(
         min_length=1,
         max_length=32,
@@ -75,6 +77,8 @@ class CreateAccountRequest(BaseModel):
 
 
 class SetAccountActiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     active: bool = Field(description="참이면 활성으로 되돌리고 거짓이면 비활성으로 바꾼다")
 
 

@@ -12,7 +12,7 @@
 import ipaddress
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from rag_engine.app.login import LoggedIn, log_in, log_out, needs_first_account, refresh_login
 from rag_engine.app.passwords import change_my_password, set_password_by_link
@@ -46,6 +46,8 @@ _CHANGE_PASSWORD_PROBLEMS: dict[int | str, dict[str, object]] = {
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(
         min_length=1, max_length=32, description="계정 이름. 영문 대문자는 소문자로 본다"
     )
@@ -53,6 +55,8 @@ class LoginRequest(BaseModel):
 
 
 class SetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     token: str = Field(
         min_length=1, max_length=256, description="비밀번호 링크의 토큰(주소의 `#` 뒤)"
     )
@@ -60,6 +64,8 @@ class SetPasswordRequest(BaseModel):
 
 
 class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     current_password: str = Field(min_length=1, max_length=1024, description="지금 비밀번호")
     new_password: str = Field(min_length=1, max_length=1024, description="새 비밀번호")
 
