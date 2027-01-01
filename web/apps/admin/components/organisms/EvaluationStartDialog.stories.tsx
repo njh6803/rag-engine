@@ -1,6 +1,6 @@
 // 평가 시작 창의 견본(보드 start, start-locked). 창은 값을 props 로만 받으므로 견본은 값을 고정해 그린다. 처음 모습, 리랭커를
-// 쓰지 않는 지식베이스를 고른 모습, 리랭커 서버가 없고 재색인 중인 모습, 이 짝의 평가가 이미 도는 모습이다. 보드
-// start-locked 의 판정 칸은 판정의 티켓이 더한다.
+// 쓰지 않는 지식베이스를 고른 모습, 리랭커 서버가 없고 재색인 중인 모습, 이 짝의 평가가 이미 도는 모습, 내보내기를 허용하지
+// 않아 판정 칸이 잠긴 모습(보드 start-locked)이다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import { coverageOf } from "../../testing/evaluations";
@@ -39,6 +39,9 @@ const meta = {
     rerankerInstalled: true,
     rerank: true,
     onRerank: fn(),
+    judgeLock: null,
+    judge: false,
+    onJudge: fn(),
     queue: {
       title: "앞에 평가가 2건 있습니다",
       body: "작업자마다 평가를 한 번에 하나씩 돌립니다. 지금 도는 1건과 기다리는 1건 다음에 시작합니다.",
@@ -77,6 +80,22 @@ export const RerankerUnused: Story = {
     await expect(
       within(canvasElement).getByText(/이 지식베이스는 리랭커를 쓰지 않아 처음 값이 꺼짐입니다/u),
     ).toBeTruthy();
+  },
+};
+
+/** 내보내기를 허용하지 않아 판정 칸이 잠겼다(보드 start-locked). */
+export const JudgeLocked: Story = {
+  args: {
+    knowledgeBaseId: aKnowledgeBaseId("영업 지원"),
+    rerank: false,
+    judgeLock: "not_allowed",
+    queue: null,
+    lastDuration: null,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("checkbox", { name: "끝나면 LLM으로 판정하기" }),
+    ).toBeDisabled();
   },
 };
 

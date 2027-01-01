@@ -1,8 +1,8 @@
 "use client";
 
-// 평가 일정의 생성 창과 수정 창(eval-screen 명세 "일정과 알림"과 "화면", 그려 둔 보드 sched-new, sched, 티켓 20). 생성 창은
-// 일정, 리랭크까지 잴지, 알리는 하락 폭을 고른다. 수정 창은 여기에 켜고 끄는 스위치와 "일정 삭제"를 더한다. 평가 세트와
-// 지식베이스는 글로만 보이고 바꾸지 못한다. 판정 칸은 뒤의 티켓(24)이 더한다. 일정 고르기는 원천과 백업 예약과 같은 부품에서
+// 평가 일정의 생성 창과 수정 창(eval-screen 명세 "일정과 알림"과 "화면", 그려 둔 보드 sched-new, sched, 티켓 20, 24). 생성 창은
+// 일정, 리랭크까지 잴지, 알리는 하락 폭, 끝나면 LLM으로 판정할지를 고른다. 수정 창은 여기에 켜고 끄는 스위치와 "일정 삭제"를 더한다. 평가 세트와
+// 지식베이스는 글로만 보이고 바꾸지 못한다. 일정 고르기는 원천과 백업 예약과 같은 부품에서
 // "일정 없음"을 뺀 것이고, 고른 틀은 화면이 cron 표현식으로 바꿔 보낸다. 풀 수 없는 표현식의 일정은 "직접 쓰기"로 열린다.
 //
 // 이 부품은 서버 요청을 모른다. 요청은 `onSave` 와 `preview` 로 받는다. 틀린 일정은 서버가 판정해 직접 쓰기 칸 아래에 서고,
@@ -22,11 +22,13 @@ import {
   thresholdHelp,
   thresholdOf,
 } from "../../format/evaluationSchedules";
+import type { JudgeLock } from "../../format/evaluationJudgments";
 import { draftOf, expressionOf, type ScheduleDraft } from "../../format/schedule";
 import { count } from "../../format/time";
 import { useSchedulePreview } from "../../hooks/queries/backups";
 import { Dialog } from "../molecules/Dialog";
 import { FailureAlert } from "../molecules/FailureAlert";
+import { JudgeCheckbox } from "../molecules/JudgeCheckbox";
 import { TermRow } from "../molecules/TermRow";
 import { SchedulePicker, ScheduleTimezoneNote } from "./SchedulePicker";
 import { SchedulePreviewPanel } from "./SchedulePreviewPanel";
@@ -39,6 +41,7 @@ export interface ScheduleValues {
   readonly schedule: string;
   readonly rerank: boolean;
   readonly dropThreshold: number;
+  readonly judge: boolean;
   /** 수정 창의 스위치. 바꾸지 않았으면 null 이다. 생성 창은 늘 null 이다. */
   readonly enabled: boolean | null;
 }
@@ -46,7 +49,10 @@ export interface ScheduleValues {
 interface EvaluationScheduleDialogProps {
   readonly setName: string;
   readonly queryCount: number;
+  readonly knowledgeBaseId: string;
   readonly knowledgeBaseName: string;
+  /** 판정 칸이 잠긴 까닭. 걸 수 있으면 null 이다. */
+  readonly judgeLock: JudgeLock;
   /** 고칠 일정. 없으면(null) 새 일정을 만든다. */
   readonly schedule: EvaluationSchedule | null;
   /** 기준 실행. 없으면 null 이다. */
@@ -79,7 +85,9 @@ interface Issues {
 export function EvaluationScheduleDialog({
   setName,
   queryCount,
+  knowledgeBaseId,
   knowledgeBaseName,
+  judgeLock,
   schedule,
   baseline,
   rerankerInstalled,
@@ -99,12 +107,16 @@ export function EvaluationScheduleDialog({
     String(schedule?.drop_threshold ?? DEFAULT_DROP_THRESHOLD),
   );
   const [chosenEnabled, setChosenEnabled] = useState<boolean | null>(null);
+  const [chosenJudge, setChosenJudge] = useState<boolean | null>(null);
   const [pending, setPending] = useState(false);
   const [issues, setIssues] = useState<Issues>({});
 
   const rerank =
     chosenRerank ?? schedule?.rerank ?? (rerankerInstalled === true && rerankerEnabled);
   const enabled = chosenEnabled ?? schedule?.enabled ?? true;
+  // 걸 수 없는 지식베이스에는 새로 켠 판정을 남기지 않는다(서버가 저장을 거절한다). 저장해 둔 판정은 남긴다.
+  const judge =
+    (chosenJudge ?? schedule?.judge ?? false) && (judgeLock === null || schedule?.judge === true);
   const expression = expressionOf(draft) ?? "";
   const previewed = useSchedulePreview(expression, preview);
   // 리랭커 서버가 없으면 새로 켤 수 없다. 이미 켜진 일정은 끌 수 있게 둔다.
@@ -144,6 +156,7 @@ export function EvaluationScheduleDialog({
         schedule: expression,
         rerank,
         dropThreshold: kept,
+        judge,
         enabled: editing && enabled !== schedule.enabled ? enabled : null,
       });
     } catch (error: unknown) {
@@ -254,6 +267,15 @@ export function EvaluationScheduleDialog({
           setThreshold(value);
           setIssues((current) => (current.rest === undefined ? {} : { rest: current.rest }));
         }}
+      />
+      <JudgeCheckbox
+        owner="schedule"
+        lock={judgeLock}
+        knowledgeBase={{ id: knowledgeBaseId, name: knowledgeBaseName }}
+        queryCount={queryCount}
+        checked={judge}
+        pending={pending}
+        onChange={setChosenJudge}
       />
       {editing ? (
         <Switch

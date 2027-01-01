@@ -1,11 +1,12 @@
 // 짝 화면의 "일정" 구역(eval-screen 명세 "화면"의 "짝과 일정", 그려 둔 보드 pair, pair-nobase, 티켓 20). 일정이 없으면 만드는
-// 안내이고, 있으면 머리에 "일정 켜기" 스위치와 "일정 수정", 아래에 때, 다음 실행, 알리는 하락 폭, 잴 곳이다. 꺼진 일정은
-// 스위치의 "꺼짐"과 "다음 실행 없음"이다. LLM 판정 줄은 뒤의 티켓(24)이 더한다. 서버 요청은 모르고 처리기로 받는다.
+// 안내이고, 있으면 머리에 "일정 켜기" 스위치와 "일정 수정", 아래에 때, 다음 실행, 알리는 하락 폭, 잴 곳, LLM 판정이다. 꺼진
+// 일정은 스위치의 "꺼짐"과 "다음 실행 없음"이다. 서버 요청은 모르고 처리기로 받는다.
 
 import { Button, Switch } from "@rag-engine/ui";
 import { useId } from "react";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import type { EvaluationSchedule } from "../../api/evaluations/schedules";
+import { judgeToggleText } from "../../format/evaluationJudgments";
 import { scheduleTime } from "../../format/evaluationSchedules";
 import { monthDayTime } from "../../format/time";
 import { FailureAlert } from "../molecules/FailureAlert";
@@ -44,6 +45,7 @@ function Rows({ schedule }: { readonly schedule: EvaluationSchedule }) {
         <span className="font-mono text-mono">{String(schedule.drop_threshold)}</span>
       </TermRow>
       <TermRow term="잴 곳">{schedule.rerank ? "리랭크 뒤까지" : "합친 뒤까지"}</TermRow>
+      <TermRow term="LLM 판정">{judgeToggleText(schedule.judge)}</TermRow>
     </dl>
   );
 }

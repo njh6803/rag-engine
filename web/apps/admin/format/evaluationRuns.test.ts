@@ -228,6 +228,37 @@ describe("삭제 창", () => {
     });
   });
 
+  const judgment = (name = "영업 문의 질의") => ({
+    run_id: `${name}-판정`,
+    kind: "judgment" as const,
+    evaluation_set_name: name,
+    status: "completed" as const,
+    started_at: at(12, 21, 3, 0),
+    progress: { measured: 1140, total: 3060 },
+  });
+
+  test("도는 판정은 판정으로 적고 그 진행을 적는다", () => {
+    expect(blockedSentences([judgment()], "set")).toEqual({
+      title: "도는 판정이 1건 있습니다",
+      body: "12-21 03:00에 시작한 평가의 판정이 3,060건 중 1,140건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+      target: judgment(),
+    });
+    expect(blockedSentences([judgment()], "knowledge-base")?.body).toBe(
+      "영업 문의 질의의 판정이 3,060건 중 1,140건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+    );
+  });
+
+  test("판정과 평가가 함께 막으면 도는 평가를 먼저 고르고 갈래마다 센다", () => {
+    const found = blockedSentences([judgment(), blocker("running")], "knowledge-base");
+    expect(found?.target).toEqual(blocker("running"));
+    expect(found?.body).toBe(
+      "영업 문의 질의의 평가가 310건 중 124건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요. 도는 판정이 1건 더 있습니다.",
+    );
+    expect(blockedSentences([blocker("queued"), judgment()], "set")?.title).toBe(
+      "대기 중인 평가가 1건 있습니다",
+    );
+  });
+
   test("막는 것이 없으면 없다", () => {
     expect(blockedSentences([], "set")).toBeNull();
   });

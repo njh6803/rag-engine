@@ -7,7 +7,7 @@
 // 이 부품은 서버 요청을 모른다. 수는 쓰는 쪽이 창을 열 때 지식베이스 하나의 응답을 다시 읽어 넘기고(`facts`), 처음 읽는 동안과 처음부터
 // 읽지 못했을 때는 `facts` 가 null 이고 `status` 가 그 사실을 알린다. 그동안 삭제 단추는 눌리지 않는다. 읽은 뒤의 다시 읽기가 실패하면
 // 앞서 읽은 값을 둔 채 `staleRead` 로 알린다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 실패하면 창이 열린 채 위쪽의
-// 위험 알림에 까닭이 선다. 도는 평가가 삭제를 막으면 삭제를 누를 수 없고 "평가 취소"를 보인다(eval-screen 명세, 그려 둔 보드
+// 위험 알림에 까닭이 선다. 도는 평가나 판정이 삭제를 막으면 삭제를 누를 수 없고 "평가 취소"나 "판정 취소"를 보인다(eval-screen 명세, 그려 둔 보드
 // kb-delete-busy).
 import { Alert, Button } from "@rag-engine/ui";
 import type { RunsToDelete } from "../../api/evaluations/runs";
@@ -51,7 +51,7 @@ interface KnowledgeBaseDeleteDialogProps {
   readonly pending: boolean;
   /** 마지막 시도가 실패한 까닭의 말. 없으면 null 이다. */
   readonly alert: string | null;
-  /** 삭제를 막는 평가가 있으면 그 알림의 말. */
+  /** 삭제를 막는 평가나 판정이 있으면 그 알림의 말. */
   readonly blocked?: BlockedNotice | null;
   /** 값을 읽은 뒤의 다시 읽기가 실패하는 중이면 그 시작과 까닭. `facts` 의 값은 앞서 읽은 것이다. */
   readonly staleRead?: ReadFailureAlertProps | null;

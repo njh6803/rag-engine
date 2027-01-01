@@ -4,6 +4,7 @@ import { expect, fn, within } from "storybook/test";
 import type { SchedulePreview } from "../../api/evaluations/schedules";
 import { aFinishedRun, atLocal } from "../../testing/evaluationRuns";
 import { aSchedule } from "../../testing/evaluationSchedules";
+import { aKnowledgeBaseId } from "../../testing/ids";
 import { EvaluationScheduleDeleteDialog } from "./EvaluationScheduleDeleteDialog";
 import { EvaluationScheduleDialog } from "./EvaluationScheduleDialog";
 
@@ -22,7 +23,9 @@ const meta = {
   args: {
     setName: "사내 규정 질의",
     queryCount: 310,
+    knowledgeBaseId: aKnowledgeBaseId("전사 지식"),
     knowledgeBaseName: "전사 지식",
+    judgeLock: null,
     schedule: aSchedule(),
     baseline: aFinishedRun(),
     rerankerInstalled: true,
@@ -52,6 +55,8 @@ export const Create: Story = {
     setName: "개발 문서 질의",
     queryCount: 120,
     knowledgeBaseName: "개발 문서",
+    knowledgeBaseId: aKnowledgeBaseId("개발 문서"),
+    judgeLock: "not_allowed",
     schedule: null,
     baseline: null,
   },
