@@ -78,7 +78,7 @@ Critical 0, Major 0, Minor 1(유효)이다. 밀 주장 셋의 반례는 찾지 �
 ## 다음
 
 - **PR 374를 dev에 합친다.** 사용자가 이번 요청 범위를 "PR과 병합까지"로 정했다.
-- **release-0-1에서 바로 시작할 티켓은 없다.** 01은 PR 372가 열려 있고, 07은 다른 세션이 맡고 있다(`list_sessions`의 제목으로 봤다). 02와 03은 01이 합쳐진 뒤에 시작한다.
-- **브라우저 장면의 기다림을 고치는 일**(대기열 `e2e-poll-stops-on-thrown-search-error`)은 아직 맡은 세션이 없고, dev를 한 번 더 빨갛게 했다. harness 티켓으로 먼저 고치는 것이 낫다.
-- **PR 365와 372가 `deploy/standalone/README.md`를 고친다.** 372는 `tests/tools/test_deploy_guide.py`도 고친다. 뒤에 합치는 쪽이 글자 충돌을 푼다.
+- **release-0-1의 02와 03은 막힘이 풀렸다.** 01이 PR 372로 합쳐졌다. 07은 다른 세션이 맡고 있다(`list_sessions`의 제목으로 봤다).
+- **브라우저 장면의 기다림을 고치는 일**(대기열 `e2e-poll-stops-on-thrown-search-error`)은 dev를 한 번 더 빨갛게 했고, PR 372가 3회차를 더했다. harness 티켓으로 먼저 고치는 것이 낫다.
+- **PR 365도 `deploy/standalone/README.md`를 고친다.** 뒤에 합치는 쪽이 글자 충돌을 푼다.
 - **개발 PC에서는 치지 않았다.** 옮긴 이미지의 견주기는 클라우드 컨테이너에서만 쳤고, 실제 서버에서는 09가 본다.

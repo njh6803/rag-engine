@@ -130,6 +130,7 @@ from rag_engine.server.problems import ValidationIssue, validation_issue_of
 from rag_engine.server.read_tools import register_read_tools
 from rag_engine.server.release_info import read_release_info, version_lines
 from rag_engine.server.request_context import RequestContextMiddleware, request_id_of
+from rag_engine.server.request_names import check_request_names
 from rag_engine.server.search_tool import register_search_tool
 from rag_engine.server.signing_key_cache import DEFAULT_RELOAD_TIMEOUT_SECONDS, SigningKeyCache
 from rag_engine.server.token_api import build_token_router
@@ -139,6 +140,17 @@ logger = logging.getLogger(__name__)
 # 설정에 적지 않아도 늘 받는 호스트(ADR 0014).
 _ALWAYS_ALLOWED_HOSTS = ("localhost", "127.0.0.1")
 _BYTES_PER_MB = 1024 * 1024
+# 계약 문서(`openapi.json`)의 앞머리. 이 API로 프로그램을 만드는 사람이 가장 먼저 읽는 글이다.
+_API_DESCRIPTION = (
+    "이 API의 버전은 주소의 `v1`이다. 같은 버전에서 응답의 칸이 늘 수 있고, 정해진 낱말만 오는 "
+    "칸(예: `overall_status`, `skip_reason`, `code`)의 낱말도 늘 수 있다. 모르는 칸이나 낱말을 "
+    "만나면 오류로 다루지 말고 넘긴다. 요청에는 이 문서에 적힌 이름만 쓴다. 적히지 않은 이름이 "
+    "있으면 본문이든 주소 뒤에 붙는 값이든 422로 거절하고, 어느 이름인지 `errors[].loc`에 "
+    "적는다. 본문을 받는다고 적히지 않은 요청에 본문을 싣거나, 폼이나 주소 뒤에서 하나만 받는 "
+    "이름을 두 번 적거나, 문서 넣기의 칸을 빈 채로 보내도 422다. 이 문서에서 코드를 만들어 주는 "
+    "도구는 낱말의 목록을 닫힌 것으로 만들기도 하므로, 그런 도구를 쓰면 모르는 낱말을 받을 "
+    "자리를 따로 둔다."
+)
 
 
 def health() -> dict[str, str]:
@@ -395,7 +407,9 @@ def assemble_app(
         finally:
             login_runtime.close()
 
-    app = FastAPI(title="rag-engine", version=release, lifespan=lifespan)
+    app = FastAPI(
+        title="rag-engine", version=release, description=_API_DESCRIPTION, lifespan=lifespan
+    )
     _install_error_handlers(app)
     install_problem_contract(app)
     app.add_api_route("/health", health, methods=["GET"], operation_id="get_health")
@@ -420,7 +434,8 @@ def assemble_app(
     )
     account_router = build_account_router(login_runtime)
     # 모든 라우터에 권한 표 검사를 건다. 경로를 찾은 뒤 라우터의 의존성 하나가 표를 본다.
-    guard = [Depends(check_permission)]
+    # 이름 검사는 권한 검사 뒤에 둔다. 권한이 없는 요청에는 어떤 이름이 틀렸는지 알리지 않는다.
+    guard = [Depends(check_permission), Depends(check_request_names)]
     app.include_router(token_router, dependencies=guard)
     app.include_router(auth_router, dependencies=guard)
     app.include_router(account_router, dependencies=guard)
