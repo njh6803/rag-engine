@@ -1,0 +1,159 @@
+# 티켓 07(백업 시험이 모든 표를 견준다)의 시험이 정말 보는지 변이로 본다. 백업이 표를 빠뜨리거나
+# 빼는 목록이 낡았을 때 빨개져야 한다. 되돌리는 명령의 시험은 진짜 도구를 테스트 데이터베이스
+# 컨테이너 안에서 띄우므로 RAG_TEST_DATABASE_URL을 두고 돌린다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py .scratch/release-0-1/probes/backup_compare_mutations.toml`
+
+[[mutation]]
+name = "백업이 토큰 표의 내용을 빠뜨린다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""'public.tokens': (0,"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")'''
+new = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks", "public.tokens")'''
+
+[[mutation]]
+name = "새 표를 더하고 백업에서 뺐는데 시험의 준비가 행을 채우지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""Extra items in the left set""", """'public.unbacked_rows'"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/migrations/versions/0018_drop_search_indexes.py"
+old = '''    op.drop_index("ix_chunks_keywords", table_name="chunks")
+'''
+new = '''    op.drop_index("ix_chunks_keywords", table_name="chunks")
+    op.execute("CREATE TABLE unbacked_rows (id integer)")
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")'''
+new = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks", "public.unbacked_rows")'''
+
+[[mutation]]
+name = "행이 있는 새 표를 더하고 백업에서 뺀다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""'public.unbacked_rows': (0,"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/migrations/versions/0018_drop_search_indexes.py"
+old = '''    op.drop_index("ix_chunks_keywords", table_name="chunks")
+'''
+new = '''    op.drop_index("ix_chunks_keywords", table_name="chunks")
+    op.execute("CREATE TABLE unbacked_rows (id integer)")
+    op.execute("INSERT INTO unbacked_rows VALUES (1)")
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")'''
+new = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks", "public.unbacked_rows")'''
+
+[[mutation]]
+name = "검색 사본의 내용까지 백업에 담는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""{'public.search_copies': 1}"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")'''
+new = '''_UNDUMPED_DATA: Final = ()'''
+
+[[mutation]]
+name = "빼는 표의 옛 이름이 목록에 남는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""Extra items in the left set""", """'public.search_copy_states'"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "tests/test_backup_restore_command.py"
+old = '''NOT_DUMPED: Final = ("public.search_copies", "public.search_copy_marks")'''
+new = '''NOT_DUMPED: Final = ("public.search_copy_states", "public.search_copy_marks")'''
+
+[[mutation]]
+name = "빼는 칸의 옛 이름이 목록에 남는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""Extra items in the left set""", """'paused_at'"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "tests/test_backup_restore_command.py"
+old = '''    "public.sources": ("paused", "next_run_at"),'''
+new = '''    "public.sources": ("paused_at", "next_run_at"),'''
+
+[[mutation]]
+name = "복원이 바꾸는 칸을 빼지 않는다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""Differing items""", """'public.jobs'"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "tests/test_backup_restore_command.py"
+old = '''    "public.jobs": ("status", "last_error_code", "finished_at", "leased_until"),'''
+new = '''    "public.jobs": ("status", "last_error_code", "leased_until"),'''
+
+[[mutation]]
+name = "백업 만들기가 덤프를 뜨기 전에 자료를 바꾼다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""'public.search_timings': (1,"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
+new = '''        import psycopg
+
+        with psycopg.connect(os.environ["RAG_DATABASE_URL"], autocommit=True) as damaged:
+            damaged.execute("UPDATE search_timings SET total_ms = 0")
+        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
+
+[[mutation]]
+name = "백업 만들기가 복원이 바꾸는 칸을 덤프 전에 바꾼다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""'public.sources': ("""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
+new = '''        import psycopg
+
+        with psycopg.connect(os.environ["RAG_DATABASE_URL"], autocommit=True) as damaged:
+            damaged.execute("UPDATE sources SET paused = true, next_run_at = NULL WHERE kind = 'pull'")
+        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
+
+[[mutation]]
+name = "백업 만들기가 남의 작업 행을 바꾼다"
+tests = ["tests/test_backup_restore_command.py", "-k", "모든_표와_원본"]
+expect = "red"
+expect_output = ["""At index 0 diff"""]
+timeout = 900
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
+new = '''        import psycopg
+
+        with psycopg.connect(os.environ["RAG_DATABASE_URL"], autocommit=True) as damaged:
+            damaged.execute("UPDATE jobs SET run_after = now() WHERE kind <> 'backup'")
+        excluded = [f"--exclude-table-data={table}" for table in _UNDUMPED_DATA]
+'''
