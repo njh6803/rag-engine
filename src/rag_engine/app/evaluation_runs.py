@@ -461,7 +461,7 @@ async def list_evaluation_run_queries(
         queries = await transaction.evaluation_runs.list_query_page(
             run_id, query_filter, limit, after
         )
-        current = await _current_documents(
+        current = await current_documents(
             transaction,
             {(item.source, item.key) for query in queries for item in query.evidence},
         )
@@ -478,7 +478,7 @@ async def get_evaluation_run_query(
         if query is None:
             raise RequestError(ErrorCode.EVALUATION_QUERY_NOT_FOUND, "이 실행에 그런 질의가 없다")
         hits = await transaction.evaluation_runs.list_hits(run_query_id)
-        current = await _current_documents(
+        current = await current_documents(
             transaction,
             {(item.source, item.key) for item in query.evidence}
             | {(hit.source, hit.key) for hit in hits},
@@ -486,7 +486,7 @@ async def get_evaluation_run_query(
     return RunQueryDetail(query, current, tuple(hits))
 
 
-async def _current_documents(
+async def current_documents(
     transaction: Transaction, locators: set[tuple[str, str]]
 ) -> dict[tuple[str, str], UUID]:
     """(원천 이름, 키)마다 지금 있는 문서의 UUID. 원천이나 문서가 삭제됐거나 없으면 들지 않는다."""

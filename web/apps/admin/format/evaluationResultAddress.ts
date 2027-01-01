@@ -6,7 +6,14 @@ import type { RunQueryFilter } from "../api/evaluations/runs";
 import { isQueryStyle } from "./evaluations";
 import { isMissCause, isRunOutcome } from "./evaluationResults";
 
-export const RESULT_TABS = ["summary", "miss", "unevaluable", "all", "settings"] as const;
+export const RESULT_TABS = [
+  "summary",
+  "miss",
+  "unevaluable",
+  "all",
+  "settings",
+  "candidates",
+] as const;
 export type ResultTab = (typeof RESULT_TABS)[number];
 
 export function isResultTab(value: string): value is ResultTab {

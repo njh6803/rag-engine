@@ -3,10 +3,11 @@
 // 멈춤, 취소됨). 틀(AdminFrame) 안에서 상태마다, 탭마다 그린다. 좁은 폭의 보드 run-m 은 사진 비교가 창 폭을 줄여 찍는다. 확인 창들도 여기서 그린다.
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
-import type { EvaluationRun } from "../../api/evaluations/runs";
+import type { EvaluationCandidate, EvaluationRun } from "../../api/evaluations/runs";
 import type { JudgeLock } from "../../format/evaluationJudgments";
 import { NO_RUN_FILTER, type ResultTab } from "../../format/evaluationResultAddress";
 import {
+  aCandidate,
   aComparison,
   aDelta,
   aFinishedRun,
@@ -21,6 +22,7 @@ import { AdminFrame } from "../templates/AdminFrame";
 import { AccountMenu } from "./AccountMenu";
 import { AdminNav } from "./AdminNav";
 import { EvaluationBaselineDialog } from "./EvaluationBaselineDialog";
+import { EvaluationCandidateDialog } from "./EvaluationCandidateDialog";
 import { EvaluationCancelDialog } from "./EvaluationCancelDialog";
 import { EvaluationJudgeDialog } from "./EvaluationJudgeDialog";
 import { EvaluationRunView } from "./EvaluationRunView";
@@ -39,12 +41,14 @@ function Scene({
   run,
   tab = "summary",
   queries = [],
+  candidates: rows = [],
   menuOpen = false,
   lock = "not_allowed",
 }: {
   readonly run: EvaluationRun;
   readonly tab?: ResultTab;
   readonly queries?: readonly RunQuery[];
+  readonly candidates?: readonly EvaluationCandidate[];
   readonly menuOpen?: boolean;
   readonly lock?: JudgeLock;
 }) {
@@ -70,6 +74,15 @@ function Scene({
             loadingMore: false,
             moreFailure: null,
             onMore: fn(),
+          },
+          candidates: {
+            candidates: rows,
+            reading: false,
+            hasMore: false,
+            loadingMore: false,
+            moreFailure: null,
+            onMore: fn(),
+            onAdd: fn(),
           },
           onTab: fn(),
         }}
@@ -112,6 +125,7 @@ function judged(overrides: Partial<EvaluationRun["judgment"]>): EvaluationRun {
       finished_at: atLocal(12, 21, 3, 55),
       relevant_rate: null,
       agreement_rate: null,
+      candidate_count: null,
       ...overrides,
     },
   });
@@ -474,6 +488,7 @@ export const Judged: Story = {
         progress: { measured: 3060, total: 3060 },
         relevant_rate: 0.194,
         agreement_rate: 0.948,
+        candidate_count: 268,
       })}
       lock={null}
     />
@@ -482,5 +497,75 @@ export const Judged: Story = {
     await expect(
       within(canvasElement).getByRole("region", { name: "LLM 관련성 판정" }),
     ).toBeVisible();
+  },
+};
+
+/** 보드 cands 의 후보 셋과, 이미 추가한 줄 하나, 문서를 완전히 지워 글이 빈 줄 하나. */
+const CANDIDATES: readonly EvaluationCandidate[] = [
+  aCandidate("해외 출장 숙박비 상한은 직급마다 얼마인가요?", {
+    tags: ["출장비", "표"],
+    rank: 1,
+    document_name: "2025 출장비 정산 사례.xlsx",
+    section: ["해외", "표"],
+    text: "출장지 | 숙박비 | 처리 도쿄 | 210,000원 | 승인 싱가포르 | 265,000원 | 상한 초과로 반려",
+  }),
+  aCandidate("경조금 지급 기준", {
+    style: "keyword",
+    text: "본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다. 사유가 생긴 날부터 30일 안에 신청합니다.",
+  }),
+  aCandidate("병가를 쓰려면 진단서가 필요한가요?", {
+    rank: 3,
+    section: ["4. 휴가", "병가"],
+    text: "사흘 넘게 쉬는 병가는 진단서를 붙여 신청합니다. 사흘까지는 진료 확인서로 대신할 수 있습니다.",
+    added: { at: atLocal(12, 23, 10, 12), by: { kind: "account", name: "ops-lead" } },
+  }),
+  aCandidate("퇴직연금 중도 인출 조건", {
+    style: "keyword",
+    rank: 6,
+    document_name: "퇴직연금 안내.pdf",
+    document_id: null,
+    section: null,
+    text: null,
+  }),
+];
+
+/** 판정이 끝난 실행의 "빠진 정답 후보" 탭(보드 cands). */
+export const CandidatesTab: Story = {
+  render: () => (
+    <Scene
+      run={judged({ status: "completed", candidate_count: 268 })}
+      tab="candidates"
+      candidates={CANDIDATES}
+      lock={null}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("region", { name: "빠진 정답 후보" }),
+    ).toBeVisible();
+    await expect(within(canvasElement).getByText("추가함")).toBeVisible();
+  },
+};
+
+/** 후보를 기대 근거에 추가하는 창(보드 cand-add). */
+export const CandidateAdd: Story = {
+  render: () => (
+    <EvaluationCandidateDialog
+      candidate={aCandidate("경조금 지급 기준", {
+        style: "keyword",
+        text: "본인 결혼은 500,000원, 자녀 결혼은 300,000원을 지급합니다. 사유가 생긴 날부터 30일 안에 신청합니다.",
+      })}
+      setId={anEvaluationId("set", "사내 규정 질의")}
+      setName="사내 규정 질의"
+      pending={false}
+      failure={null}
+      onConfirm={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole("dialog", { name: "기대 근거에 추가" }),
+    ).toBeTruthy();
   },
 };
