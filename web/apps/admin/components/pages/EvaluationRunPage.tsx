@@ -12,6 +12,7 @@ import { goTo } from "../../api/session";
 import {
   cancelEvaluation,
   cancelEvaluationJudgment,
+  type EvaluationCandidate,
   type EvaluationRun,
   type RunQueryFilter,
   startEvaluationJudgment,
@@ -30,7 +31,11 @@ import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
 import { useAttentionRefresh } from "../../hooks/queries/evaluations/attention";
 import { useJudgeSettings } from "../../hooks/queries/evaluations/judgment";
-import { useBaselineSetting, useRunQueries } from "../../hooks/queries/evaluations/results";
+import {
+  useBaselineSetting,
+  useCandidates,
+  useRunQueries,
+} from "../../hooks/queries/evaluations/results";
 import { useEvaluationRun } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
@@ -39,6 +44,7 @@ import { EvaluationCancelDialog } from "../organisms/EvaluationCancelDialog";
 import { EvaluationJudgeDialog } from "../organisms/EvaluationJudgeDialog";
 import { EvaluationRunView } from "../organisms/EvaluationRunView";
 import { AdminScreen } from "./AdminScreen";
+import { EvaluationCandidateAdd } from "./EvaluationCandidateAdd";
 import { EvaluationRunRemove } from "./EvaluationRunRemove";
 import { EvaluationStart } from "./EvaluationStart";
 
@@ -78,6 +84,10 @@ function Content({ id }: { readonly id: string }) {
   const [shown, setShown] = useState(() => resultAddress(new URL(location.href)));
   const completed = read.data?.status === "completed";
   const queries = useRunQueries(id, completed ? runQueryFilterOf(shown) : null);
+  const judged = completed && read.data.judgment.status === "completed";
+  const candidates = useCandidates(id, judged && shown.tab === "candidates" ? shown.filter : null);
+  // 추가하는 창이 든 후보.
+  const [adding, setAdding] = useState<EvaluationCandidate | null>(null);
   // 판정을 걸 수 있는 실행에서만 허용을 읽는다.
   const judge = useJudgeSettings(
     read.data !== undefined && canJudge(read.data) ? read.data.knowledge_base_id : null,
@@ -201,6 +211,13 @@ function Content({ id }: { readonly id: string }) {
           error={queries.failure.error}
         />
       )}
+      {!judged || candidates.failure === null ? null : (
+        <ReadFailureAlert
+          since={candidates.failure.since}
+          readAt={candidates.readAt}
+          error={candidates.failure.error}
+        />
+      )}
       {baseline.failure === null || baseline.question !== null ? null : (
         <FailureAlert
           title="기준 실행을 정하지 못했습니다"
@@ -220,6 +237,15 @@ function Content({ id }: { readonly id: string }) {
             loadingMore: queries.loadingMore,
             moreFailure: queries.moreFailure,
             onMore: queries.loadMore,
+          },
+          candidates: {
+            candidates: candidates.data?.rows ?? null,
+            reading: candidates.failure === null,
+            hasMore: candidates.data?.hasMore ?? false,
+            loadingMore: candidates.loadingMore,
+            moreFailure: candidates.moreFailure,
+            onMore: candidates.loadMore,
+            onAdd: setAdding,
           },
           onTab: show,
         }}
@@ -278,6 +304,33 @@ function Content({ id }: { readonly id: string }) {
           onClose={close}
         />
       ) : null}
+      {adding === null ? null : (
+        <EvaluationCandidateAdd
+          run={run}
+          // 거절된 뒤 다시 읽은 값이 있으면 그것을 보인다. "지금의 기대 근거"가 옛 값으로 남지 않게 한다.
+          candidate={candidates.data?.rows.find((row) => row.id === adding.id) ?? adding}
+          onAdded={(added) => {
+            const shownRows = candidates.data;
+            if (shownRows !== undefined) {
+              candidates.set({
+                ...shownRows,
+                rows: shownRows.rows.map((row) => (row.id === added.id ? added : row)),
+              });
+            }
+            // 같은 질의의 다른 후보가 보이는 지금의 기대 근거와, 실행의 "세트가 바뀜" 표시를 새로 읽는다.
+            candidates.refresh();
+            read.refresh();
+            setAdding(null);
+          }}
+          onFailed={() => {
+            candidates.refresh();
+            read.refresh();
+          }}
+          onClose={() => {
+            setAdding(null);
+          }}
+        />
+      )}
       {baseline.question === null ? null : (
         <EvaluationBaselineDialog
           from={baseline.question.from}
