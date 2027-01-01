@@ -71,6 +71,8 @@ Critical·Major 없음. (a) 빠짐과 (b) 범위 넘침은 없음. 설치 안내
 
 PR `njh6803/rag-engine#379`의 머리 `a5648e59`에서 CI 검사가 모두 통과했다. CodeRabbit은 `68156b40`부터 `a5648e59`까지를 보고 "No actionable comments"를 냈고, claude-review는 "지적 없음"이었다. 인라인 코멘트는 0개라 반영할 것이 없다.
 
+그 뒤 dev가 움직일 때마다 합치고 검사를 다시 기다렸다. 머리 `ba739c53`과 `366f2e88`의 CI는 모두 통과했고 CodeRabbit은 건너뜀이었다(`366f2e88` 때의 코멘트는 "Review limit reached"). 머리 `f695325c`의 `python` 잡(GitHub 실행 53126337764)은 `tests/tools/test_check_md_tables.py::test_한_줄에_겹친_목록_표식이_선형이다` 하나로 빨갰다(1.04초, 상한 1.0초. 10973개 통과). 이 브랜치는 `tools/`와 `tests/tools/`를 바꾸지 않았다. 부하에서만 빨간 시간 시험 종류의 사례로 보고 일지에만 적는다.
+
 ## 회고
 
 후보 10개: 회차 셋(대기열), 지금 고침 하나(메모리), 기각 넷, 일지에만 둘. 넘긴 것은 없다. `queue_open_rows.py`의 만료할 항목은 이 브랜치와 origin/dev 모두 없다.
