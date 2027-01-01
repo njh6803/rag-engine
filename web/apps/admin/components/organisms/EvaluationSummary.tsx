@@ -432,7 +432,7 @@ function ReferenceBox({
   );
 }
 
-/** 판정이 끝난 실행의 참고 숫자 둘. 지표는 판정으로 바뀌지 않는다. */
+/** 판정이 끝난 실행의 참고 숫자 둘과 빠진 정답 후보의 수. 지표는 판정으로 바뀌지 않는다. */
 function Judged({ run }: { readonly run: EvaluationRun }) {
   const id = useId();
   return (
@@ -451,6 +451,11 @@ function Judged({ run }: { readonly run: EvaluationRun }) {
           label="기대 근거와 같은 판단"
           number={agreementText(run.judgment)}
           note="기대 근거가 든 조각을 LLM도 관련 있다고 봄"
+        />
+        <ReferenceBox
+          label="빠진 정답 후보"
+          number={{ value: `${count(run.judgment.candidate_count ?? 0)}건`, reason: null }}
+          note="기대 근거에 없는데 관련 있다고 봄"
         />
       </div>
     </section>

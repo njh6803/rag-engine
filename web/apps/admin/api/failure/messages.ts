@@ -26,6 +26,11 @@ const MESSAGES: Readonly<Record<string, string>> = {
   evaluation_set_not_found: "평가 세트를 찾을 수 없습니다.",
   evaluation_set_name_taken: "같은 이름의 평가 세트가 이미 있습니다.",
   evaluation_query_not_found: "평가 세트에서 질의를 찾을 수 없습니다.",
+  evaluation_candidate_not_found: "빠진 정답 후보를 찾을 수 없습니다. 목록을 다시 확인하세요.",
+  evaluation_query_changed:
+    "평가 세트가 그사이 바뀌어 이 질의를 찾지 못했습니다. 평가 세트에서 직접 추가하세요.",
+  too_many_evidence:
+    "질의 하나의 기대 근거는 20개까지입니다. 평가 세트에서 이 질의의 기대 근거를 줄인 뒤 추가하세요.",
   evaluation_run_not_found: "평가 실행을 찾을 수 없습니다.",
   // 평가를 시작하는 요청의 거절과 삭제의 거절(eval-screen 09).
   evaluation_set_empty: "평가 세트에 질의가 없어 평가를 시작할 수 없습니다. 질의를 먼저 넣으세요.",

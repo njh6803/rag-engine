@@ -29,6 +29,12 @@ export type RunQueryDetail = components["schemas"]["EvaluationRunQueryDetailResp
 export type RunHit = components["schemas"]["RunHitResponse"];
 export type RunOutcome = components["schemas"]["RunOutcome"];
 export type MissCause = components["schemas"]["MissCause"];
+/** 빠진 정답 후보 하나. 그때 검색한 조각의 글을 싣는다. */
+export type EvaluationCandidate = components["schemas"]["EvaluationCandidateResponse"];
+/** 후보를 기대 근거에 추가하는 본문. 글귀나 문서만이다. */
+export type CandidateEvidenceBody =
+  | components["schemas"]["PassageCandidateEvidenceRequest"]
+  | components["schemas"]["DocumentCandidateEvidenceRequest"];
 export type RunsToDelete = components["schemas"]["EvaluationRunsToDeleteResponse"];
 /** 실행 목록의 한 줄. 지표의 요약과 기준과 견준 것을 싣는다. */
 export type RunRow = components["schemas"]["EvaluationRunResponse"];
@@ -254,6 +260,78 @@ export async function readEvaluationRunQuery(
   const { data, error, response } = await adminClient()
     .GET("/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}", {
       params: { path: { run_id: runId, run_query_id: runQueryId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 빠진 정답 후보 목록의 한 쪽("20건 더 보기"). */
+export const CANDIDATE_PAGE_SIZE = 20;
+
+/** 후보 목록을 거르는 조건. */
+export type CandidateFilter = Pick<RunQueryFilter, "style" | "tag" | "untagged">;
+
+async function readCandidatePage(
+  runId: string,
+  { style, tag, untagged }: CandidateFilter,
+  after: string | undefined,
+  limit: number,
+): Promise<readonly EvaluationCandidate[]> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-runs/{run_id}/candidates", {
+      params: {
+        path: { run_id: runId },
+        query: {
+          limit,
+          ...(style === null ? {} : { style }),
+          ...(tag === null ? {} : { tag }),
+          ...(untagged ? { untagged } : {}),
+          ...(after === undefined ? {} : { after }),
+        },
+      },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data.evaluation_candidates;
+}
+
+/** 순위가 위인 것부터의 후보 `pages` 쪽까지. 마지막 쪽은 한 줄을 더 읽어 남은 것이 있는지 안다. */
+export async function readEvaluationCandidates(
+  runId: string,
+  filter: CandidateFilter,
+  pages: number,
+): Promise<Pages<EvaluationCandidate>> {
+  const rows: EvaluationCandidate[] = [];
+  for (let page = 1; ; page += 1) {
+    const last = page >= pages;
+    const limit = last ? CANDIDATE_PAGE_SIZE + 1 : CANDIDATE_PAGE_SIZE;
+    const found = await readCandidatePage(runId, filter, rows.at(-1)?.id, limit);
+    rows.push(...found.slice(0, CANDIDATE_PAGE_SIZE));
+    if (last || found.length < CANDIDATE_PAGE_SIZE) {
+      return { rows, hasMore: found.length > CANDIDATE_PAGE_SIZE };
+    }
+  }
+}
+
+/** 후보를 그 질의의 기대 근거에 추가하고 추가한 기록이 붙은 후보를 돌려준다. */
+export async function addCandidateEvidence(
+  runId: string,
+  candidateId: string,
+  body: CandidateEvidenceBody,
+): Promise<EvaluationCandidate> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence", {
+      params: { path: { run_id: runId, hit_id: candidateId } },
+      body,
     })
     .catch((cause: unknown) => {
       throw unreachable(cause);

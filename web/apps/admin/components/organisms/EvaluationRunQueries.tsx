@@ -82,12 +82,12 @@ function Section({
 }
 
 /** 문체와 꼬리표의 거르기. 그 탭만의 거르기는 `children` 으로 더한다. */
-function Filters({
+export function Filters({
   run,
   filter,
   onFilter,
-  children,
-}: Pick<RunQueriesProps, "run" | "filter" | "onFilter"> & { readonly children: ReactNode }) {
+  children = null,
+}: Pick<RunQueriesProps, "run" | "filter" | "onFilter"> & { readonly children?: ReactNode }) {
   const known = run.query_tags;
   // 주소의 꼬리표가 목록에 없어도 고른 채로 보인다.
   const names = filter.tag === null || known.includes(filter.tag) ? known : [filter.tag, ...known];

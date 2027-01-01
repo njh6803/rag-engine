@@ -55,7 +55,7 @@ HIGH·MEDIUM은 없다. 일부만 치운 물러난 버전의 조각이 검색, �
 
    > 대기열에 남기기 (추천)
 
-2. **승인(회차)**. 고친 동작을 옛 말로 서술한 문장이 남았다(`leftover.py` 머리, qdrant-search 명세의 미래형). 셀프 리뷰가 잡았다. `decision-word-residue-after-fix` 41회차.
+2. **승인(회차)**. 고친 동작을 옛 말로 서술한 문장이 남았다(`leftover.py` 머리, qdrant-search 명세의 미래형). 셀프 리뷰가 잡았다. `decision-word-residue-after-fix` 42회차(41회차는 PR 369가 먼저 적었다).
 3. **승인(회차)**. `bug-perf-review`의 보고를 커밋 검사가 도는 동안 받아 그 턴에 일지로 옮기지 못했다. `review-report-journal-lag` 44회차.
 4. **승인(회차)**. 일지 이름을 UTC로 지어 앞서 쓴 일지보다 앞에 놓였다. 이름을 한국 시각으로 옮겼다. `journal-name-from-container-utc` 4회차.
 5. **승인(회차)**. 프로브용 서버 이미지를 지을 때 프록시의 CA와 HTTPS apt 주소를 손으로 더했다. `cloud-standalone-images-need-proxy-ca` 3회차.
