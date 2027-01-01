@@ -92,9 +92,9 @@ PR 377(`dev`로). 첫 머리 `c07155a8`에서 CI의 잡이 모두 초록이다(`
 낸 후보 9개. 승인 4개, 기각 5개, 넘김 0개.
 
 - 승인: 첫 커밋이 web 검사의 pnpm 판 불일치로 실패했다. 고침이라 사건 하나로 반영할 것이지만 이 PR의 범위 밖이라 대기열 `cloud-root-pnpm-web-check-version`(새 항목, 1회차)에 둔다.
-- 승인: 새 지식베이스를 기다리는 `expect.poll`이 검색 오류에 바로 실패했다. 대기열 `e2e-poll-stops-on-thrown-search-error`의 5회차다(처음에는 4회차로 적었고, 뒤에 합친 #365가 4회차를 먼저 적었다). 검색 평가 쪽은 이 PR에서 반영했고(티켓 26의 "회고 반영" 줄), `group-kb.e2e.ts`가 남는다.
+- 승인: 새 지식베이스를 기다리는 `expect.poll`이 검색 오류에 바로 실패했다. 대기열 `e2e-poll-stops-on-thrown-search-error`의 5회차다(처음에는 4회차로 적었고, 뒤에 합친 #365가 4회차를 먼저 적었다). 검색 평가 쪽은 이 PR에서 반영했고(티켓 26의 "회고 반영" 줄), `group-kb.e2e.ts`는 이 PR이 도는 동안 #380이 고치고 항목을 닫았다.
 - 승인: PR 369에서 범위를 넓힌 커밋을 푸시한 뒤에야 본문을 고쳤다(앞 세션의 사건이고 지시문이 전했다). 대기열 `pr-body-edited-after-scope-widening-push`의 2회차다.
-- 승인: POSIX 로케일의 컨테이너에서 원본 내려받기 장면이 실패했다. 대기열 `cloud-container-no-locale`의 4회차다.
+- 승인: POSIX 로케일의 컨테이너에서 원본 내려받기 장면이 실패했다. 대기열 `cloud-container-no-locale`의 5회차다(처음에는 4회차로 적었고, 뒤에 합친 #380이 4회차를 먼저 적었다).
 - 기각: 맨 `python3`를 부른 것과 긴 heredoc은 훅이 그 자리에서 막았다.
 - 기각: 설치 안내의 틀린 문장과 빠진 복원 단계는 셀프 리뷰와 PR 직전 리뷰가 제 몫을 한 것이다.
 - 기각: 생성자의 매개변수 속성을 쓴 것은 타입 검사가 바로 잡았다.
@@ -111,4 +111,4 @@ PR 377(`dev`로). 첫 머리 `c07155a8`에서 CI의 잡이 모두 초록이다(`
 
 - 원격 브랜치 `feature/25-missing-evidence-candidates`는 삭제가 HTTP 403으로 거절되어 남아 있다(지시문이 전했다).
 - 설치 안내 19절의 "두 곳이 다르면" 세 갈래와 폐쇄망 복원 절차는 코드를 읽어 적었고 설치를 띄워 재지 않았다.
-- `group-kb.e2e.ts`의 `expect.poll` 기다림이 남아 있어 CI의 `e2e`가 때때로 빨갈 수 있다(대기열 `e2e-poll-stops-on-thrown-search-error`).
+- `origin/dev`를 합치며 #380과 `evaluation.e2e.ts`가 충돌했다. 같은 수정(`toPass`)이 `evaluation.ts`에 이미 있어 이 브랜치 쪽을 남겼다.
