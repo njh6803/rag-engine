@@ -140,9 +140,14 @@ class _Recorded:
     stale_blob_key: str | None
 
 
+def upload_too_large() -> RequestError:
+    """상한을 넘는 업로드에 돌려주는 오류. 본문을 받다가 끊는 HTTP 표면도 같은 답을 낸다."""
+    return RequestError(ErrorCode.UPLOAD_TOO_LARGE, "업로드가 크기 상한을 넘었다")
+
+
 def ensure_within_upload_limit(size_bytes: int, max_upload_bytes: int) -> None:
     if size_bytes > max_upload_bytes:
-        raise RequestError(ErrorCode.UPLOAD_TOO_LARGE, "업로드가 크기 상한을 넘었다")
+        raise upload_too_large()
 
 
 async def group_exists(unit_of_work: UnitOfWork, group_id: UUID) -> bool:
