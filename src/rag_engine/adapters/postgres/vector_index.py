@@ -199,16 +199,21 @@ def _only_rejected_values_left(counted: str) -> str:
     없는지의 조건이다. 뺀 것이 있으면 조각이 있는 문서 가운데 표시가 없는 것(사본에 들어간 문서)이
     하나는 있어야 한다. 없으면 요청의 모양이 통째로 틀린 것이라 빈 사본으로 답하게 된다. 다
     채웠는지와 버전을 바꿀지가 같은 기준을 쓴다(qdrant-search 명세 "사본 채우기", "버전 전환과
-    물러난 버전 정리")."""
+    물러난 버전 정리").
+
+    `CASE`는 '값이 잘못됨'이 아닌 표시를 하나 찾으면 뒤를 평가하지 않는다. `AND`로 이으면 '값이
+    잘못됨' 표시가 없는지부터 보느라, 채우는 동안 문서를 마칠 때마다 남은 표시를 모두 읽는다
+    (`.scratch/qdrant-search/probes/fill/mark_check_time_out.txt`)."""
     marks = (
         f"SELECT 1 FROM search_copy_marks m WHERE m.index_version_id = c.index_version_id{counted}"
     )
     return (
-        f" AND NOT EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid)"
-        f" AND (NOT EXISTS ({marks} AND m.failure_code = :invalid)"
+        f" AND CASE WHEN EXISTS ({marks} AND m.failure_code IS DISTINCT FROM :invalid) THEN FALSE"
+        f" ELSE NOT EXISTS ({marks} AND m.failure_code = :invalid)"
         " OR EXISTS (SELECT 1 FROM chunks h WHERE h.index_version_id = c.index_version_id"
         " AND NOT EXISTS (SELECT 1 FROM search_copy_marks x"
-        " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id)))"
+        " WHERE x.index_version_id = h.index_version_id AND x.document_id = h.document_id))"
+        " END"
     )
 
 
@@ -1018,7 +1023,6 @@ class PostgresVectorIndex:
         left = sa.and_(
             marks.c.document_id == chunks.c.document_id,
             marks.c.index_version_id == chunks.c.index_version_id,
-            marks.c.left_by_filling,
         )
         rows = await self._connection.execute(
             sa.select(
@@ -1106,14 +1110,17 @@ class PostgresVectorIndex:
                 sa.select(copies).where(copies.c.index_version_id == index_version_id)
             )
         ).one_or_none()
-        filling = sa.select(marks.c.document_id).where(
-            marks.c.index_version_id == index_version_id, marks.c.left_by_filling
+        unreflected = sa.select(marks.c.document_id).where(
+            marks.c.index_version_id == index_version_id
         )
+        # 다 채운 사본에서는 채우기가 남긴 표시만 뺀다. 그 뒤의 색인이 남긴 표시로 수가 줄지 않는다.
+        if row is not None and row.filled_at is not None:
+            unreflected = unreflected.where(marks.c.left_by_filling)
         counted = (
             await self._connection.execute(
                 sa.select(
                     sa.func.count().label("chunks"),
-                    sa.func.count().filter(chunks.c.document_id.in_(filling)).label("unfilled"),
+                    sa.func.count().filter(chunks.c.document_id.in_(unreflected)).label("unfilled"),
                 )
                 .select_from(chunks)
                 .where(chunks.c.index_version_id == index_version_id)

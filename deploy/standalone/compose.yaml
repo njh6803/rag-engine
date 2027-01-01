@@ -94,6 +94,9 @@ services:
 
   # 검색 저장소(Qdrant, ADR 0046). root 가 아닌 사용자(uid 1000)로 도는 이미지를 digest 로 고정했다. 밖에 여는
   # 포트가 없고 서버와 작업자에게 안쪽 네트워크의 주소와 비밀 키를 준다. 저장 폴더는 볼륨 qdrant 다.
+  # Qdrant 의 버전(아래 이미지 태그)을 올리는 PR 은 옛 버전이 만든 볼륨으로 새 버전을 띄워 보고, 새 버전이
+  # 그 자료를 읽었는지 결과를 그 PR 에 적는다. 읽지 못하면 볼륨을 비우는 절차(README.md 14절)를 업그레이드
+  # 원고에도 적는다.
   qdrant:
     image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
     environment:
