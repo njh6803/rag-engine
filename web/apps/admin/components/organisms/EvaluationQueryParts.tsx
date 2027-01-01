@@ -17,7 +17,11 @@ export const NO_MATCHING_TEXT = "맞는 조각이 색인에 없습니다.";
 const LINK = "text-accent wrap-anywhere hover:text-text";
 
 /** 조각의 문서 이름. */
-export function DocumentName({ hit }: { readonly hit: RunHit }) {
+export function DocumentName({
+  hit,
+}: {
+  readonly hit: Pick<RunHit, "document_id" | "document_name">;
+}) {
   return hit.document_id === null ? (
     <span className="wrap-anywhere">{hit.document_name}</span>
   ) : (
@@ -28,7 +32,7 @@ export function DocumentName({ hit }: { readonly hit: RunHit }) {
 }
 
 /** 절 경로. 없거나 비웠으면 아무것도 그리지 않는다. */
-export function SectionPath({ hit }: { readonly hit: RunHit }) {
+export function SectionPath({ hit }: { readonly hit: Pick<RunHit, "section"> }) {
   return hit.section === null || hit.section.length === 0 ? null : (
     <span className="text-small text-text-muted wrap-anywhere">{hit.section.join(" > ")}</span>
   );
@@ -49,7 +53,7 @@ export function HitText({
   hit,
   small = false,
 }: {
-  readonly hit: RunHit;
+  readonly hit: Pick<RunHit, "text">;
   readonly small?: boolean;
 }) {
   const size = small ? "text-small" : "text-body";
@@ -66,7 +70,11 @@ export function HitText({
  */
 export type EvidenceShape = "both" | "value" | "kind";
 
-function evidenceDetail(line: RunQuery["evidence"][number], shape: EvidenceShape): string {
+/** 기대 근거의 줄. 후보의 지금 기대 근거에는 평가할 수 없게 한 까닭(`problem`)이 없다. */
+type EvidenceLine = Omit<RunQuery["evidence"][number], "problem"> &
+  Partial<Pick<RunQuery["evidence"][number], "problem">>;
+
+function evidenceDetail(line: EvidenceLine, shape: EvidenceShape): string {
   const value =
     line.passage !== null ? line.passage : line.page !== null ? `${String(line.page)}쪽` : null;
   if (value === null || shape === "kind") {
@@ -86,7 +94,7 @@ export function ExpectedEvidence({
   knowledgeBase,
   shape = "both",
 }: {
-  readonly query: RunQuery;
+  readonly query: { readonly evidence: readonly EvidenceLine[] };
   readonly knowledgeBase: string | null;
   readonly shape?: EvidenceShape;
 }) {
@@ -111,7 +119,7 @@ export function ExpectedEvidence({
           <span className="text-small text-text-muted wrap-anywhere">
             {evidenceDetail(line, shape)}
           </span>
-          {line.problem === null ? null : (
+          {line.problem === undefined || line.problem === null ? null : (
             <span className="text-small text-danger">
               {problemSentence(line.problem, knowledgeBase)}
             </span>

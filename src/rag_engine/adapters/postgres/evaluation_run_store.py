@@ -41,6 +41,8 @@ from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
     DeletionImpact,
     EvaluationRun,
+    EvidenceAddition,
+    MissingCandidate,
     NotStartedReason,
     QueryResult,
     QueueCounts,
@@ -108,6 +110,27 @@ def _among(hit_ids: Collection[UUID]) -> sa.ColumnElement[bool]:
 def _judged_rows() -> list[sa.ColumnElement[bool]]:
     """판정하는 줄의 조건. `eval_runs`, `eval_run_queries`, `eval_run_hits`를 이은 질의에 쓴다."""
     return [_QUERIES.outcome != RunOutcome.UNEVALUABLE.value, _last_rank() <= JUDGED_RANKS]
+
+
+def _is_candidate() -> sa.ColumnElement[bool]:
+    """판정하는 줄 가운데 빠진 정답 후보인 것: 판정에서 빼지 않았고 기대 근거에 닿지 않았는데 LLM이
+    관련 있다고 본 줄이거나, 이미 기대 근거에 추가한 줄이다. 추가한 줄은 다시 판정한 값과 상관없이
+    남아 누가 언제 추가했는지를 보인다."""
+    missing = sa.and_(
+        _HITS.judgment_excluded.is_(False),
+        _HITS.relevant.is_(True),
+        sa.func.cardinality(_HITS.matched_evidence) == 0,
+    )
+    return sa.or_(_HITS.evidence_added_at.is_not(None), missing)
+
+
+def _joined_hits[*Columns](statement: sa.Select[*Columns]) -> sa.Select[*Columns]:
+    """조각의 줄을 읽는 질의에 그 질의의 사본과 실행을 잇는다."""
+    return (
+        statement.select_from(tables.eval_run_hits)
+        .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
+        .join(tables.eval_runs, _RUNS.id == _QUERIES.run_id)
+    )
 
 
 def _query_count(*conditions: sa.ColumnElement[bool]) -> sa.ScalarSelect[int]:
@@ -1006,25 +1029,29 @@ class PostgresEvaluationRunStore:
     async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
         if not run_ids:
             return {}
-        judged = _HITS.relevant.is_not(None)
+        # 판정에서 뺀 조각은 진행과 참고 숫자에 세지 않는다. 후보의 수는 목록과 같은 조건이다.
+        counted = _HITS.judgment_excluded.is_(False)
+        judged = sa.and_(counted, _HITS.relevant.is_not(None))
         reached = sa.and_(judged, sa.func.cardinality(_HITS.matched_evidence) > 0)
         rows = await self._connection.execute(
             sa.select(
                 _QUERIES.run_id,
-                sa.func.count().filter(sa.or_(_HITS.content.is_not(None), judged)).label("total"),
+                sa.func.count()
+                .filter(counted, sa.or_(_HITS.content.is_not(None), judged))
+                .label("total"),
                 sa.func.count().filter(judged).label("judged"),
-                sa.func.count().filter(_HITS.relevant.is_(True)).label("relevant"),
+                sa.func.count().filter(counted, _HITS.relevant.is_(True)).label("relevant"),
                 sa.func.count().filter(reached).label("reached"),
                 sa.func.count()
                 .filter(sa.and_(reached, _HITS.relevant.is_(True)))
                 .label("reached_relevant"),
+                sa.func.count().filter(_is_candidate()).label("candidates"),
             )
             .select_from(tables.eval_run_hits)
             .join(tables.eval_run_queries, _QUERIES.id == _HITS.run_query_id)
             .join(tables.eval_runs, _RUNS.id == _QUERIES.run_id)
             .where(
                 _QUERIES.run_id.in_(run_ids),
-                _HITS.judgment_excluded.is_(False),
                 *_judged_rows(),
             )
             .group_by(_QUERIES.run_id)
@@ -1036,9 +1063,92 @@ class PostgresEvaluationRunStore:
                 relevant=row["relevant"],
                 reached=row["reached"],
                 reached_relevant=row["reached_relevant"],
+                candidates=row["candidates"],
             )
             for row in rows.mappings()
         }
+
+    async def list_candidates(
+        self, run_id: UUID, query_filter: RunQueryFilter, limit: int, after: UUID | None
+    ) -> list[MissingCandidate]:
+        order = (_last_rank(), _QUERIES.position, _QUERIES.id)
+        conditions = [_QUERIES.run_id == run_id, *_filtered(query_filter)]
+        if after is not None:
+            found = await self._connection.execute(
+                _joined_hits(
+                    sa.select(_last_rank().label("rank"), _QUERIES.position, _QUERIES.id)
+                ).where(_QUERIES.run_id == run_id, _HITS.id == after)
+            )
+            anchor = found.mappings().one_or_none()
+            if anchor is None or anchor["rank"] is None:
+                return []
+            values = (anchor["rank"], anchor["position"], anchor["id"])
+            conditions.append(sa.tuple_(*order) > sa.tuple_(*(sa.literal(v) for v in values)))
+        return await self._candidates(conditions, order, limit)
+
+    async def get_candidate(self, run_id: UUID, hit_id: UUID) -> MissingCandidate | None:
+        found = await self._candidates(
+            [_QUERIES.run_id == run_id, _HITS.id == hit_id], (_HITS.id,), 1
+        )
+        return found[0] if found else None
+
+    async def mark_evidence_added(self, hit_id: UUID, addition: EvidenceAddition) -> None:
+        await self._connection.execute(
+            sa.update(tables.eval_run_hits)
+            .where(_HITS.id == hit_id)
+            .values(
+                evidence_added_at=addition.at,
+                evidence_added_by_kind=addition.by.kind.value,
+                evidence_added_by_name=addition.by.name,
+            )
+        )
+
+    async def _candidates(
+        self,
+        conditions: Sequence[sa.ColumnElement[bool]],
+        order: Sequence[sa.ColumnElement[int]],
+        limit: int,
+    ) -> list[MissingCandidate]:
+        found = await self._connection.execute(
+            _joined_hits(sa.select(tables.eval_run_hits, _RUNS.rerank))
+            .where(
+                *conditions,
+                *_judged_rows(),
+                _is_candidate(),
+                # 부르는 쪽이 상태를 읽은 뒤에 다시 판정을 걸 수 있어 같은 조회가 상태를 본다.
+                _RUNS.judgment_status == JudgmentStatus.COMPLETED.value,
+            )
+            .order_by(*order)
+            .limit(limit)
+        )
+        hits = found.mappings().all()
+        if not hits:
+            return []
+        rows = await self._connection.execute(
+            sa.select(tables.eval_run_queries).where(
+                _QUERIES.id.in_({row["run_query_id"] for row in hits})
+            )
+        )
+        queries = {row["id"]: _run_query(row) for row in rows.mappings()}
+        return [
+            MissingCandidate(
+                hit_id=row["id"],
+                hit=_hit(row),
+                query=queries[row["run_query_id"]],
+                stage="rerank" if row["rerank"] else "fused",
+                added=None
+                if row["evidence_added_at"] is None
+                else EvidenceAddition(
+                    row["evidence_added_at"],
+                    Starter(
+                        StarterKind(row["evidence_added_by_kind"]), row["evidence_added_by_name"]
+                    ),
+                ),
+            )
+            # 두 조회 사이에 실행이 삭제되면 질의의 사본이 함께 없어진다. 그 줄은 내지 않는다.
+            for row in hits
+            if row["run_query_id"] in queries
+        ]
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
         schedules = tables.eval_schedules.c

@@ -15,7 +15,12 @@
 
 끝까지 돈 실행의 `GET …/{run_id}/queries`는 질의를 세트 안의 차례로 내고 결과, 문체, 꼬리표,
 떨어진 곳으로 거르며 조각의 글은 싣지 않는다. `GET …/{run_id}/queries/{run_query_id}`는 질의
-하나와 그때 검색한 조각의 글을 낸다. 조각의 글은 이 경로에서만 나온다.
+하나와 그때 검색한 조각의 글을 낸다.
+
+`GET /evaluation-runs/{run_id}/candidates`는 판정이 끝난 실행의 빠진 정답 후보를 순위가 위인
+것부터 내고 문체와 꼬리표로 거른다. `POST …/candidates/{hit_id}/evidence`는 후보 하나를 그 질의의
+기대 근거에 글귀나 문서만으로 더한다(티켓 25). 조각의 글은 질의 하나를 읽는 경로와 후보의 두
+경로에서만 나온다.
 """
 
 from collections.abc import Callable
@@ -26,6 +31,10 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from rag_engine.app.evaluation_candidates import (
+    add_candidate_evidence,
+    list_evaluation_candidates,
+)
 from rag_engine.app.evaluation_runs import (
     Rerank,
     StartRequest,
@@ -41,7 +50,7 @@ from rag_engine.app.evaluation_runs import (
     start_evaluation_judgment,
 )
 from rag_engine.domain.evaluation_judgments import JudgeIdentity
-from rag_engine.domain.evaluation_queries import QueryStyle, TagPresence
+from rag_engine.domain.evaluation_queries import EvidenceKind, QueryStyle, TagPresence
 from rag_engine.domain.evaluation_runs import (
     RunFilter,
     RunOutcome,
@@ -53,6 +62,12 @@ from rag_engine.domain.evaluation_runs import (
 from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.server.admin_api import DEFAULT_LIMIT, After, Limit
+from rag_engine.server.admin_evaluation_candidate_models import (
+    CandidateEvidenceRequest,
+    EvaluationCandidateListResponse,
+    EvaluationCandidateResponse,
+    PassageCandidateEvidenceRequest,
+)
 from rag_engine.server.admin_evaluation_run_models import (
     EvaluationRunDetailResponse,
     EvaluationRunListResponse,
@@ -65,6 +80,7 @@ from rag_engine.server.api_version import API_VERSION
 from rag_engine.server.principal import login_claims_of, token_of
 from rag_engine.server.problems import (
     EvaluationInProgressProblem,
+    EvidenceRefusedProblem,
     ProblemDetails,
     ValidationProblem,
 )
@@ -133,6 +149,26 @@ _IN_PROGRESS: dict[int | str, dict[str, object]] = {
         "model": EvaluationInProgressProblem,
         "description": "대기 중이거나 도는 평가다(`evaluation_in_progress`)",
     }
+}
+
+
+_CANDIDATE_PROBLEMS: dict[int | str, dict[str, object]] = {
+    404: {
+        "model": ProblemDetails,
+        "description": "그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 빠진 "
+        "정답 후보가 없다(`evaluation_candidate_not_found`)",
+    },
+    409: {
+        "model": ProblemDetails,
+        "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`) 추가할 질의를 평가 "
+        "세트에서 찾지 못했거나 그 글이 바뀌었다(`evaluation_query_changed`)",
+    },
+    422: {
+        "model": EvidenceRefusedProblem | ValidationProblem | ProblemDetails,
+        "description": "문서가 없거나 삭제됐거나(`evidence_document_not_found`) 글귀가 지금의 "
+        "문서에 없거나(`passage_not_in_document`) 질의의 기대 근거가 상한을 넘거나"
+        "(`too_many_evidence`) 글귀가 비었거나 조각의 글에 없다(`validation_error`)",
+    },
 }
 
 
@@ -281,6 +317,64 @@ def build_admin_evaluation_run_router(
         return EvaluationRunQueryDetailResponse.of_detail(
             await get_evaluation_run_query(unit_of_work, run_id, run_query_id)
         )
+
+    @router.get(
+        "/evaluation-runs/{run_id}/candidates",
+        responses={**_NOT_FOUND, **_NOT_COMPLETED},
+        operation_id="list_evaluation_candidates",
+    )
+    async def candidates(
+        run_id: UUID,
+        *,
+        style: Annotated[
+            QueryStyle | None, Query(description="이 문체의 질의에서 나온 것만")
+        ] = None,
+        tag: Annotated[
+            str | None,
+            Query(
+                description="이 꼬리표가 붙은 질의에서 나온 것만",
+                min_length=1,
+                pattern=r"^[^\x00]+$",
+            ),
+        ] = None,
+        untagged: Annotated[bool, Query(description="꼬리표가 없는 질의에서 나온 것만")] = False,
+        limit: Limit = DEFAULT_LIMIT,
+        after: After = None,
+    ) -> EvaluationCandidateListResponse:
+        found = await list_evaluation_candidates(
+            unit_of_work,
+            run_id,
+            RunQueryFilter(
+                style=style,
+                tag=tag,
+                presence=TagPresence.UNTAGGED if untagged else TagPresence.ANY,
+            ),
+            limit,
+            after,
+        )
+        return EvaluationCandidateListResponse(
+            evaluation_candidates=[EvaluationCandidateResponse.of(item) for item in found]
+        )
+
+    @router.post(
+        "/evaluation-runs/{run_id}/candidates/{hit_id}/evidence",
+        responses=_CANDIDATE_PROBLEMS,
+        operation_id="add_evaluation_candidate_evidence",
+    )
+    async def add_evidence(
+        run_id: UUID, hit_id: UUID, body: CandidateEvidenceRequest, request: Request
+    ) -> EvaluationCandidateResponse:
+        passage = body.passage if isinstance(body, PassageCandidateEvidenceRequest) else None
+        added = await add_candidate_evidence(
+            unit_of_work,
+            run_id,
+            hit_id,
+            kind=EvidenceKind(body.kind),
+            passage=passage,
+            added_by=_requester(request),
+            now=clock(),
+        )
+        return EvaluationCandidateResponse.of(added)
 
     @router.post(
         "/evaluation-runs/{run_id}/cancel",
