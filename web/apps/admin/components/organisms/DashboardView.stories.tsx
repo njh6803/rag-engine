@@ -521,13 +521,33 @@ export const QdrantNoSpace: Story = {
   },
 };
 
-/** Qdrant와 서버나 작업자에 적은 비밀 키가 다르다. */
+/** 서버에 적은 비밀 키가 Qdrant와 다르다. */
 export const QdrantBadKey: Story = {
   args: { dashboard: aDashboard({ search_copy: aSearchCopy({ status: "bad_key" }) }) },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByText("Qdrant가 비밀 키를 받지 않아 검색이 멈췄습니다"),
     ).toBeTruthy();
+  },
+};
+
+/** 작업자에 적은 비밀 키만 다르다. 채우는 것이 있어도 검색을 준비하는 줄은 숨는다. */
+export const QdrantWorkerBadKey: Story = {
+  args: {
+    dashboard: aDashboard({
+      search_copy: aSearchCopy({
+        status: "worker_bad_key",
+        knowledge_bases: somePreparingKnowledgeBases(),
+      }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByText("Qdrant가 작업자의 비밀 키를 받지 않아 새 문서가 검색에 반영되지 않습니다"),
+    ).toBeTruthy();
+    await expect(canvas.getByText(/작업자를 다시 띄우세요/)).toBeTruthy();
+    await expect(canvas.queryByText("검색을 준비하는 중입니다")).toBeNull();
   },
 };
 
