@@ -145,3 +145,28 @@ old = '''    if (!picking || pending) {
 '''
 new = '''    if (!picking) {
 '''
+
+[[mutation]]
+name = "질의의 사본이 없어진 줄을 거르지 않는다"
+expect_output = ["KeyError"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "두_조회_사이에"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''            if row["run_query_id"] in queries
+'''
+new = '''            if row["run_query_id"]
+'''
+
+[[mutation]]
+name = "후보를 읽는 조회가 판정 상태를 보지 않는다"
+expect_output = ["Left contains 6 more items"]
+tests = ["tests/app/test_evaluation_candidates.py", "-k", "끝남이_아니게_되면"]
+expect = "red"
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/evaluation_run_store.py"
+old = '''                _RUNS.judgment_status == JudgmentStatus.COMPLETED.value,
+            )
+'''
+new = '''            )
+'''

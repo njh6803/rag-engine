@@ -1111,7 +1111,13 @@ class PostgresEvaluationRunStore:
     ) -> list[MissingCandidate]:
         found = await self._connection.execute(
             _joined_hits(sa.select(tables.eval_run_hits, _RUNS.rerank))
-            .where(*conditions, *_judged_rows(), _is_candidate())
+            .where(
+                *conditions,
+                *_judged_rows(),
+                _is_candidate(),
+                # 부르는 쪽이 상태를 읽은 뒤에 다시 판정을 걸 수 있어 같은 조회가 상태를 본다.
+                _RUNS.judgment_status == JudgmentStatus.COMPLETED.value,
+            )
             .order_by(*order)
             .limit(limit)
         )
@@ -1139,7 +1145,9 @@ class PostgresEvaluationRunStore:
                     ),
                 ),
             )
+            # 두 조회 사이에 실행이 삭제되면 질의의 사본이 함께 없어진다. 그 줄은 내지 않는다.
             for row in hits
+            if row["run_query_id"] in queries
         ]
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:

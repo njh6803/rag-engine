@@ -11,6 +11,8 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import event
+from sqlalchemy.util import await_only
 from tests.records import NOW
 from tests.support.evaluation_run_world import (
     LEAVE,
@@ -599,3 +601,56 @@ async def test_추가한_줄은_모델을_바꿔_다시_판정해_관련_없다�
     assert [_place(view) for view in found] == [(LEAVE_QUESTION, WELFARE_KEY)]
     assert found[0].candidate.added is not None
     assert (await report(pipeline, run_id)).judgment_tally.candidates == 1
+
+
+async def _list_while_changing(
+    pipeline: Pipeline, run_id: UUID, event_name: str, change: str
+) -> tuple[list[CandidateView], int]:
+    """후보 목록을 읽으며, 조각을 읽는 조회의 앞이나 뒤(`event_name`)에 다른 연결에서 `change`를
+    커밋한다. 목록과 커밋한 횟수를 낸다."""
+    changed: list[str] = []
+
+    async def commit_change() -> None:
+        async with pipeline.engine.begin() as connection:
+            await connection.execute(sa.text(change), {"id": run_id})
+
+    def at_hits_query(_connection: object, _cursor: object, statement: str, *_: object) -> None:
+        # 이 호출 길에서 조각의 표를 처음 읽는 조회가 후보를 읽는 조회다.
+        if not changed and "eval_run_hits" in statement:
+            changed.append(change)
+            await_only(commit_change())
+
+    sync_engine = pipeline.engine.sync_engine
+    event.listen(sync_engine, event_name, at_hits_query)
+    try:
+        found = await _list(pipeline, run_id)
+    finally:
+        event.remove(sync_engine, event_name, at_hits_query)
+    return found, len(changed)
+
+
+async def test_후보를_읽는_두_조회_사이에_실행이_지워지면_빈_목록이다(pipeline: Pipeline) -> None:
+    run_id = await _judged(pipeline)
+
+    found, changes = await _list_while_changing(
+        pipeline, run_id, "after_cursor_execute", "DELETE FROM eval_runs WHERE id = :id"
+    )
+
+    assert changes == 1
+    assert found == []
+
+
+async def test_상태를_읽은_뒤_판정이_끝남이_아니게_되면_후보는_빈_목록이다(
+    pipeline: Pipeline,
+) -> None:
+    run_id = await _judged(pipeline)
+
+    found, changes = await _list_while_changing(
+        pipeline,
+        run_id,
+        "before_cursor_execute",
+        "UPDATE eval_runs SET judgment_status = 'queued' WHERE id = :id",
+    )
+
+    assert changes == 1
+    assert found == []
