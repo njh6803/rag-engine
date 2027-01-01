@@ -338,3 +338,100 @@ def test_경로_수준의_키는_오퍼레이션으로_읽지_않고_그대로_�
     assert item["parameters"] == path_parameters
     operation = TypeAdapter(dict[str, dict[str, dict[str, object]]]).validate_python(item["get"])
     assert set(_content(operation["responses"]["404"])) == {PROBLEM_MEDIA_TYPE}
+
+
+def test_api_v1의_모든_오퍼레이션은_422를_적는다() -> None:
+    missing = [
+        f"{method} {path}"
+        for path, method, operation in _operations(contract_document())
+        if path.startswith("/api/v1/")
+        and "422" not in _OBJECT.validate_python(operation["responses"])
+    ]
+
+    assert missing == []
+
+
+def _referenced(value: object) -> list[str]:
+    """값 안의 `$ref`가 가리키는 스키마 이름."""
+    if isinstance(value, dict):
+        found: list[str] = []
+        for key, inner in _OBJECT.validate_python(value).items():
+            if key == "$ref":
+                found.append(str(inner).rsplit("/", 1)[-1])
+            else:
+                found.extend(_referenced(inner))
+        return found
+    if isinstance(value, list):
+        items = TypeAdapter(list[object]).validate_python(value)
+        return [name for inner in items for name in _referenced(inner)]
+    return []
+
+
+def _request_schemas(document: dict[str, object]) -> dict[str, dict[str, object]]:
+    """요청 본문에서 참조를 따라 닿는 스키마."""
+    schemas = _schemas(document)
+    waiting = [
+        name
+        for _, _, operation in _operations(document)
+        for name in _referenced(operation.get("requestBody"))
+    ]
+    reached: dict[str, dict[str, object]] = {}
+    while waiting:
+        name = waiting.pop()
+        if name not in reached:
+            reached[name] = schemas[name]
+            waiting.extend(_referenced(schemas[name]))
+    return reached
+
+
+def _takes_any_name(schema: object) -> bool:
+    """이 칸의 값에 문서에 적지 않은 이름을 실을 수 있는가."""
+    fields = _OBJECT.validate_python(schema)
+    if "$ref" in fields or "const" in fields or "enum" in fields:
+        return False
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key in fields:
+            options = TypeAdapter(list[object]).validate_python(fields[key])
+            return any(_takes_any_name(option) for option in options)
+    if fields.get("type") == "object":
+        return fields.get("additionalProperties") is not False
+    if fields.get("type") == "array":
+        return _takes_any_name(fields.get("items"))
+    return "type" not in fields
+
+
+def test_모든_요청_본문은_모르는_칸을_거절한다고_적는다() -> None:
+    bodies = _request_schemas(contract_document())
+    assert len(bodies) > 20, len(bodies)
+
+    open_models = sorted(
+        name
+        for name, schema in bodies.items()
+        if "properties" in schema and schema.get("additionalProperties") is not False
+    )
+
+    assert open_models == []
+
+
+def test_아무_이름이나_받는_칸은_셋뿐이다() -> None:
+    open_fields = sorted(
+        f"{name}.{field}"
+        for name, schema in _request_schemas(contract_document()).items()
+        for field, value in _OBJECT.validate_python(schema.get("properties", {})).items()
+        if _takes_any_name(value)
+    )
+
+    assert open_fields == [
+        "Body_ingest_document.metadata",
+        "CreatePullSourceRequest.config",
+        "UpdateSourceRequest.config",
+    ]
+
+
+def test_계약의_설명은_응답의_낱말이_늘_수_있다고_말한다() -> None:
+    info = _OBJECT.validate_python(contract_document()["info"])
+
+    description = info.get("description")
+    assert isinstance(description, str)
+    assert "낱말도 늘 수 있다" in description
+    assert "errors[].loc" in description
