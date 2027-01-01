@@ -70,3 +70,14 @@ Critical·Major 없음. Minor 3건(유효 2, 보류 1), 오탐 2건, 성능 지�
 ### 커밋의 첫 시도
 
 - 첫 커밋은 pre-commit 의 `web` 검사가 `ERR_PNPM_BAD_PM_VERSION` 으로 실패해 서지 않았다. 나머지 검사는 통과했다(pytest 2194.8초). 저장소 루트에서 부른 `pnpm` 은 12.31.0 이고 `web/package.json` 은 11.24.0 을 요구한다(`tools/run_checks.py` 의 `WEB_CHECK` 는 루트에서 `pnpm -C web verify` 를 친다). 코드나 검사를 고치지 않고, 스크래치패드의 `pnpm` 덮개(`corepack pnpm@11.24.0`)를 `PATH` 앞에 둔 채 다시 커밋했다.
+
+### 보안 축(내장 `/security-review`)
+
+범위는 `origin/dev` 를 합친 뒤의 `origin/dev...HEAD`(커밋 `bf3dd092` 의 16파일)다. HIGH·MEDIUM 취약점 0건. 제품 코드는 바뀌지 않았다. 더한 `.env.example` 줄은 모두 주석이고 키가 비어 있으며, 프로브는 가짜 값만 쓴다. 설치 안내 19절의 키 파일은 `root:10001` 640 이고 `server` 와 `worker` 에만 붙는다. 코드를 읽어 판정했다.
+
+### `origin/dev` 합치기
+
+푸시하려 할 때 `origin/dev` 가 3커밋 앞서 있어(#370, #371, #373) 합쳤다(`3cd23070`, 충돌 없음). 합친 상태에서 검사 러너를 돌고 이어서 변이표 전체를 돈다.
+
+- 합친 상태(`3cd23070`)에서 검사 러너가 모두 초록이다(pytest 2130.3초, pyright, lint-imports 등). `ruff check`, `ruff format --check`, `tools/sibling_overlap.py` 도 지났다. web 검사는 이 실행에 들지 않았고, 합치기가 `web/` 을 고치지 않았으며 합치기 전 커밋의 pre-commit 에서 초록이다(345.5초).
+- 같은 상태에서 변이표 전체(5개)를 돌았다. 기준선은 초록이고 5개 모두 기대한 대로 빨강이다.
