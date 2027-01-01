@@ -215,8 +215,8 @@ expect_output = ["At index 0 diff: None != <CopyBlock.NO_SPACE"]
 
 [[mutation.edit]]
 file = "src/rag_engine/app/copy_block.py"
-old = '''    return choose_copy_block(await _ask(search_copy), recorded)'''
-new = '''    return choose_copy_block(await _ask(search_copy), ())'''
+old = '''    return FoundCopyBlock(choose_copy_block(asked, recorded), asked)'''
+new = '''    return FoundCopyBlock(choose_copy_block(asked, ()), asked)'''
 
 [[mutation]]
 name = "적힌 닿지 못함을 지금의 까닭으로 읽는다"

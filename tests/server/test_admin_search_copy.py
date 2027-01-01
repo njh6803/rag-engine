@@ -110,8 +110,8 @@ async def test_채우기_전의_지식베이스를_이름과_모습과_조각_�
 @pytest.mark.parametrize(
     ("statement", "recorded", "status"),
     [
-        (_RECORD_ON_MARK, "bad_key", "bad_key"),
-        (_RECORD_ON_COPY, "bad_key", "bad_key"),
+        (_RECORD_ON_MARK, "bad_key", "worker_bad_key"),
+        (_RECORD_ON_COPY, "bad_key", "worker_bad_key"),
         (_RECORD_ON_MARK, "no_space", "no_space"),
         (_RECORD_ON_COPY, "rejected", "rejected"),
         (_RECORD_ON_MARK, "invalid", "rejected"),
