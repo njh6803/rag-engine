@@ -92,7 +92,7 @@ PR 377(`dev`로). 첫 머리 `c07155a8`에서 CI의 잡이 모두 초록이다(`
 낸 후보 9개. 승인 4개, 기각 5개, 넘김 0개.
 
 - 승인: 첫 커밋이 web 검사의 pnpm 판 불일치로 실패했다. 고침이라 사건 하나로 반영할 것이지만 이 PR의 범위 밖이라 대기열 `cloud-root-pnpm-web-check-version`(새 항목, 1회차)에 둔다.
-- 승인: 새 지식베이스를 기다리는 `expect.poll`이 검색 오류에 바로 실패했다. 대기열 `e2e-poll-stops-on-thrown-search-error`의 4회차다. 검색 평가 쪽은 이 PR에서 반영했고(티켓 26의 "회고 반영" 줄), `group-kb.e2e.ts`가 남는다.
+- 승인: 새 지식베이스를 기다리는 `expect.poll`이 검색 오류에 바로 실패했다. 대기열 `e2e-poll-stops-on-thrown-search-error`의 5회차다(처음에는 4회차로 적었고, 뒤에 합친 #365가 4회차를 먼저 적었다). 검색 평가 쪽은 이 PR에서 반영했고(티켓 26의 "회고 반영" 줄), `group-kb.e2e.ts`가 남는다.
 - 승인: PR 369에서 범위를 넓힌 커밋을 푸시한 뒤에야 본문을 고쳤다(앞 세션의 사건이고 지시문이 전했다). 대기열 `pr-body-edited-after-scope-widening-push`의 2회차다.
 - 승인: POSIX 로케일의 컨테이너에서 원본 내려받기 장면이 실패했다. 대기열 `cloud-container-no-locale`의 4회차다.
 - 기각: 맨 `python3`를 부른 것과 긴 heredoc은 훅이 그 자리에서 막았다.
