@@ -136,6 +136,63 @@ async def test_형식_버전이_다른_사본은_다_채웠어도_기다리는_�
     assert await _detail_copy(copy_world, copy_world.pipeline.knowledge_base.id) == waiting
 
 
+async def _filled_in_three_places(world: CopyWorld) -> list[int]:
+    """채운 조각 수를 대시보드, 지식베이스 화면, 진단 묶음의 차례로 낸다."""
+    knowledge_base = world.pipeline.knowledge_base
+    async with world.pipeline.unit_of_work.begin() as transaction:
+        report = await transaction.index.read_copy_report(world.pipeline.version.id)
+    detail = await _detail_copy(world, knowledge_base.id)
+    assert detail is not None
+    return [
+        (await _by_name(world))[knowledge_base.name].filled_chunks,
+        detail.filled_chunks,
+        report.filled_chunk_count,
+    ]
+
+
+async def test_채우는_동안_Qdrant에_닿지_않을_때_올린_문서는_반영해야_채운_것으로_센다(
+    copy_world: CopyWorld,
+) -> None:
+    _, second = await _two_documents(copy_world)
+    copy_world.faulty.fail_document(second, CopyFailureReason.REJECTED)
+    await copy_world.drain()
+    assert await _filled_in_three_places(copy_world) == [3, 3, 3]
+
+    copy_world.faulty.fail(CopyFailureReason.UNREACHABLE)
+    # 채우기를 시작한 뒤에 올린 문서라 채우기가 남긴 표시가 없다.
+    third = await copy_world.index("출장.docx", "국내 출장은 하루 전에 알린다.")
+    await copy_world.fill_chunks(third, 4)
+    await copy_world.drain()
+
+    assert await _filled_in_three_places(copy_world) == [3, 3, 3]
+    assert (await _by_name(copy_world))[copy_world.pipeline.knowledge_base.name].total_chunks == 9
+
+    # 둘째 문서는 그대로 거절당하게 두어 사본이 다 채워지지 않은 채로 남는다.
+    copy_world.faulty.recover()
+    copy_world.faulty.fail_document(second, CopyFailureReason.REJECTED)
+    _later(copy_world, 1)
+    await copy_world.drain()
+
+    assert await _filled_in_three_places(copy_world) == [7, 7, 7]
+
+
+async def test_채우는_중에_이미_채운_문서가_바뀌면_다시_반영하기_전까지_채운_수에서_빠진다(
+    copy_world: CopyWorld,
+) -> None:
+    first, second = await _two_documents(copy_world)
+    await copy_world.index("출장.docx", "국내 출장은 하루 전에 알린다.")
+    copy_world.faulty.fail_document(second, CopyFailureReason.REJECTED)
+    await copy_world.drain()
+    assert await _filled_in_three_places(copy_world) == [4, 4, 4]
+
+    # 조각을 다시 쓰는 다시 수집이다. 이미 넣은 첫 문서에 표시가 새로 남는다.
+    await copy_world.fill_chunks(first, 3)
+
+    assert await _filled_in_three_places(copy_world) == [1, 1, 1]
+    await copy_world.drain()
+    assert await _filled_in_three_places(copy_world) == [4, 4, 4]
+
+
 async def test_모두_다_채웠으면_방금_채웠어도_목록이_비어_있다(copy_world: CopyWorld) -> None:
     await _two_documents(copy_world)
 
