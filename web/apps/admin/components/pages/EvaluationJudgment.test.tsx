@@ -43,6 +43,7 @@ function judged(overrides: Partial<Judgment>): EvaluationRun {
       finished_at: null,
       relevant_rate: null,
       agreement_rate: null,
+      candidate_count: null,
       ...overrides,
     },
   });

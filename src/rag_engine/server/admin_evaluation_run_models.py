@@ -324,6 +324,10 @@ class JudgmentResponse(BaseModel):
         description="기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 "
         "아니거나 닿은 조각이 없으면 null"
     )
+    candidate_count: int | None = Field(
+        description="빠진 정답 후보(기대 근거에는 없는데 LLM이 관련 있다고 본 조각)의 수. "
+        "판정이 끝남이 아니면 null"
+    )
 
     @staticmethod
     def of(run: EvaluationRun, tally: JudgmentTally) -> "JudgmentResponse":
@@ -338,6 +342,7 @@ class JudgmentResponse(BaseModel):
             finished_at=judgment.finished_at,
             relevant_rate=tally.relevant_rate if completed else None,
             agreement_rate=tally.agreement_rate if completed else None,
+            candidate_count=tally.candidates if completed else None,
         )
 
 

@@ -127,6 +127,9 @@ SPEC_PROBLEM_CODES = {
     "evaluation_set_not_found",
     "evaluation_set_name_taken",
     "evaluation_query_not_found",
+    "evaluation_candidate_not_found",
+    "evaluation_query_changed",
+    "too_many_evidence",
     "too_many_queries",
     "evidence_document_not_found",
     "passage_not_in_document",
@@ -168,7 +171,7 @@ def test_작업_코드_마흔이_모두_정의되어_있다() -> None:
     assert {code.value for code in JOB_ERROR_CODES} == SPEC_JOB_CODES
 
 
-def test_HTTP_코드_일흔넷이_모두_정의되어_있다() -> None:
+def test_HTTP_코드_일흔일곱이_모두_정의되어_있다() -> None:
     assert {code.value for code in PROBLEM_ERROR_CODES} == SPEC_PROBLEM_CODES
 
 

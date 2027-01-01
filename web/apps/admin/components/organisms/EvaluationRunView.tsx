@@ -28,6 +28,7 @@ import { RunBadge } from "../molecules/RunBadge";
 import { EvaluationJudgmentNotice } from "./EvaluationJudgmentNotice";
 import { EvaluationMenu } from "./EvaluationMenu";
 import { runMenuItems } from "./evaluationRunMenu";
+import type { CandidateRows } from "./EvaluationCandidates";
 import { EvaluationResultView, type RunQueryRows } from "./EvaluationResultView";
 
 const CRUMB = "text-accent hover:text-text";
@@ -38,6 +39,7 @@ export interface ResultState {
   readonly tab: ResultTab;
   readonly filter: RunQueryFilter;
   readonly rows: RunQueryRows;
+  readonly candidates: CandidateRows;
   readonly onTab: (tab: ResultTab, filter: RunQueryFilter) => void;
 }
 

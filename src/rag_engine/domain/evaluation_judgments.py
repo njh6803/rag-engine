@@ -3,7 +3,7 @@
 판정은 끝난 평가 실행의 마지막 단계(리랭크를 쟀으면 리랭크 뒤, 아니면 합친 뒤) 위쪽
 `JUDGED_RANKS`개 조각마다 질의와 관련 있는지 LLM에 묻는다. 판정의 상태와 작업의 ID, 모델, 지시문의
 버전은 실행에 적고(`RunJudgment`), 판정값은 조각의 줄에 적는다. 지표는 바뀌지 않고 참고 숫자
-둘(`JudgmentTally`)만 낸다.
+둘과 빠진 정답 후보의 수(`JudgmentTally`)를 낸다.
 """
 
 from dataclasses import dataclass, field
@@ -98,14 +98,16 @@ class JudgmentCandidate:
 class JudgmentTally:
     """판정의 진행과 참고 숫자의 재료. `total`은 판정할 조각의 수, `judged`는 판정값이 선 수,
     `relevant`는 그 가운데 관련 있다고 본 수다. `reached`는 판정값이 선 것 가운데 기대 근거에 닿은
-    조각의 수, `reached_relevant`는 그 가운데 관련 있다고 본 수다. 판정에서 뺀 조각은 어디에도
-    세지 않는다."""
+    조각의 수, `reached_relevant`는 그 가운데 관련 있다고 본 수다. `candidates`는 빠진 정답 후보,
+    곧 기대 근거에 닿지 않았는데 관련 있다고 본 조각의 수에, 이미 기대 근거에 추가한 줄을 더한
+    것이다. 판정에서 뺀 조각은 추가한 줄이 아니면 어디에도 세지 않는다."""
 
     total: int = 0
     judged: int = 0
     relevant: int = 0
     reached: int = 0
     reached_relevant: int = 0
+    candidates: int = 0
 
     @property
     def relevant_rate(self) -> float | None:

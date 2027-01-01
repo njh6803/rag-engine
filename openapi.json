@@ -3235,6 +3235,255 @@
         }
       }
     },
+    "/api/v1/admin/evaluation-runs/{run_id}/candidates": {
+      "get": {
+        "summary": "Candidates",
+        "operationId": "list_evaluation_candidates",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/QueryStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 문체의 질의에서 나온 것만",
+              "title": "Style"
+            },
+            "description": "이 문체의 질의에서 나온 것만"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 꼬리표가 붙은 질의에서 나온 것만",
+              "title": "Tag"
+            },
+            "description": "이 꼬리표가 붙은 질의에서 나온 것만"
+          },
+          {
+            "name": "untagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "꼬리표가 없는 질의에서 나온 것만",
+              "default": false,
+              "title": "Untagged"
+            },
+            "description": "꼬리표가 없는 질의에서 나온 것만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationCandidateListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence": {
+      "post": {
+        "summary": "Add Evidence",
+        "operationId": "add_evaluation_candidate_evidence",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "hit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hit Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PassageCandidateEvidenceRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentCandidateEvidenceRequest"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "passage": "#/components/schemas/PassageCandidateEvidenceRequest",
+                    "document": "#/components/schemas/DocumentCandidateEvidenceRequest"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationCandidateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 빠진 정답 후보가 없다(`evaluation_candidate_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`) 추가할 질의를 평가 세트에서 찾지 못했거나 그 글이 바뀌었다(`evaluation_query_changed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "문서가 없거나 삭제됐거나(`evidence_document_not_found`) 글귀가 지금의 문서에 없거나(`passage_not_in_document`) 질의의 기대 근거가 상한을 넘거나(`too_many_evidence`) 글귀가 비었거나 조각의 글에 없다(`validation_error`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvidenceRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ],
+                  "title": "Response 422 Add Evaluation Candidate Evidence"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -6933,6 +7182,91 @@
         "title": "BuildProgressResponse",
         "description": "만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 색인 상태가 성공이어도 검색\n사본에 아직 반영하지 못한 문서는 `pending`으로 센다. 재색인을 시작한 뒤에 지식베이스에 든 문서는\n만드는 중인 버전에 색인 상태가 없어 세지 않는다."
       },
+      "CandidateAdditionResponse": {
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "추가한 때(UTC)"
+          },
+          "by": {
+            "$ref": "#/components/schemas/RunStarterResponse",
+            "description": "추가한 사람이나 관리 토큰"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "by"
+        ],
+        "title": "CandidateAdditionResponse",
+        "description": "기대 근거에 추가한 기록. 뒤에 세트에서 그 기대 근거를 지워도 남는다."
+      },
+      "CandidateEvidenceResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind",
+            "description": "정하는 방식"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passage",
+            "description": "글귀. 글귀 방식이 아니면 null"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "쪽. 쪽 방식이 아니면 null"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "key",
+          "passage",
+          "page",
+          "document_id"
+        ],
+        "title": "CandidateEvidenceResponse",
+        "description": "후보의 질의에 지금 있는 기대 근거 하나."
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -8147,6 +8481,22 @@
         "title": "DiagnosticCheckResponse",
         "description": "점검 하나의 결과. `details`와 사실 칸은 싣지 않는다."
       },
+      "DocumentCandidateEvidenceRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DocumentCandidateEvidenceRequest",
+        "description": "후보를 문서만으로 추가한다."
+      },
       "DocumentCountsResponse": {
         "properties": {
           "total": {
@@ -8582,6 +8932,9 @@
           "evaluation_set_not_found",
           "evaluation_set_name_taken",
           "evaluation_query_not_found",
+          "evaluation_candidate_not_found",
+          "evaluation_query_changed",
+          "too_many_evidence",
           "evaluation_run_not_found",
           "evaluation_set_empty",
           "knowledge_base_not_indexed",
@@ -8813,6 +9166,170 @@
         ],
         "title": "EvaluationBlockerResponse",
         "description": "삭제를 막는 실행 하나. 끝나거나 실패해야 삭제할 수 있다."
+      },
+      "EvaluationCandidateListResponse": {
+        "properties": {
+          "evaluation_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationCandidateResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_candidates"
+        ],
+        "title": "EvaluationCandidateListResponse"
+      },
+      "EvaluationCandidateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "후보의 UUID. 기대 근거에 추가할 때 쓴다"
+          },
+          "run_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Query Id",
+            "description": "이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "시작할 때의 질의의 글"
+          },
+          "style": {
+            "$ref": "#/components/schemas/QueryStyle",
+            "description": "문체"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "꼬리표"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "rerank",
+              "fused"
+            ],
+            "title": "Stage",
+            "description": "순위를 낸 마지막 단계"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "그 단계의 순위. 1부터 센다"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name",
+            "description": "평가할 때의 문서 이름"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null이고 추가할 수 없다"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null"
+          },
+          "target_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CandidateEvidenceResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Evidence",
+            "description": "지금 추가하면 기대 근거가 더해질 평가 세트 질의의 기대 근거. 그 질의를 찾지 못하거나 글이 바뀌었으면 null"
+          },
+          "added": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateAdditionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기대 근거에 추가한 기록. 추가한 적이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "run_query_id",
+          "query",
+          "style",
+          "tags",
+          "stage",
+          "rank",
+          "source",
+          "key",
+          "document_name",
+          "section",
+          "text",
+          "document_id",
+          "target_evidence",
+          "added"
+        ],
+        "title": "EvaluationCandidateResponse",
+        "description": "빠진 정답 후보 하나. 그때 검색한 조각의 글을 담는다."
       },
       "EvaluationComparisonResponse": {
         "properties": {
@@ -12045,6 +12562,18 @@
             ],
             "title": "Agreement Rate",
             "description": "기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 아니거나 닿은 조각이 없으면 null"
+          },
+          "candidate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Count",
+            "description": "빠진 정답 후보(기대 근거에는 없는데 LLM이 관련 있다고 본 조각)의 수. 판정이 끝남이 아니면 null"
           }
         },
         "type": "object",
@@ -12056,7 +12585,8 @@
           "model",
           "finished_at",
           "relevant_rate",
-          "agreement_rate"
+          "agreement_rate",
+          "candidate_count"
         ],
         "title": "JudgmentResponse",
         "description": "실행의 LLM 관련성 판정. 지표는 판정으로 바뀌지 않는다."
@@ -12916,6 +13446,28 @@
         ],
         "title": "PageEvidenceRequest",
         "description": "쪽으로 정하는 기대 근거."
+      },
+      "PassageCandidateEvidenceRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "passage",
+            "title": "Kind"
+          },
+          "passage": {
+            "type": "string",
+            "title": "Passage",
+            "description": "그 조각의 글과 지금의 문서에 모두 있어야 하는 글귀. 앞뒤 공백을 떼고 1자 이상 2,000자 이하다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "passage"
+        ],
+        "title": "PassageCandidateEvidenceRequest",
+        "description": "후보를 글귀로 추가한다."
       },
       "PassageEvidenceRequest": {
         "properties": {
