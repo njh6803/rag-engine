@@ -189,7 +189,8 @@ def test_다_된_백업은_모든_칸이_있는_줄로_낸다(world: World, fold
             "failure": None,
         }
     ]
-    assert (body["total_count"], body["total_bytes"], body["free_bytes"]) == (1, 10, FREE)
+    assert (body["total"], body["total_bytes"], body["free_bytes"]) == (1, 10, FREE)
+    assert "total_count" not in body
     assert isinstance(body["timezone"], str)
     assert body["timezone"] != ""
 
@@ -242,7 +243,7 @@ def test_최근_것부터_내고_쪽을_나눈다(world: World, folder: Path) ->
 
     assert [row["name"] for row in first["backups"]] == [COMMAND.backup_name, NOW.backup_name]
     assert [row["name"] for row in last["backups"]] == [DAILY.backup_name]
-    assert first["total_count"] == last["total_count"] == 3
+    assert first["total"] == last["total"] == 3
 
 
 def test_같은_줄기의_다_된_백업과_실패_기록은_한_줄이고_쪽을_넘길_수_있다(
@@ -261,7 +262,7 @@ def test_같은_줄기의_다_된_백업과_실패_기록은_한_줄이고_쪽�
     assert [(row["name"], row["status"]) for row in last["backups"]] == [
         (DAILY.backup_name, "complete")
     ]
-    assert first["total_count"] == 2
+    assert first["total"] == 2
 
 
 def test_파일이_아직_없는_작업의_줄은_첫_쪽_맨_앞에만_두고_limit에_세지_않는다(
@@ -283,7 +284,7 @@ def test_파일이_아직_없는_작업의_줄은_첫_쪽_맨_앞에만_두고_l
         (None, "running", "command"),
         (DAILY.backup_name, "complete", "schedule"),
     ]
-    assert first["total_count"] == 2
+    assert first["total"] == 2
     assert second["backups"] == []
 
 
@@ -372,7 +373,7 @@ def test_도는_작업의_줄기로_된_다_된_백업은_작업의_줄을_더�
     assert [(row["name"], row["status"], row["size_bytes"]) for row in body["backups"]] == [
         (NOW.backup_name, "complete", 5)
     ]
-    assert body["total_count"] == 1
+    assert body["total"] == 1
 
 
 @pytest.mark.parametrize(

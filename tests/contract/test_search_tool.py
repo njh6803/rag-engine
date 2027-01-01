@@ -10,9 +10,12 @@ import httpx2
 import psycopg
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from pydantic import TypeAdapter
 from tests.support.round_trip import RoundTrip, error_body, output
 
 from rag_engine.server.tool_models import FORMAT_VERSION, SearchOutput
+
+_ITEMS = TypeAdapter(list[dict[str, object]])
 
 
 async def _tools(round_trip: RoundTrip) -> dict[str, object]:
@@ -66,6 +69,24 @@ async def test_결과는_출력_스키마와_형식의_버전_1_1_0에_맞는다
 
     assert found.format_version == FORMAT_VERSION == "1.1.0"
     assert found.results != []
+
+
+async def test_결과와_출력_스키마에_접근_그룹_칸이_없고_버전은_1_1_0_그대로다(
+    round_trip: RoundTrip,
+) -> None:
+    await round_trip.ingest("제1조 휴가", "연차휴가는 입사 일 년 뒤부터 발생한다.")
+    await round_trip.work()
+
+    tools = await _tools(round_trip)
+    result = await round_trip.search("연차휴가")
+
+    schema = getattr(tools["search"], "output_schema")  # noqa: B009
+    assert "access_groups" not in schema["$defs"]["SearchResult"]["properties"]
+    assert result.structured_content is not None
+    items = _ITEMS.validate_python(result.structured_content["results"])
+    assert items != []
+    assert all("access_groups" not in item for item in items)
+    assert output(result).format_version == "1.1.0"
 
 
 async def test_현재_버전이_없는_지식베이스는_빈_결과를_낸다(round_trip: RoundTrip) -> None:

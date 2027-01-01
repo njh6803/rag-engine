@@ -165,7 +165,7 @@ class LatestDiagnosticBundleResponse(BaseModel):
 class DiagnosticBundleListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    items: list[DiagnosticBundleResponse] = Field(description="묶음 목록. 최근 것부터")
+    diagnostic_bundles: list[DiagnosticBundleResponse] = Field(description="묶음 목록. 최근 것부터")
     retention: int = Field(description="남기는 묶음의 수")
     timezone: str = Field(description="서버의 일정 시간대 이름")
     latest: LatestDiagnosticBundleResponse | None = Field(
@@ -176,7 +176,7 @@ class DiagnosticBundleListResponse(BaseModel):
     def of(listing: DiagBundleListing, timezone: str) -> "DiagnosticBundleListResponse":
         latest = listing.latest
         return DiagnosticBundleListResponse(
-            items=[
+            diagnostic_bundles=[
                 DiagnosticBundleResponse(
                     name=entry.name.text,
                     created_at=entry.name.created_at,
