@@ -170,7 +170,7 @@ async def test_가져온_문서의_파일을_지운_뒤_다시_수집하면_문�
     accepted = request(round_trip.server, "POST", f"{SOURCES}/wiki/sync")
     assert accepted.status_code == 202
     await round_trip.work()
-    documents = request(round_trip.server, "GET", DOCUMENTS, source="wiki").json()["documents"]
+    documents = request(round_trip.server, "GET", f"{DOCUMENTS}?source=wiki").json()["documents"]
     (listed,) = [document for document in documents if document["key"] == KEY]
     assert listed["overall_status"] == "skipped"
     (parent / FOLDER / KEY).unlink()
@@ -198,7 +198,7 @@ async def test_일시_중지한_원천의_문서도_받는다(round_trip: RoundT
     assert create_pull(round_trip.server, "wiki", FOLDER).status_code == 201
     request(round_trip.server, "POST", f"{SOURCES}/wiki/sync")
     await round_trip.work()
-    (listed,) = request(round_trip.server, "GET", DOCUMENTS, source="wiki").json()["documents"]
+    (listed,) = request(round_trip.server, "GET", f"{DOCUMENTS}?source=wiki").json()["documents"]
     assert request(round_trip.server, "POST", f"{SOURCES}/wiki/pause").status_code == 200
 
     accepted = _reingest(round_trip.server, listed["id"])
