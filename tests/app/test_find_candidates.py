@@ -23,7 +23,7 @@ from tests.support.search_copy import FaultySearchCopy, Operation
 
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.qdrant import QdrantSearchCopy
-from rag_engine.app.copy_block import find_copy_block
+from rag_engine.app.copy_block import find_copy_block, find_copy_block_with_answer
 from rag_engine.app.delete_source import request_source_deletion
 from rag_engine.app.find_candidates import (
     CopyUnavailable,
@@ -654,6 +654,39 @@ async def test_막힌_까닭은_한_버전과_모든_버전에서_저마다_읽�
     everywhere = await find_copy_block(unit_of_work, search.copy, None)
 
     assert (here, there, everywhere) == (CopyBlock.NO_SPACE, None, CopyBlock.NO_SPACE)
+
+
+@pytest.mark.parametrize(
+    ("answered", "only_worker_key"),
+    [
+        (None, True),
+        (CopyFailureReason.BAD_KEY, False),
+        (CopyFailureReason.REJECTED, False),
+    ],
+    ids=["물은_답이_정상", "물은_답이_키_거절", "물은_답이_그_밖의_거절"],
+)
+async def test_적힌_키_거절은_물은_답이_정상일_때만_작업자의_키만_틀린_것이다(
+    search: _Search, answered: CopyFailureReason | None, *, only_worker_key: bool
+) -> None:
+    await search.world.index("휴가.docx")
+    search.world.faulty.fail(CopyFailureReason.BAD_KEY, Operation.CREATE_COLLECTION)
+    await search.world.drain()
+    if answered is not None:
+        search.copy.fail(answered, Operation.CHECK_ACCESS)
+
+    found = await find_copy_block_with_answer(search.world.pipeline.unit_of_work, search.copy, None)
+
+    assert (found.block, found.only_worker_key_rejected) == (CopyBlock.BAD_KEY, only_worker_key)
+
+
+async def test_서버의_키만_틀리고_적힌_까닭이_없으면_작업자의_키만_틀린_것이_아니다(
+    search: _Search,
+) -> None:
+    search.copy.fail(CopyFailureReason.BAD_KEY, Operation.CHECK_ACCESS)
+
+    found = await find_copy_block_with_answer(search.world.pipeline.unit_of_work, search.copy, None)
+
+    assert (found.block, found.only_worker_key_rejected) == (CopyBlock.BAD_KEY, False)
 
 
 async def test_물러난_버전에_적힌_까닭은_모든_버전의_까닭에_들지_않는다(search: _Search) -> None:

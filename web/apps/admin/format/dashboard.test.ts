@@ -431,6 +431,11 @@ describe("Qdrant의 줄", () => {
       "모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. Qdrant와 서버, 작업자에 적은 비밀 키가 같은지 확인한 뒤 다시 띄우세요.",
     ],
     [
+      "worker_bad_key",
+      "Qdrant가 작업자의 비밀 키를 받지 않아 새 문서가 검색에 반영되지 않습니다",
+      "이미 준비를 마친 지식베이스는 검색됩니다. 아직 준비 중인 지식베이스의 검색은 오류로 답합니다. 새로 넣은 문서는 '수집 중'으로 남고, 고친 문서는 반영될 때까지 검색에 나오지 않습니다. 작업자에 적은 비밀 키가 Qdrant와 같은지 확인한 뒤 작업자를 다시 띄우세요.",
+    ],
+    [
       "no_space",
       "Qdrant가 새 조각을 받지 못하고 있습니다",
       "Qdrant의 디스크에 남은 자리가 없습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. 자리를 늘리면 저절로 이어서 마칩니다.",
@@ -449,6 +454,17 @@ describe("Qdrant의 줄", () => {
       aSearchCopy({ status }),
     );
     expect(items).toEqual([{ kind: "qdrant", key: "qdrant", status, title, body }]);
+  });
+
+  test("작업자의 키만 틀린 줄이 서면 검색을 준비하는 줄은 숨는다", () => {
+    const items = attentionItems(
+      [],
+      anInstallation(),
+      aBackupStatus(),
+      NO_FAILED,
+      aSearchCopy({ status: "worker_bad_key", knowledge_bases: PREPARING }),
+    );
+    expect(linesOf(items)).toEqual(["qdrant worker_bad_key"]);
   });
 
   test("채우는 것이 없으면 검색을 준비하는 줄이 없다", () => {
