@@ -81,3 +81,4 @@ Critical·Major 없음. Minor 3건(유효 2, 보류 1), 오탐 2건, 성능 지�
 
 - 합친 상태(`3cd23070`)에서 검사 러너가 모두 초록이다(pytest 2130.3초, pyright, lint-imports 등). `ruff check`, `ruff format --check`, `tools/sibling_overlap.py` 도 지났다. web 검사는 이 실행에 들지 않았고, 합치기가 `web/` 을 고치지 않았으며 합치기 전 커밋의 pre-commit 에서 초록이다(345.5초).
 - 같은 상태에서 변이표 전체(5개)를 돌았다. 기준선은 초록이고 5개 모두 기대한 대로 빨강이다.
+- `origin/dev` 를 두 번 더 합쳤다. 요청 이름을 422 로 거절하는 #372 를 합친 상태(`58b2fd56`)에서 검색 평가의 두 장면이 2 passed 이고 검사 러너가 모두 초록이다(pytest 2275.5초). 그 뒤 시험만 고친 #375 를 합친 상태에서는 전체를 다시 돌지 않았다. 바뀐 `tests/test_backup_restore_command.py`(23 passed)와 ruff, pyright, lint-imports, `sibling_overlap.py` 만 돌았고, 전체 pytest 는 PR 의 CI 가 본다.
