@@ -34,7 +34,6 @@ from rag_engine.domain.search_copy import (
     CopyQuery,
     CopyTarget,
     choose_copy_block,
-    copy_usable,
 )
 
 logger = logging.getLogger(__name__)
@@ -149,7 +148,7 @@ async def find_candidates(
         target = _target_of(await transaction.index.list_copy_targets(), query.index_version_id)
         if target is None:
             return SearchDiagnosis(is_current=False, hits=())
-        copy_id = _usable_copy(target)
+        copy_id = target.usable_copy_id
         if copy_id is None:
             has_chunks = await transaction.index.has_searchable_chunks(query.index_version_id)
             # 조각이 있는지 읽은 뒤에 현재 버전인지 읽는다. 그 사이에 버전이 바뀌어 정리된 빈 표를
@@ -191,12 +190,6 @@ def _added(total_ms: float | None, more_ms: float | None) -> float | None:
 
 def _target_of(targets: list[CopyTarget], index_version_id: UUID) -> CopyTarget | None:
     return next((target for target in targets if target.index_version_id == index_version_id), None)
-
-
-def _usable_copy(target: CopyTarget) -> UUID | None:
-    """물을 수 있는 사본의 UUID. 줄이 있고, 형식 버전이 맞고, 컬렉션을 만들었고, 다 채운 것이다."""
-    usable = copy_usable(target.format_version, target.collection_created_at, target.filled_at)
-    return target.copy_id if usable else None
 
 
 @dataclass(frozen=True, slots=True)

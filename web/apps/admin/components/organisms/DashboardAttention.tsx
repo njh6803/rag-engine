@@ -2,7 +2,9 @@
 // 차례는 `attentionItems` 가 정한다(급한 정도가 먼저다). 다시 색인해야 하는 지식베이스는 까닭과 범위와 검색 문장이 든 경고 줄과
 // "재색인 시작" 단추로 서고, 재색인이 실패해 옛 색인을 그대로 둔 지식베이스는 그 대신 실패의 줄과 같은 단추로 서고(보드 4c, 4d),
 // 재색인이 도는 지식베이스는 진행 줄로 선다. 실패한 문서가 있으면 건수와 까닭과 "모두 다시 수집" 단추가 든 줄이 선다(보드 8a,
-// 8b, 10a). 일정으로 돈 평가가 떨어지거나 실패했으면 항목마다 한 줄이 맨 뒤에 선다(eval-screen 티켓 20, 보드 dash, dash-m).
+// 8b, 10a). Qdrant가 멈췄거나 거절하면 맨 위에 위험 줄이 서고(보드 dash, dash-refused), 검색 사본을 채우는 동안에는 지식베이스마다의
+// 진행이 든 줄이 선다(보드 dash-filling, dash-m-filling). 일정으로 돈 평가가 떨어지거나 실패했으면 항목마다 한 줄이 맨 뒤에 선다
+// (eval-screen 티켓 20, 보드 dash, dash-m).
 // 보일 줄이 없으면 상자를 그리지 않는다. 이 부품은 서버 요청을 모른다. 단추를 누르면 `onStart` 나 `onReingest` 를 부르고, 요청
 // 중인지와 실패는 화면(pages)이 내려 준다.
 import { Button, Icon, Progress } from "@rag-engine/ui";
@@ -13,6 +15,8 @@ import type {
   FailedDocuments,
   Installation,
   KnowledgeBase,
+  PreparingKnowledgeBase,
+  SearchCopy,
 } from "../../api/dashboard";
 import type { EvaluationAttention } from "../../api/evaluations/schedules";
 import { describeFailure, type RequestFailure } from "../../api/failure";
@@ -31,6 +35,7 @@ import {
 } from "../../format/dashboard";
 import { isEmbeddingChanged, knowledgeBaseHref } from "../../format/knowledgeBases";
 import { keptDashboardTitle, type KeptReindex } from "../../format/reindexNotice";
+import { chunkProgressText, COPY_STATE_TEXT, PREPARING_TITLE } from "../../format/searchCopy";
 import { count } from "../../format/time";
 import { attentionKey, EvaluationAttentionRow } from "../molecules/EvaluationAttentionRow";
 import { FailureAlert } from "../molecules/FailureAlert";
@@ -59,6 +64,8 @@ interface DashboardAttentionProps {
   readonly onStart: (id: string) => void;
   /** 실패한 문서의 수와 까닭. 수가 0 이면 그 줄은 서지 않는다. */
   readonly failedDocuments: FailedDocuments;
+  /** 서버가 준 Qdrant의 상태와 검색 사본을 채우는 지식베이스. */
+  readonly searchCopy: SearchCopy;
   /** 일정으로 돈 평가의 떨어짐과 실패. */
   readonly evaluationAttention: readonly EvaluationAttention[];
   /** "모두 다시 수집"의 상태. */
@@ -266,6 +273,83 @@ function BuildingRow({ knowledgeBase }: { readonly knowledgeBase: KnowledgeBase 
   );
 }
 
+/** Qdrant가 멈췄거나 거절하는 위험 줄(보드 dash, dash-refused). */
+function QdrantRow({ title, body }: { readonly title: string; readonly body: string }) {
+  return (
+    <>
+      <span className="mt-1 inline-flex text-danger">
+        <Icon name="circle-x" size="16" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-body font-semibold">
+          <ScreenReaderOnly>위험: </ScreenReaderOnly>
+          {title}
+        </span>
+        <span className="text-small text-text-muted">{body}</span>
+      </div>
+    </>
+  );
+}
+
+/**
+ * 검색 사본을 다시 채우는 줄(보드 dash-filling, 폭 375는 dash-m-filling). 지식베이스마다 막대와 조각 수와 모습이 선다. 넓은
+ * 화면에서는 셋이 한 줄의 세 칸이고, 좁은 화면에서는 막대 아래에 조각 수와 모습이 선다.
+ */
+function PreparingRow({
+  knowledgeBases,
+}: {
+  readonly knowledgeBases: readonly PreparingKnowledgeBase[];
+}) {
+  return (
+    <>
+      <span className="mt-1 inline-flex text-info">
+        <Icon name="info" size="16" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-body font-semibold">
+          <ScreenReaderOnly>알림: </ScreenReaderOnly>
+          {PREPARING_TITLE}
+        </span>
+        <span className="text-small text-text-muted">
+          검색 사본을 조각에서 다시 채우고 있습니다. 다 채운 지식베이스부터 검색됩니다. 저절로
+          끝나고, 문서와 조각은 그대로 있습니다.
+        </span>
+        <ul
+          aria-label="지식베이스마다의 준비"
+          className="m-0 mt-2 flex list-none flex-col gap-3 p-0 wide:table wide:self-start wide:border-separate wide:border-spacing-x-4 wide:border-spacing-y-2"
+        >
+          {knowledgeBases.map((knowledgeBase) => (
+            <li key={knowledgeBase.id} className="flex flex-col gap-1 wide:table-row">
+              <div className="min-w-0 wide:table-cell wide:w-wide wide:align-bottom">
+                <Progress
+                  value={knowledgeBase.filled_chunks}
+                  max={knowledgeBase.total_chunks}
+                  label={knowledgeBase.name}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 wide:contents">
+                <span className="font-mono text-mono whitespace-nowrap text-text-muted wide:table-cell wide:align-bottom">
+                  {chunkProgressText(knowledgeBase)}
+                </span>
+                <span className="flex items-center gap-1 text-small whitespace-nowrap wide:table-cell wide:align-bottom">
+                  {knowledgeBase.state === "ready" ? (
+                    <span className="inline-flex text-success">
+                      <Icon name="circle-check" size="14" />
+                    </span>
+                  ) : null}
+                  <span className={knowledgeBase.state === "waiting" ? "text-text-muted" : ""}>
+                    {COPY_STATE_TEXT[knowledgeBase.state]}
+                  </span>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
 function MonoCount({ value }: { readonly value: number }) {
   return <span className="font-mono text-mono">{count(value)}</span>;
 }
@@ -368,6 +452,10 @@ function Row({
   readonly reingest: DashboardAttentionProps["reingest"];
 }) {
   switch (item.kind) {
+    case "qdrant":
+      return <QdrantRow title={item.title} body={item.body} />;
+    case "preparing":
+      return <PreparingRow knowledgeBases={item.knowledgeBases} />;
     case "failed":
       return <FailedRow failed={item.failed} reingest={reingest} />;
     case "backup":
@@ -399,10 +487,11 @@ export function DashboardAttention({
   failure,
   onStart,
   failedDocuments,
+  searchCopy,
   evaluationAttention,
   reingest,
 }: DashboardAttentionProps) {
-  const items = attentionItems(knowledgeBases, installation, backup, failedDocuments);
+  const items = attentionItems(knowledgeBases, installation, backup, failedDocuments, searchCopy);
   const total = items.length + evaluationAttention.length;
   if (total === 0) {
     return null;

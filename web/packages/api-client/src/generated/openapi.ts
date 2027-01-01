@@ -2227,6 +2227,12 @@ export interface components {
       version: string;
     };
     /**
+     * CopyReadiness
+     * @description 화면이 보이는 사본의 모습(qdrant-search 명세 "관리 API").
+     * @enum {string}
+     */
+    CopyReadiness: "ready" | "filling" | "waiting";
+    /**
      * CopyWaiting
      * @description 문서의 색인 버전 하나가 검색 사본에 반영되기를 기다리는 까닭. `queued`는 까닭이 적히지 않은
      *     것이고, '값이 잘못됨'은 그 밖의 거절(`rejected`)에 든다(qdrant-search 명세 "문서의 상태와 한
@@ -2551,6 +2557,17 @@ export interface components {
        * @description 일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터
        */
       evaluation_attention: components["schemas"]["EvaluationAttentionResponse"][];
+      search_copy: components["schemas"]["DashboardSearchCopyResponse"];
+    };
+    /** DashboardSearchCopyResponse */
+    DashboardSearchCopyResponse: {
+      /** @description `ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`) */
+      status: components["schemas"]["QdrantStatus"];
+      /**
+       * Knowledge Bases
+       * @description 검색 사본을 채우고 있거나 기다리는 지식베이스와, 지금 채우는 것이 시작한 뒤에 다 채운 지식베이스. 조각이 없는 지식베이스는 넣지 않고, 채우는 것이 없으면 비어 있다
+       */
+      knowledge_bases: components["schemas"]["PreparingKnowledgeBaseResponse"][];
     };
     /**
      * DiagBundleVia
@@ -4934,6 +4951,8 @@ export interface components {
       llm_export_allowed: boolean;
       settings: components["schemas"]["KnowledgeBaseSettingsResponse"];
       reindex_misses: components["schemas"]["ReindexMissesResponse"];
+      /** @description 현재 색인 버전의 검색 사본. 현재 버전이 없으면 null */
+      search_copy: components["schemas"]["SearchCopyProgressResponse"] | null;
       /**
        * Index Versions
        * @description 물러난 버전까지 모든 색인 버전. 최근 순
@@ -5334,6 +5353,28 @@ export interface components {
        */
       link_expires_at: string;
     };
+    /** PreparingKnowledgeBaseResponse */
+    PreparingKnowledgeBaseResponse: {
+      /** @description `ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림 */
+      state: components["schemas"]["CopyReadiness"];
+      /**
+       * Total Chunks
+       * @description 그 색인 버전의 조각 수
+       */
+      total_chunks: number;
+      /**
+       * Filled Chunks
+       * @description 사본에 채운 조각 수
+       */
+      filled_chunks: number;
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+    };
     /**
      * ProblemDetails
      * @description REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다.
@@ -5369,6 +5410,12 @@ export interface components {
        */
       detail?: string | null;
     };
+    /**
+     * QdrantStatus
+     * @description 대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다.
+     * @enum {string}
+     */
+    QdrantStatus: "ok" | "unreachable" | "bad_key" | "no_space" | "rejected";
     /**
      * QueryStyle
      * @description 질의의 문체.
@@ -5778,6 +5825,24 @@ export interface components {
        * @description 지식베이스의 이름. 그 지식베이스를 지웠으면 null이다(범위의 UUID는 남는다)
        */
       name: string | null;
+    };
+    /**
+     * SearchCopyProgressResponse
+     * @description 색인 버전 하나의 검색 사본의 진행. 검색 사본은 검색이 읽는 Qdrant의 사본이다.
+     */
+    SearchCopyProgressResponse: {
+      /** @description `ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림 */
+      state: components["schemas"]["CopyReadiness"];
+      /**
+       * Total Chunks
+       * @description 그 색인 버전의 조각 수
+       */
+      total_chunks: number;
+      /**
+       * Filled Chunks
+       * @description 사본에 채운 조각 수
+       */
+      filled_chunks: number;
     };
     /**
      * SearchLatencyResponse

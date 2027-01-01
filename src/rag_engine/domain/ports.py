@@ -156,6 +156,7 @@ from rag_engine.domain.search_copy import (
     CopyTarget,
     CopyVersionReport,
     DocumentCopyMark,
+    FillChunks,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -843,6 +844,13 @@ class VectorIndex(Protocol):
 
     async def list_copy_targets(self) -> list[CopyTarget]:
         """살아 있는 색인 버전 모두와 그 사본의 상태를 버전 UUID 차례로 낸다."""
+        ...
+
+    async def count_fill_chunks(
+        self, index_version_ids: Collection[UUID]
+    ) -> dict[UUID, FillChunks]:
+        """버전마다의 조각 수와, 채우기가 남긴 표시가 있는 문서의 조각 수. 조각이 없는 버전은
+        결과에 없다."""
         ...
 
     async def list_copy_ids(self) -> frozenset[UUID]:
