@@ -79,7 +79,7 @@ function exceeds({ baseline, current }: Values, threshold: number): boolean {
 function metricsOf(drop: NonNullable<EvaluationAttention["drop"]>): readonly [Metric, Metric] {
   const hit: Metric = { subject: "적중률@5가", also: "적중률@5도", values: drop.hit_at_5 };
   const mrr: Metric = { subject: "MRR이", also: "MRR도", values: drop.mrr };
-  return exceeds(drop.hit_at_5, drop.threshold) ? [hit, mrr] : [mrr, hit];
+  return exceeds(drop.hit_at_5, drop.drop_threshold) ? [hit, mrr] : [mrr, hit];
 }
 
 /** "0.854에서 0.805로". */
@@ -144,7 +144,7 @@ export function attentionBody(item: EvaluationAttention, place: AttentionPlace):
     const fell = `${first.subject} ${change(first.values)} 내려갔`;
     const rest =
       place === "evaluations"
-        ? `고, 이 일정이 정한 폭 ${withObjectParticle(String(item.drop.threshold))} 넘었습니다. ${stageName(item.drop.stage)}로 견줬습니다.`
+        ? `고, 이 일정이 정한 폭 ${withObjectParticle(String(item.drop.drop_threshold))} 넘었습니다. ${stageName(item.drop.stage)}로 견줬습니다.`
         : "습니다.";
     return `${lead} ${fell}${rest}`;
   }
@@ -202,7 +202,7 @@ export function dropAlert(
     stage = `${why} 리랭크를 재지 않아 ${stage}`;
   }
   const sentences = [
-    `${change(first.values)} 내려가 이 일정이 정한 폭 ${withObjectParticle(String(drop.threshold))} 넘었습니다.`,
+    `${change(first.values)} 내려가 이 일정이 정한 폭 ${withObjectParticle(String(drop.drop_threshold))} 넘었습니다.`,
     ...(Number(amount(other.values)) > 0
       ? [`${other.also} ${change(other.values)} ${amount(other.values)} 내려갔습니다.`]
       : []),

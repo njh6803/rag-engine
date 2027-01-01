@@ -134,7 +134,7 @@ export function aComparison(
     baseline_run_id: anEvaluationId("run", "기준"),
     baseline_started_at: atLocal(12, 2, 14, 10),
     common_query_count: 302,
-    baseline_stages: ["vector", "keyword", "fused", "rerank"],
+    baseline_measured_stages: ["vector", "keyword", "fused", "rerank"],
     stages: { rerank: aDelta(0.013, 0.011) },
     evaluation_set_change: null,
     ...overrides,

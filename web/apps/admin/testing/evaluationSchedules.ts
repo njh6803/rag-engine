@@ -49,7 +49,7 @@ export function aDropItem(
       stage: "fused",
       hit_at_5: { baseline: 0.854, current: 0.805 },
       mrr: { baseline: 0.712, current: 0.668 },
-      threshold: 0.02,
+      drop_threshold: 0.02,
       ...overrides,
     },
     failure: null,

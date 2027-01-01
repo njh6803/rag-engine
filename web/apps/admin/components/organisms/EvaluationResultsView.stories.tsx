@@ -40,7 +40,7 @@ function compared(
     baseline_run_id: anEvaluationId("run", "기준"),
     baseline_started_at: atLocal(12, 2, 14, 10),
     common_query_count: 302,
-    baseline_stages: [stage],
+    baseline_measured_stages: [stage],
     stages: { [stage]: aDelta(hit, mrr) },
     evaluation_set_change: null,
   };

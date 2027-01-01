@@ -191,7 +191,7 @@ def test_떨어짐과_실패가_목록과_대시보드에_같은_항목으로_�
                 "stage": "fused",
                 "hit_at_5": {"baseline": 1.0, "current": 0.75},
                 "mrr": {"baseline": 1.0, "current": 0.75},
-                "threshold": 0.02,
+                "drop_threshold": 0.02,
             },
             "failure": None,
         },

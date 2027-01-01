@@ -6919,12 +6919,12 @@
             "title": "Common Query Count",
             "description": "함께 든 질의의 수. 0이면 `stages`가 비어 있다"
           },
-          "baseline_stages": {
+          "baseline_measured_stages": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Baseline Stages",
+            "title": "Baseline Measured Stages",
             "description": "기준 실행이 잰 단계"
           },
           "stages": {
@@ -6952,7 +6952,7 @@
           "baseline_run_id",
           "baseline_started_at",
           "common_query_count",
-          "baseline_stages",
+          "baseline_measured_stages",
           "stages",
           "evaluation_set_change"
         ],
@@ -9473,9 +9473,9 @@
           "mrr": {
             "$ref": "#/components/schemas/EvaluationAttentionValuesResponse"
           },
-          "threshold": {
+          "drop_threshold": {
             "type": "number",
-            "title": "Threshold",
+            "title": "Drop Threshold",
             "description": "그 일정의 알리는 하락 폭"
           }
         },
@@ -9485,7 +9485,7 @@
           "stage",
           "hit_at_5",
           "mrr",
-          "threshold"
+          "drop_threshold"
         ],
         "title": "EvaluationDropResponse",
         "description": "떨어짐의 값."

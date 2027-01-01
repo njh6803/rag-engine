@@ -467,7 +467,7 @@ test("기준 실행이 마지막 단계를 재지 않았으면 단계 표의 함
   open(
     aFinishedRun({
       baseline_comparison: aComparison({
-        baseline_stages: ["vector", "keyword", "fused"],
+        baseline_measured_stages: ["vector", "keyword", "fused"],
         stages: { fused: aDelta(0.007, 0.004) },
       }),
     }),

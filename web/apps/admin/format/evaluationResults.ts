@@ -135,7 +135,7 @@ export function comparisonNote(run: EvaluationRun): readonly string[] {
       ? ""
       : `(${monthDayTime(comparison.baseline_started_at)})`;
   const common = `기준 실행${when}과 함께 든 질의 ${count(comparison.common_query_count)}건으로 견준 차이입니다.`;
-  const sentences = comparison.baseline_stages.includes(finalStage(run.rerank))
+  const sentences = comparison.baseline_measured_stages.includes(finalStage(run.rerank))
     ? [`화살표는 ${common}`]
     : ["기준 실행은 합친 뒤까지만 쟀습니다.", `단계 표의 화살표는 ${common}`];
   const change = comparison.evaluation_set_change;
