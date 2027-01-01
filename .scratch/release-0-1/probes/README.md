@@ -15,6 +15,8 @@ release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 
 | `reindex-start/leftover.py`를 고치기 전과 뒤의 코드로 다시 돌린 것(출력 `reindex-start/leftover_cloud_before_out.txt`, `reindex-start/leftover_cloud_after_out.txt`, `reindex-start/leftover_cloud_300k_before_out.txt`, `reindex-start/leftover_cloud_300k_after_out.txt`) | 재색인 시작이 치우는 시간을 5초로 묶기 전(커밋 `6ade61f5`)과 뒤(커밋 `81badca8`)에, 조각 100,000개와 300,000개(`--chunks-per-document 30`)가 남은 채 시작에 걸리는 시간과 끝난 뒤 남은 조각. 저마다 한 번 | 티켓 04의 `## Comments` | 위의 것에 더해 서버 이미지. 클라우드 컨테이너(리눅스, 처리 장치 4개, 메모리 약 15GiB. `nproc`, `free -g`로 손으로 봤다)에서 돌렸다. 서버 이미지는 `deploy/images/Dockerfile`의 `server` 대상에 그 컨테이너의 프록시 인증서와 HTTPS apt 주소를 더해 지었고, 제품의 코드는 체크아웃의 `src`를 얹어 돌렸다 | Docker 29.10.2, PostgreSQL `pgvector/pgvector:0.8.7-pg18-trixie`, Qdrant 1.20.0(각 출력의 "0. 환경") |
 | `reindex_time_limit_mutations.toml` | 티켓 04의 시험이 치우는 시간의 한도를 재는지 | 티켓 04의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 04의 코드 |
 
+이 폴더의 `backup_compare_mutations.toml`은 프로브가 아니라 티켓 07의 변이 표다. 백업 시험이 빠진 표를 정말 잡는지 `uv run python tools/mutate.py <표>`로 본다(테스트 PostgreSQL과 Qdrant가 필요하다).
+
 ## 값을 읽거나 다시 돌릴 때 알아 둘 것
 
 - 명세가 근거로 드는 값은 모두 커밋한 출력에 있다. 짓는 동안 돌린 다른 실행은 남기지 않았다.
