@@ -2,7 +2,7 @@
 
 // 평가 세트의 생성·수정 창과 삭제 확인 창, 질의의 삭제 확인 창(eval-screen 명세 "화면"의 "평가 세트", 그려 둔 보드 set-delete).
 // 서버 요청은 모르고 처리기로 받는다. 요청이 가는 동안 단추는 `loading` 이고 창은 닫히지 않는다. 삭제 창은 함께 삭제되는 평가
-// 실행의 수를 보이고, 삭제를 막는 평가가 있으면 삭제를 누를 수 없고 "평가 취소"를 보인다(set-delete-busy). 일정의 수는 일정
+// 실행의 수를 보이고, 삭제를 막는 평가나 판정이 있으면 삭제를 누를 수 없고 "평가 취소"나 "판정 취소"를 보인다(set-delete-busy). 일정의 수는 일정
 // 화면의 티켓이 더한다.
 
 import { Button, TextField } from "@rag-engine/ui";
@@ -125,7 +125,7 @@ interface SetDeleteDialogProps {
   readonly runs: RunsToDelete | null;
   /** 함께 삭제되는 일정. 읽기 전이면 null 이다. */
   readonly schedules: SchedulesToDelete | null;
-  /** 삭제를 막는 평가가 있으면 그 알림의 말. */
+  /** 삭제를 막는 평가나 판정이 있으면 그 알림의 말. */
   readonly blocked: BlockedNotice | null;
   /** 지워지는 것을 읽지 못한 까닭. 읽히면 null 이다. */
   readonly readFailure: RequestFailure | null;

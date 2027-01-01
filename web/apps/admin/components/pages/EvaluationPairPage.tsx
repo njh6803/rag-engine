@@ -263,7 +263,7 @@ function Content({
           onRestart: (run) => {
             setOverlay({
               kind: "start",
-              preset: { setId, knowledgeBaseId, rerank: run.rerank },
+              preset: { setId, knowledgeBaseId, rerank: run.rerank, judge: run.judge },
             });
           },
           onDelete: (run) => {
@@ -308,6 +308,8 @@ function Content({
           baseline={pair.data.baseline}
           rerankerInstalled={options.data?.reranker_installed ?? null}
           rerankerEnabled={base.reranker_enabled}
+          judgeConfigured={options.data?.judge_configured ?? null}
+          optionsFailure={options.failure}
           onChanged={reread}
           onClose={close}
         />

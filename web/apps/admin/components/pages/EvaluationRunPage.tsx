@@ -1,8 +1,9 @@
 "use client";
 
 // 평가 실행 하나의 화면(`/evaluations/runs/{id}`, eval-screen 명세 "화면", 티켓 13). 대기 중이거나 도는 평가는 5초마다, 아니면
-// 30초마다 읽는다. 취소는 확인한 뒤에 보내고, 응답의 실행으로 바로 바꾼다. 끝난 평가의 탭과 거르기는 주소의 질의 인자에 실어,
-// 새로 고치거나 주소를 건네도 같은 화면이 나온다. 기준 실행으로 정하기는 기준이 이미 있으면 되묻는다.
+// 30초마다 읽는다(판정이 대기 중이거나 도는 동안도 5초다). 평가의 취소는 확인한 뒤에 보내고 "판정 취소"는 바로 보낸다. 둘 다
+// 응답의 실행으로 바로 바꾼다. LLM 판정은 확인 창을 거쳐야만 건다. 끝난 평가의 탭과 거르기는 주소의 질의 인자에 실어, 새로 고치거나 주소를 건네도 같은 화면이 나온다.
+// 기준 실행으로 정하기는 기준이 이미 있으면 되묻는다.
 
 import Link from "next/link";
 import { useState } from "react";
@@ -10,9 +11,13 @@ import { describeFailure, RequestFailure } from "../../api/failure";
 import { goTo } from "../../api/session";
 import {
   cancelEvaluation,
+  cancelEvaluationJudgment,
   type EvaluationRun,
   type RunQueryFilter,
+  startEvaluationJudgment,
 } from "../../api/evaluations/runs";
+import { canJudge, isActiveJudgment } from "../../format/evaluationJudgments";
+import { countedQueries, finalStage, STAGE_LABEL } from "../../format/evaluationResults";
 import { isActiveRun } from "../../format/evaluationRuns";
 import {
   resultAddress,
@@ -24,19 +29,21 @@ import { pairHref } from "../../format/evaluationPairs";
 import { isUuidShape } from "../../format/groups";
 import { useEvaluationAction } from "../../hooks/queries/evaluations";
 import { useAttentionRefresh } from "../../hooks/queries/evaluations/attention";
+import { useJudgeSettings } from "../../hooks/queries/evaluations/judgment";
 import { useBaselineSetting, useRunQueries } from "../../hooks/queries/evaluations/results";
 import { useEvaluationRun } from "../../hooks/queries/evaluations/runs";
 import { FailureAlert } from "../molecules/FailureAlert";
 import { ReadFailureAlert } from "../molecules/ReadFailureAlert";
 import { EvaluationBaselineDialog } from "../organisms/EvaluationBaselineDialog";
 import { EvaluationCancelDialog } from "../organisms/EvaluationCancelDialog";
+import { EvaluationJudgeDialog } from "../organisms/EvaluationJudgeDialog";
 import { EvaluationRunView } from "../organisms/EvaluationRunView";
 import { AdminScreen } from "./AdminScreen";
 import { EvaluationRunRemove } from "./EvaluationRunRemove";
 import { EvaluationStart } from "./EvaluationStart";
 
 /** 지금 열려 있는 창. */
-type Overlay = "cancel" | "restart" | "delete" | null;
+type Overlay = "cancel" | "restart" | "delete" | "judge" | null;
 
 function NotFound() {
   return (
@@ -55,6 +62,7 @@ function presetOf(run: EvaluationRun) {
     setId: run.evaluation_set_id,
     knowledgeBaseId: run.knowledge_base_id,
     rerank: run.rerank,
+    judge: run.judge,
   };
 }
 
@@ -70,6 +78,12 @@ function Content({ id }: { readonly id: string }) {
   const [shown, setShown] = useState(() => resultAddress(new URL(location.href)));
   const completed = read.data?.status === "completed";
   const queries = useRunQueries(id, completed ? runQueryFilterOf(shown) : null);
+  // 판정을 걸 수 있는 실행에서만 허용을 읽는다.
+  const judge = useJudgeSettings(
+    read.data !== undefined && canJudge(read.data) ? read.data.knowledge_base_id : null,
+  );
+  const judging = useEvaluationAction();
+  const judgeCancel = useEvaluationAction();
   const [overlay, setOverlay] = useState<Overlay>(null);
   const close = (): void => {
     setOverlay(null);
@@ -88,6 +102,16 @@ function Content({ id }: { readonly id: string }) {
       );
     }
     return <p className="text-body text-text-muted">평가 실행을 읽는 중입니다.</p>;
+  }
+
+  // 확인 창을 연 사이 다른 곳에서 건 판정이 돌거나 끝난 것이 읽히면 창을 치운다. 숨기기만 하면 그 판정이 끝난 뒤에 누르지
+  // 않은 창이 다시 선다.
+  if (overlay === "judge" && !canJudge(run)) {
+    setOverlay(null);
+  }
+  // 끝난 판정의 취소 실패는 잊는다. 남겨 두면 다음 판정에 앞의 알림이 다시 뜬다.
+  if (judgeCancel.failure !== null && !isActiveJudgment(run.judgment.status)) {
+    judgeCancel.reset();
   }
 
   const show = (tab: ResultTab, filter: RunQueryFilter): void => {
@@ -123,8 +147,46 @@ function Content({ id }: { readonly id: string }) {
       });
   };
 
+  const startJudgment = (): void => {
+    if (judging.pending) {
+      return;
+    }
+    void judging
+      .run(() => startEvaluationJudgment(run.id))
+      .then((result) => {
+        if ("value" in result) {
+          read.set(result.value);
+          setOverlay((current) => (current === "judge" ? null : current));
+          return;
+        }
+        // 거절됐거나 닿지 못했다. 까닭은 창에 두고, 그사이 달라진 허용과 상태를 다시 읽는다.
+        read.refresh();
+        judge.refresh();
+      });
+  };
+  const cancelJudgment = (): void => {
+    if (judgeCancel.pending) {
+      return;
+    }
+    void judgeCancel
+      .run(() => cancelEvaluationJudgment(run.id))
+      .then((result) => {
+        if ("value" in result) {
+          read.set(result.value);
+          return;
+        }
+        read.refresh();
+      });
+  };
+
   return (
     <>
+      {judgeCancel.failure === null ? null : (
+        <FailureAlert
+          title="판정을 취소하지 못했습니다"
+          {...describeFailure(judgeCancel.failure)}
+        />
+      )}
       {read.failure === null ? null : (
         <ReadFailureAlert
           since={read.failure.since}
@@ -162,6 +224,15 @@ function Content({ id }: { readonly id: string }) {
           onTab: show,
         }}
         run={run}
+        judgment={{
+          lock: judge.lock,
+          cancelling: judgeCancel.pending,
+          onJudge: () => {
+            judging.reset();
+            setOverlay("judge");
+          },
+          onCancel: cancelJudgment,
+        }}
         now={read.readAt ?? new Date()}
         onDelete={() => {
           setOverlay("delete");
@@ -193,6 +264,17 @@ function Content({ id }: { readonly id: string }) {
             goTo(pairHref(run.evaluation_set_id, run.knowledge_base_id));
           }}
           onFailed={read.refresh}
+          onClose={close}
+        />
+      ) : null}
+      {overlay === "judge" ? (
+        <EvaluationJudgeDialog
+          stage={STAGE_LABEL[finalStage(run.rerank)]}
+          measuredQueries={countedQueries(run)}
+          knowledgeBaseName={run.knowledge_base_name ?? "지식베이스"}
+          pending={judging.pending}
+          failure={judging.failure}
+          onConfirm={startJudgment}
           onClose={close}
         />
       ) : null}

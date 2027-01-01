@@ -125,6 +125,34 @@ export async function cancelEvaluation(id: string): Promise<EvaluationRun> {
   return data;
 }
 
+/** 끝까지 돈 실행에 LLM 관련성 판정을 걸고(202) 판정 대기가 된 실행을 돌려준다. */
+export async function startEvaluationJudgment(id: string): Promise<EvaluationRun> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/evaluation-runs/{run_id}/judgment", { params: { path: { run_id: id } } })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
+/** 대기 중이거나 도는 판정을 취소하고 취소된 실행을 돌려준다. */
+export async function cancelEvaluationJudgment(id: string): Promise<EvaluationRun> {
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/evaluation-runs/{run_id}/judgment/cancel", {
+      params: { path: { run_id: id } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
 /** 끝까지 돈 실행을 그 짝의 기준 실행으로 정한다. */
 export async function setEvaluationBaseline(id: string): Promise<EvaluationRun> {
   const { data, error, response } = await adminClient()
