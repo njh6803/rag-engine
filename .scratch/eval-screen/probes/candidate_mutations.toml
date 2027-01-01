@@ -132,3 +132,16 @@ old = '''        locked = await transaction.evaluation_runs.lock(run_id)
 '''
 new = '''        locked = await transaction.evaluation_runs.get(run_id)
 '''
+
+[[mutation]]
+name = "요청이 가는 동안에도 끌어 고른 글이 칸을 바꾼다"
+expect_output = ["to match /"]
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationCandidates.test.tsx", "-t", "요청이 가는 동안"]
+expect = "red"
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationCandidateDialog.tsx"
+old = '''    if (!picking || pending) {
+'''
+new = '''    if (!picking) {
+'''

@@ -34,18 +34,21 @@ interface EvaluationCandidateDialogProps {
 function PieceText({
   text,
   picking,
+  pending,
   onPick,
 }: {
   readonly text: string | null;
   /** 글귀를 고르는 방식인가. */
   readonly picking: boolean;
+  /** 요청이 가는 중이다. 잠근 글귀 칸을 끌어 고른 글로 바꾸지 않는다. */
+  readonly pending: boolean;
   readonly onPick: (picked: string) => void;
 }) {
   const id = useId();
   const paragraph = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (!picking) {
+    if (!picking || pending) {
       return undefined;
     }
     const pick = (): void => {
@@ -69,7 +72,7 @@ function PieceText({
     return () => {
       document.removeEventListener("selectionchange", pick);
     };
-  }, [picking, onPick]);
+  }, [picking, pending, onPick]);
 
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-2">
@@ -198,7 +201,12 @@ export function EvaluationCandidateDialog({
           </label>
         ))}
       </fieldset>
-      <PieceText text={candidate.text} picking={kind === "passage"} onPick={pick} />
+      <PieceText
+        text={candidate.text}
+        picking={kind === "passage"}
+        pending={pending}
+        onPick={pick}
+      />
       {kind === "passage" ? (
         <TextField
           variant="multi"

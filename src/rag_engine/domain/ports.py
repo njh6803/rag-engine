@@ -2250,7 +2250,7 @@ class EvaluationRunStore(Protocol):
         ...
 
     async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
-        """실행마다 판정의 진행과 참고 숫자의 재료. 판정할 조각이 없는 실행은 결과에 없다."""
+        """실행마다 판정의 진행과 참고 숫자의 재료. 판정 대상 줄이 없는 실행은 결과에 없다."""
         ...
 
     async def list_candidates(

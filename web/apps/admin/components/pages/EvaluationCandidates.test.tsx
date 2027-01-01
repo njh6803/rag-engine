@@ -4,12 +4,14 @@
 
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { EvaluationCandidate, EvaluationRun } from "../../api/evaluations/runs";
 import { serveEvaluationRuns, type RunScene } from "../../testing/evaluationRunServer";
 import { aCandidate, aFinishedRun, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations } from "../../testing/evaluationServer";
 import { aSetDetail, coverageOf } from "../../testing/evaluations";
+import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn } from "../../testing/session";
 import { EvaluationRunPage } from "./EvaluationRunPage";
@@ -304,6 +306,41 @@ describe("추가하는 창", () => {
     await waitFor(() => {
       expect(passageNote()).toMatch(/조각의 글에 있는 글귀를/);
     });
+  });
+
+  test("요청이 가는 동안 끌어 고른 글은 칸을 바꾸지 않고, 거절은 칸에 알린다", async () => {
+    open(judged());
+    let refuse = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    network.use(
+      http.post(api("/admin/evaluation-runs/:run_id/candidates/:hit_id/evidence"), async () => {
+        await held;
+        const errors = [{ loc: ["body", "passage"], type: "invalid_value", msg: "글귀" }];
+        return HttpResponse.json(
+          { ...problem("validation_error", "입력이 올바르지 않습니다", 422), errors },
+          { status: 422 },
+        );
+      }),
+    );
+    const user = await openDialog();
+    await user.type(passageField(), "조각에 없는 글");
+    await user.click(dialog().getByRole("button", { name: "추가" }));
+
+    select("30일 안에 신청합니다");
+    // jsdom 은 선택이 바뀐 사건을 다음 차례에 한 번 더 보낸다. 브라우저처럼 요청이 가는 동안 닿게 흘려보낸다.
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+    });
+    refuse();
+
+    await waitFor(() => {
+      expect(passageNote()).toMatch(/조각의 글에 있는 글귀를/);
+    });
+    expect(passageField().value).toBe("조각에 없는 글");
   });
 
   test("취소하면 아무것도 보내지 않고 다시 열면 빈 칸이다", async () => {
