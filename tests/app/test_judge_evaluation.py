@@ -519,13 +519,20 @@ async def test_기한을_넘겨_넘어간_앞_시도는_판정값을_쓰지_못�
     run_id = await completed_run(pipeline, ScriptedJudge(), queries=QUERIES[:1])
     await request_judgment(pipeline, run_id)
     job = await pipeline.claim()
+    reached = asyncio.Event()
+    taken: list[UUID] = []
 
+    # 요청 셋을 모두 세워 둔 뒤에 넘긴다. 다른 요청의 답을 저장하느라 작업 행이 잠긴 사이에 꺼내면
+    # 그 행을 건너뛰고 기한이 지난 색인 작업을 꺼내, 이 작업은 넘어가지 않는다.
     async def taken_over(number: int) -> None:
-        if number == 1:
-            await pipeline.claim("worker-2", later=LEASE_SECONDS + 1)
+        if number == 3:
+            other = await pipeline.claim("worker-2", later=LEASE_SECONDS + 1)
+            taken.append(other.id)
+        await gather_at(3, reached, number)
 
     await process(judging_deps(pipeline, ScriptedJudge(act=taken_over)), job)
 
+    assert taken == [job.id], "다른 작업자가 이 판정 작업을 꺼내지 못했다"
     assert await verdicts(pipeline) == []
     assert (await report(pipeline, run_id)).run.judgment.status is JudgmentStatus.RUNNING
 
