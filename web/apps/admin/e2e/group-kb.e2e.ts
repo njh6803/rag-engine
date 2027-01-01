@@ -252,15 +252,13 @@ test("그룹과 지식베이스를 화면에서 생성해 검색하고, 고친 �
       .filter({ hasText: TITLE });
     await expect(row.getByText("성공", { exact: true })).toBeVisible({ timeout: INGEST_MS });
 
-    await expect
-      .poll(
-        async () => {
-          found = await searchHits(token, SAMPLE_QUERY, LOCAL_MCP, knowledgeBaseId);
-          return found.length;
-        },
-        { timeout: INGEST_MS },
-      )
-      .toBeGreaterThan(0);
+    // 새 지식베이스의 검색은 첫 문서의 조각이 표에 든 뒤 검색 사본을 다 채우기 전에는 `search_unavailable` 로 답한다
+    // (ADR 0046). `expect.poll` 은 던진 예외를 다시 시도하지 않으므로 `toPass` 로 기다린다(Playwright 1.63.0 의
+    // `lib/matchers/expect.js`). 한도까지 오류가 이어지면 마지막 오류를 보이며 실패한다.
+    await expect(async () => {
+      found = await searchHits(token, SAMPLE_QUERY, LOCAL_MCP, knowledgeBaseId);
+      expect(found.length).toBeGreaterThan(0);
+    }).toPass({ timeout: INGEST_MS });
     // 새 지식베이스에는 새 그룹만 들었고 새 그룹에는 이 문서만 있다.
     expect(new Set(found.map((hit) => hit.key))).toEqual(new Set([FILE]));
     const elsewhere = await searchHits(token, SAMPLE_QUERY);
