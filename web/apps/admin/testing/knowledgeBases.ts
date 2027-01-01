@@ -74,6 +74,7 @@ export function aKnowledgeBaseDetail(
     index_versions: version === null ? [] : [version],
     reader_token_count: 0,
     reindex_misses: { searchable: 0, missing: 0, missing_by_model: 0 },
+    search_copy: { state: "ready", total_chunks: 18902, filled_chunks: 18902 },
     installation: anInstallation(),
     evaluation_runs_to_delete: { count: 0, baseline_count: 0, baseline_started_at: null },
     evaluation_schedules_to_delete: { count: 0, schedule: null },

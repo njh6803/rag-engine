@@ -85,6 +85,7 @@ def test_생성은_201과_전체_응답을_내고_조회와_같다(round_trip: R
         "reindex_misses",
         "evaluation_schedules_to_delete",
         "evaluation_blockers",
+        "search_copy",
     }
     assert (created["name"], created["description"], created["is_default"]) == (
         "인사",
