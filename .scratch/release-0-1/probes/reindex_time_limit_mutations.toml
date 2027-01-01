@@ -1,0 +1,65 @@
+# release-0-1 티켓 04의 시험이 치우는 시간의 한도를 재는지 보는 변이 표. 새 시험 셋은 구현 전에도
+# 빨갰지만 새 인자와 상수 이름이 없어서였다(손으로 봤다). 단언이 동작을 재는지는 이 표로 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "묶음을 지우기 전에 시간을 보지 않는다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "묶음_사이에서"]
+expect = "red"
+expect_output = ["조각 5개 가운데 0개가 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = "    while not out_of_time():\n"
+new = "    while True:\n"
+
+[[mutation]]
+name = "재색인 시작의 한도가 0초여도 조각을 지운다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "0초면"]
+expect = "red"
+expect_output = ["0초인데 조각이 0개 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = "    while not out_of_time():\n"
+new = "    while True:\n"
+
+[[mutation]]
+name = "컬렉션을 지운 시간을 세지 않는다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "한_묶음도"]
+expect = "red"
+expect_output = ["컬렉션에 시간을 다 썼는데 조각이 0개 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = "            reason = await _delete_collection(search_copy, copy_id, seconds)\n"
+new = """            reason = await _delete_collection(search_copy, copy_id, seconds)
+            deadline = None if seconds is None else read() + seconds
+"""
+
+[[mutation]]
+name = "넘겨받은 시계를 읽지 않는다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "묶음_사이에서"]
+expect = "red"
+expect_output = ["조각 5개 가운데 0개가 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = "    read = asyncio.get_running_loop().time if clock is None else clock\n"
+new = "    read = asyncio.get_running_loop().time\n"
+
+[[mutation]]
+name = "시간이 다 돼 조각이 남아도 사본의 줄을 지운다"
+tests = ["tests/app/test_copy_retired_cleanup.py", "-k", "묶음_사이에서"]
+expect = "red"
+expect_output = ["조각이 남은 버전의 사본 줄: None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/retire_cleanup.py"
+old = '''        if deleted is None:
+            break
+'''
+new = '''        if deleted is None:
+            await maintenance.delete_version_copy(version.id)
+            break
+'''
