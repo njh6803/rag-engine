@@ -471,6 +471,10 @@ def test_진짜_백업으로_되돌리면_모든_표와_원본이_백업한_때�
     assert _blob_files(data_dir) == before_blobs == {BLOB_KEY: ORIGINAL}
     assert out.startswith("확인할 것:")
     assert len(out.splitlines()) >= 5
+    assert out.splitlines()[-1] == (
+        "6. 검색 사본을 다시 채우는 동안에는 검색이 되지 않습니다. 작업자가 뜨면 저절로 채우고,"
+        " 진행은 대시보드에서 봅니다."
+    )
     assert "복원했습니다" in err
     assert list(path.name for path in backup_dir.iterdir()) == [name]
 

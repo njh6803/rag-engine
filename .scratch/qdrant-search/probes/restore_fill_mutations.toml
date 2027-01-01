@@ -1,0 +1,52 @@
+# qdrant-search 티켓 22의 시험이 복원한 뒤 사본이 채워지는 조건을 잡는지 보는 변이 표. 뜨는 내용에서
+# 사본의 표를 빼는 코드는 티켓 10이 지었고, 이 시험은 그 뒤에 썼으므로 빨강을 본 적이 없다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "사본의 상태 표를 뜨기에 담는다"
+tests = ["tests/adapters/test_restore_touch.py"]
+expect = "red"
+expect_output = ["되돌린 데이터베이스에 사본의 상태가 1줄 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''
+_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")
+'''
+new = '''
+_UNDUMPED_DATA: Final = ("public.search_copy_marks",)
+'''
+
+[[mutation]]
+name = "반영 대기 표시의 표를 뜨기에 담는다"
+tests = ["tests/adapters/test_restore_touch.py"]
+expect = "red"
+expect_output = ["되돌린 데이터베이스에 반영 대기 표시가 1줄 남았다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/pg_tools.py"
+old = '''
+_UNDUMPED_DATA: Final = ("public.search_copies", "public.search_copy_marks")
+'''
+new = '''
+_UNDUMPED_DATA: Final = ("public.search_copies",)
+'''
+
+[[mutation]]
+name = "사본의 줄이 없는 버전은 채우기를 시작하지 않는다"
+tests = ["tests/adapters/test_restore_touch.py::test_사본이_없던_릴리스의_백업을_복원해도_같은_길로_채워_같은_조각을_낸다"]
+expect = "red"
+expect_output = ["검색을 준비하는 중이다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/fill_copies.py"
+old = '''
+    copy_id = target.copy_id
+    if copy_id is None or target.format_version != SEARCH_COPY_FORMAT_VERSION:
+'''
+new = '''
+    copy_id = target.copy_id
+    if copy_id is None:
+        return report
+    if target.format_version != SEARCH_COPY_FORMAT_VERSION:
+'''
