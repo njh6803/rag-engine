@@ -190,8 +190,8 @@ export function SystemView({
           <h2 id={bundlesHeadingId} className="text-body font-semibold">
             진단 묶음
           </h2>
-          {shown === null || shown.items.length === 0 ? null : (
-            <span className="text-small text-text-muted">{`${String(shown.items.length)}개`}</span>
+          {shown === null || shown.diagnostic_bundles.length === 0 ? null : (
+            <span className="text-small text-text-muted">{`${String(shown.diagnostic_bundles.length)}개`}</span>
           )}
         </div>
         {folderGone ? (
@@ -203,7 +203,7 @@ export function SystemView({
           reading ? (
             <Progress value={null} label="진단 묶음 목록을 읽는 중" />
           ) : null
-        ) : shown.items.length === 0 ? (
+        ) : shown.diagnostic_bundles.length === 0 ? (
           <EmptyBundles />
         ) : (
           <>
@@ -211,7 +211,7 @@ export function SystemView({
               <DiagnosticResultBox latest={shown.latest} timezone={shown.timezone} />
             )}
             <DiagnosticBundleTable
-              items={shown.items}
+              items={shown.diagnostic_bundles}
               timezone={shown.timezone}
               onDelete={(bundle) => {
                 setDeleting(toDelete(bundle, shown.timezone));

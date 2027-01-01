@@ -146,7 +146,7 @@ class BackupListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     backups: list[BackupResponse]
-    total_count: int = Field(description="줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다")
+    total: int = Field(description="줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다")
     total_bytes: int = Field(description="다 된 백업과 만드는 중인 파일의 크기 합(바이트)")
     free_bytes: int = Field(description="백업 볼륨이 든 디스크에 남은 자리(바이트)")
     timezone: str = Field(description="서버의 일정 시간대 이름")
@@ -155,7 +155,7 @@ class BackupListResponse(BaseModel):
     def of(listing: BackupListing, timezone: str) -> "BackupListResponse":
         return BackupListResponse(
             backups=[BackupResponse.of(row) for row in listing.rows],
-            total_count=listing.total_count,
+            total=listing.total_count,
             total_bytes=listing.total_bytes,
             free_bytes=listing.free_bytes,
             timezone=timezone,

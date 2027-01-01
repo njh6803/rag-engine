@@ -162,7 +162,7 @@ class BackupScheduleItemResponse(BackupScheduleResponse):
 class BackupScheduleListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    schedules: list[BackupScheduleItemResponse]
+    backup_schedules: list[BackupScheduleItemResponse]
     timezone: str = Field(description="서버의 일정 시간대 이름")
 
 
@@ -186,7 +186,7 @@ def build_admin_backup_schedule_router(
     async def schedules() -> BackupScheduleListResponse:
         found = await list_backup_schedules(unit_of_work, folder)
         return BackupScheduleListResponse(
-            schedules=[BackupScheduleItemResponse.of_summary(summary) for summary in found],
+            backup_schedules=[BackupScheduleItemResponse.of_summary(summary) for summary in found],
             timezone=timezone,
         )
 

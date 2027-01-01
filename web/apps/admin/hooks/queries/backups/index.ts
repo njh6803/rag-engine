@@ -96,8 +96,7 @@ export function useBackupList(): BackupListRead {
   // 첫 쪽을 다시 읽은 뒤에 끝난 이어 읽기는 어긋난 쪽이다. 그 결과는 옛 읽은 때를 달고 있어 여기서 걸러진다.
   const current = extra.basis !== null && extra.basis === first.readAt ? extra : NO_EXTRA;
   const rows = [...(first.data?.backups ?? []), ...current.rows];
-  const hasMore =
-    first.data !== undefined && rows.length < first.data.total_count && !current.exhausted;
+  const hasMore = first.data !== undefined && rows.length < first.data.total && !current.exhausted;
 
   function loadMore(): void {
     const basis = first.readAt;

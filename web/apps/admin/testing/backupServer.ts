@@ -208,7 +208,7 @@ export function serveBackups(served: Served = {}): BackupServer {
       current = {
         ...current,
         backups: current.backups.filter((row) => row.name !== name),
-        total_count: current.total_count - 1,
+        total: current.total - 1,
       };
       return new HttpResponse(null, { status: 204 });
     }),

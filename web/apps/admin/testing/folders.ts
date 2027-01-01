@@ -21,5 +21,5 @@ export function aFolderList(
   folders: readonly Folder[],
   truncated = false,
 ): FolderList {
-  return { path, folders: [...folders], truncated };
+  return { path, source_folders: [...folders], truncated };
 }
