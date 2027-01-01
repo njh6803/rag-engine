@@ -13,6 +13,8 @@
  *    띄운다(8111). 지식베이스에 최소 점수를 두려면 설치에 리랭커 서버가 있어야 한다. 설정 파일 자리의 환경 변수에는
  *    청킹과 최소 점수(0, 아무 조각도 거르지 않는다)를 적는다. 장면이 화면에서 고치는 값과 다르게 둔다(`serverEnv`).
  *    LLM 관련성 판정의 끝점 자리에는 가짜(`tests/support/claude_stub_main.py`, 8112)를 띄우고 판정기 설정을 그 주소로 준다.
+ *    Qdrant 자리에는 켜고 끌 수 있는 중계(`qdrant-relay.ts`, 8120)를 두고, 서버와 작업자는 중계에 붙는다. Qdrant 에 닿지
+ *    못하는 장면(qdrant.e2e.ts)이 중계를 끈다.
  * 5. `rag-engine serve`(8000)와 `rag-engine worker`.
  * 6. 원본 탭의 PDF 뷰어(pdf.js)를 받아 `public/pdfjs/` 에 푼다(`web/tools/fetch-pdfjs.ts`. 이미 풀려 있으면 받지 않는다).
  *    관리자 페이지를 지은 뒤(`next build`. 이미 지어 둔 것은 소스보다 오래됐을 수 있어 매번 짓는다) `next start` 로 띄운다(3000).
@@ -50,6 +52,10 @@ import {
   JUDGE_PORT,
   JUDGE_URL,
   QDRANT_API_KEY,
+  QDRANT_RELAY_CONTROL_PORT,
+  QDRANT_RELAY_CONTROL_URL,
+  QDRANT_RELAY_PORT,
+  QDRANT_RELAY_URL,
   QDRANT_URL,
   RERANKER_MODEL,
   RERANKER_PORT,
@@ -185,6 +191,26 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       (await answers(`${JUDGE_URL}/requests/count`)) ? true : null,
     );
 
+    // Qdrant 앞의 중계. 서버와 작업자의 설정(`serverEnv`)이 이 주소를 가리키므로 `migrate` 와 진단 묶음보다 먼저 선다.
+    const target = new URL(QDRANT_URL);
+    const relay = launch(
+      "qdrant-relay",
+      process.execPath,
+      [
+        join(APP, "e2e", "qdrant-relay.ts"),
+        String(QDRANT_RELAY_PORT),
+        target.hostname,
+        target.port === "" ? "80" : target.port,
+        String(QDRANT_RELAY_CONTROL_PORT),
+      ],
+      APP,
+      { ...process.env },
+    );
+    launched.push(relay);
+    await until(relay, "Qdrant 중계가 서지 않았다", async () =>
+      (await answers(`${QDRANT_RELAY_CONTROL_URL}/state`)) ? true : null,
+    );
+
     const folders = workFolders(work);
     mkdirSync(folders.data);
     // 서버와 작업자가 뜰 때 쓸 수 있는 폴더인지 보므로 백업 폴더를 미리 만든다.
@@ -318,7 +344,7 @@ function serverEnv(work: string): NodeJS.ProcessEnv {
     RAG_DIAG_DIR: folders.diag,
     RAG_SOURCES_DIR: folders.sources,
     RAG_ALLOWED_HOSTS: "127.0.0.1",
-    RAG_QDRANT_URL: QDRANT_URL,
+    RAG_QDRANT_URL: QDRANT_RELAY_URL,
     RAG_QDRANT_API_KEY: QDRANT_API_KEY,
     RAG_DEFAULT_EMBEDDING_URL: EMBEDDING_URL,
     RAG_DEFAULT_RERANKER_URL: RERANKER_URL,
@@ -443,7 +469,15 @@ function redact(text: string, databaseUrl?: string): string {
 
 /** 서버와 관리자 페이지의 포트가 비어 있어야 한다. 남은 프로세스가 가로채면 다른 것을 시험하게 된다. */
 async function requireFreePorts(): Promise<void> {
-  for (const port of [SERVER_PORT, ADMIN_PORT, EMBEDDING_PORT, RERANKER_PORT, JUDGE_PORT]) {
+  for (const port of [
+    SERVER_PORT,
+    ADMIN_PORT,
+    EMBEDDING_PORT,
+    RERANKER_PORT,
+    JUDGE_PORT,
+    QDRANT_RELAY_PORT,
+    QDRANT_RELAY_CONTROL_PORT,
+  ]) {
     if (await accepts(port)) {
       throw new Error(
         `포트 ${String(port)} 를 이미 다른 프로세스가 쓰고 있다. 남은 rag-engine 이나 next 프로세스를 먼저 닫는다`,
