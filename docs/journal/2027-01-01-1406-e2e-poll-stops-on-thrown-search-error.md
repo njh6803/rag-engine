@@ -24,6 +24,11 @@
 - `LANG=C.UTF-8 pnpm -C web e2e --trace off`: 21개 통과.
 - `pnpm -C web verify`: 종료 코드 0(시험 2829개).
 
+## dev를 합친 뒤
+
+- `f5fabc9c`(PR 372)까지 합친 상태: `ruff check`, `ruff format --check`, `pyright`, `lint-imports`, `pytest -q -n 2`(10955개 통과), `pnpm -C web verify`(2829개), `LANG=C.UTF-8 pnpm -C web e2e --trace off`(21개), `sibling_overlap.py`가 모두 종료 코드 0이었다.
+- `8ae3c20e`(PR 375)는 그 뒤에 합쳤다. 시험 파일 하나와 문서만 바뀌어 전체 검증은 다시 돌리지 않았고, 아래 커밋의 검사와 `pytest tests/test_backup_restore_command.py`를 돌렸다.
+
 ## 셀프 리뷰: 명세 축
 
 기점 `631640b2`, 커밋 전. 빠졌거나 덜 된 요구와 잘못 구현은 없다고 냈다.
@@ -52,7 +57,7 @@
 후보 다섯. 승인 2(회차 더하기), 기각 2, 일지에만 1, 넘김 0. 이 세션에서 환경에 반영한 것은 없다.
 
 - 승인(회차): 컨테이너에 로캘이 없어 '원본 내려받기' 장면이 실패했다. 열린 항목이 이미 처방한 사건이라 `cloud-container-no-locale`에 4회차를 더했다.
-- 승인(회차): 시험 주석 둘이 조건을 빼고 넓게 적었고 Playwright의 동작을 파일 없이 적어 셀프 리뷰가 잡았다. `docs/agents/issue-tracker.md`의 근거 절을 어긴 것이라 `measured-claim-conditions-after-guideline`의 본문에 64회차를 적었다.
+- 승인(회차): 시험 주석 둘이 조건을 빼고 넓게 적었고 Playwright의 동작을 파일 없이 적어 셀프 리뷰가 잡았다. `docs/agents/issue-tracker.md`의 근거 절을 어긴 것이라 `measured-claim-conditions-after-guideline`의 본문에 65회차를 적었다(처음에 64회차로 적었으나 먼저 병합된 PR 375가 64회차를 써서 뒤로 옮겼다).
 - 기각: 하위 폴더로 `cd`한 명령, 84줄 heredoc, `.env`를 빼지 않은 `grep`은 이미 있는 훅이 그 자리에서 막았다.
 - 기각: `errorCodeOf`의 넓은 `try`와 티켓의 부정확한 인용은 리뷰가 잡도록 둔 기준이라 리뷰가 제 몫을 했다.
 - 일지에만: 열린 PR 365, 372, 374가 같은 항목의 승인 줄을 고친다. 이 세션에서 충돌이 난 것은 아니어서 `queue-round-collision-after-expiry`의 회차를 더하지 않았다.
@@ -62,4 +67,5 @@
 ## 다음
 
 - **이 브랜치를 dev로 가는 PR로 연다.** 사용자가 PR을 말하지 않아 아직 열지 않았다. CI의 `e2e` 잡은 PR에서 처음 돈다.
-- 이 브랜치가 닫은 대기열 항목의 승인 줄에, 열린 PR 365, 372, 374가 회차를 더한다(2027-01-01에 `gh api`로 손으로 봤다). 세 PR끼리는 같은 줄을 고쳐, 나중에 합치는 쪽이 그 줄의 충돌을 풀어야 한다. 이 브랜치는 상태 줄만 고쳤다.
+- 이 브랜치가 닫은 대기열 항목의 승인 줄에, 열린 PR 365와 374가 회차를 더한다(PR 372는 이 브랜치가 합치기 전에 병합됐다. 2027-01-01에 `gh api`로 손으로 봤다). 두 PR은 같은 줄을 고쳐, 나중에 합치는 쪽이 그 줄의 충돌을 풀어야 한다. 이 브랜치는 상태 줄만 고쳤다.
+- 열린 PR 377(eval-screen 26)이 `evaluation.e2e.ts`의 준비 코드를 새 파일 `evaluation.ts`로 옮기며 같은 `toPass` 수정을 넣었다(그 브랜치의 커밋 `c07155a8`을 읽었다). `evaluation.e2e.ts`의 그 덩어리는 나중에 합치는 쪽에서 충돌하고, PR 377의 것을 두면 수정이 남는다. `group-kb.e2e.ts`와 `mcp.ts`는 그 PR이 고치지 않는다.
