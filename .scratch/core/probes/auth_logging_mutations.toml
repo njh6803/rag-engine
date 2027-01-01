@@ -1,4 +1,5 @@
 # core 04(앱 조립, 토큰 인증, 요청 ID와 로그)가 더한 시험의 변이. 구현과 함께 쓴 시험이라 빨강을 본 적이 없어 변이로 본다.
+# 마지막 변이는 core 24의 것이다. 고치기 전부터 있던 동작을 지키는 시험이라 변이로 본다.
 # 실행: PYTHONUTF8=1 RAG_TEST_DATABASE_URL=postgresql://rag_test:rag_test@127.0.0.1:55432/rag_test
 #       uv run python tools/mutate.py .scratch/core/probes/auth_logging_mutations.toml
 
@@ -152,3 +153,14 @@ old = '''            if not outcome.response_started:
 '''
 new = '''            outcome.status = 500
 '''
+
+[[mutation]]
+name = "메서드가 틀린 요청에는 경로를 남기지 않는다"
+tests = ["tests/server/test_request_logging.py", "-k", "메서드가_틀린"]
+expect = "red"
+expect_output = ["('PUT', 'unmatched')"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/request_context.py"
+old = '''            if match is Match.PARTIAL and address_only is None:'''
+new = '''            if False:'''
