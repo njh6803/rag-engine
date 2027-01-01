@@ -107,7 +107,7 @@
 
 후보 일곱: 승인 다섯, 기각 둘, 넘김 없음.
 
-- **승인(회차).** 서버 시험이 `ReadTimeout`으로 커밋을 막았다(위 두 번째 실패). 대기열 `server-test-readtimeout-under-load`에 더해 17회차다. JIT라는 원인을 그 항목에 적었다.
+- **승인(회차).** 서버 시험이 `ReadTimeout`으로 커밋을 막았다(위 두 번째 실패). 대기열 `server-test-readtimeout-under-load`에 더해 18회차다(17회차는 먼저 병합된 PR 371이 적었다). JIT라는 원인을 그 항목에 적었다.
 - **승인(회차).** 1초면 알 수 있는 변이 표의 낡은 원문을 긴 검사가 끝난 뒤에야 알았다(첫 번째 실패). 대기열 `precommit-mutations-after-tests` 30회차다.
 - **승인(새 항목).** 다른 세션의 전체 시험과 겹쳐 pytest가 4200초 한도를 넘겼다. 대기열 `sibling-load-exceeds-check-time-limit` 1회차다.
 - **승인(회차).** 고친 시험을 되돌릴지 물어 둔 채 전체 pytest가 도는 커밋을 걸었다. 열린 항목이 하지 말라고 한 일이라 대기열 `question-open-when-full-suite-commit-starts` 2회차다. 이번에는 비용이 나지 않았다.
