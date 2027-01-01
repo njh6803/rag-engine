@@ -72,9 +72,34 @@ Critical·Major 없음. 빠진 요구와 범위 넘침도 없음.
 - `origin/dev`(`e4e27ffc`)를 충돌 없이 합쳤다. 겹친 파일은 `.scratch/release-0-1/probes/README.md` 하나였다.
 - 티켓 07을 `done`으로 바꾸고 `tools/plan_table.py`를 돌렸다.
 
+## PR과 병합
+
+- PR https://github.com/njh6803/rag-engine/pull/375 (base dev)를 열었다. 병합은 검사와 봇 리뷰를 본 뒤에 이 세션이 한다.
+- 주 체크아웃 미갱신: 루트는 dev.
+
+## 회고
+
+후보 10개를 냈고 승인 5, 기각 5, 넘김 0이다. 만료할 대기열 항목은 없었다(`uv run python tools/queue_open_rows.py`를 그대로 한 번, `--ref origin/dev`를 붙여 한 번 쳤고 두 출력이 같았다).
+
+승인(모두 대기열에 두고 이 PR에서는 반영하지 않는다):
+
+1. **전체 검사가 겹쳐 첫 커밋의 pytest가 4200초를 넘겼다.** 실패 표시 열두 개의 이름도 남지 않았다. 사건이 있고, 검사 러너에서 고치는 것이 가장 높은 층이며, PR 하나로 되돌린다. `full-checks-overlap-hits-time-limit`을 3회차로 했다. 열린 PR 372가 비슷한 항목 `sibling-load-exceeds-check-time-limit`을 새로 더한다.
+2. **마감 없는 대기를 걸어 8시간을 보냈다.** "다른 pytest·vitest가 3분 동안 없음"을 기다린 03:02~11:24 동안 아무것도 알리지 않았고, 사용자가 "왜 멈춰있어?"라고 물었다. 새 항목 `background-wait-without-deadline`(1회차).
+3. **시험 DB 기본 포트 55432가 윈도 예약 범위에 들었다.** `test-db-port-excluded-by-windows`를 20회차로 했다.
+4. **일지의 잰 값에 친 명령이 없었다**(셀프 리뷰 표준 축). 이미 있는 지침을 어긴 사건이다. `measured-claim-conditions-after-guideline`의 본문에 64회차로 적었다(62회차는 dev에, 63회차는 열린 PR 374에 있다).
+5. **전체 시험이 초록인 것을 보기 전에 티켓의 "검사 넷이 초록"에 체크했다**(PR 직전 리뷰). `pr-body-check-claimed-before-run`을 2회차로 했다.
+
+기각:
+
+- 변이 5가 `KeyError`로 빨개져 가드를 재지 않았다: `CODING_STANDARDS.md`의 "실패를 기대하는 테스트는 실패의 까닭까지 단언한다"를 어긴 것을 리뷰가 잡았다. 리뷰가 제 몫을 했다.
+- 비교를 좁게 잡아 만들기가 바꾼 것을 놓칠 수 있었다(셀프 리뷰 명세 축, PR 직전 리뷰): 리뷰가 잡았고, 이 비교 하나의 설계라 표준에 더할 기준으로 보지 않았다.
+- `sibling_overlap.py`를 파이프로 돌린 것, `origin/dev:경로`가 Git Bash에서 바뀐 것: 훅이 그 자리에서 알렸다.
+- 변이 표지를 시험 원문에서 고른 것, 변이 9의 첫 글이 DB 제약에 걸린 것: `tools/mutate.py`가 그 자리에서 알렸다.
+- 차례를 나눠 주던 세션이 없었다: 저장소의 환경이 아니다.
+
 ## 다음
 
-- **이 브랜치를 PR로 열어 dev에 합친다.** 사용자 지시가 병합까지다.
+- **PR 375를 dev에 합친다.** 사용자 지시가 병합까지다.
 - **release-0-1에서 함께 돌던 01과 05는 PR이 열려 있다**(PR 372, 374). 02와 03은 01이 합쳐진 뒤에 시작한다. 08부터는 01~05와 eval-screen 26, qdrant-search 24를 기다린다.
 - **PR 365(qdrant-search 22)가 같은 시험 파일을 고친다.** 그 PR이 뒤에 합쳐지면 `test_진짜_백업으로_되돌리면_…`의 마지막 단언 둘레를 dev에 맞춰야 할 수 있다.
 - **표를 더하는 티켓은 이제 이 시험이 본다.** 새 표를 더하면 `tests/test_backup_restore_command.py`의 `_seed_product_rows`에 그 표의 행을 더해야 초록이다.
