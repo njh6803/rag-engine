@@ -44,7 +44,7 @@ Critical·Major 없음. (a) 빠짐과 (b) 범위 넘침은 없음. 설치 안내
 
 - 평가 세트 CSV 시험이 상태 422와 코드 `csv_invalid`를 단언한다(표준 2). `!= 413`만 보면 500도 지난다.
 - 프로브 `README.md`에 `upload_cut_mutations.toml` 줄을 더하고 표를 세던 문장 둘을 맞췄다(표준 3).
-- `upload_cut.py` 머리: "1MiB를 넘는 파일은 임시 파일에 쓴다"(starlette 1.10.0 `formparsers.py`의 `spool_max_size`), "지금 문서 넣기에서 그 의존성이 거절하는 계정은 없다"(`OperatorTier`는 `system_admin`과 `admin` 둘이고 `_allows_tier`가 `operate`에는 둘 다 지나게 한다), "파일이 상한을 넘어도 요청 전체가 끊는 자리 안이면 다 받는다. 그때는 이름 확인이 먼저라 이름이 어긋난 요청은 422"(표준 1·4·6, 명세 1·3). `_BodyOverCut`은 "폼을 읽다 난 예외"로 좁혔다.
+- `upload_cut.py` 머리: "1MiB를 넘는 파일은 임시 파일에 쓴다"(starlette 1.10.0 `formparsers.py`의 `spool_max_size`), "지금 문서 넣기에서 그 의존성이 거절하는 계정은 없다"(`OperatorTier`는 `system_admin`과 `admin` 둘이고 `_allows_tier`가 `operate`에는 둘 다 지나게 한다). 파일이 상한을 넘어도 요청 전체가 끊는 자리 안이면 다 받고, 그때는 이름 확인이 먼저라 이름이 어긋난 요청은 422라는 것도 적었다(표준 1·4·6, 명세 1·3). `_BodyOverCut`은 "폼을 읽다 난 예외"로 좁혔다.
 - `ingest_api.py` 머리: "크기 상한은 세 곳에서 본다"(표준 5, 명세 2).
 - 업그레이드 원고 첫 문장을 "너무 큰 업로드를 다 받기 전에 끊습니다"로 고쳤다(표준 4).
 - 시험의 `headers`를 `content_type`으로 바꾸고, 이름 시험이 `_post_raw`를 쓴다(냄새 둘).
@@ -57,6 +57,8 @@ Critical·Major 없음. (a) 빠짐과 (b) 범위 넘침은 없음. 설치 안내
 
 다시 돌린 것: `tests/server/test_upload_cut.py` 9개 통과(21초, `-n` 없이), 변이 6개 모두 기대대로 빨강, 고친 파일의 ruff와 pyright 통과. 전체 검사는 커밋의 pre-commit이 돈다.
 
+커밋 `27d3b3ec`(기준 `29748c9f`)의 pre-commit이 모두 통과했다(pytest 2312.3초, pyright와 pyright-linux, lint-imports). 커밋 뒤에 변이 6개를 다시 돌려 모두 기대대로 빨강이었다. 푸시 전에 dev `68156b40`(qdrant-search 22)을 충돌 없이 합쳤고, 합친 나무에서 `tests/test_plan_status.py`와 `tests/server/test_upload_cut.py` 22개, ruff, lint-imports가 통과했다.
+
 ## 무거운 실행의 차례
 
 작업 도중 "Agent-OS와 RAG 엔진 세션 중재" 세션이 커밋과 `-n` 시험과 전체 검사는 차례를 청하고 하라고 알렸다. 이 세션의 시험용 컨테이너(compose 프로젝트 `rag-engine-03`)는 기다리는 동안 멈춘다.
@@ -64,6 +66,10 @@ Critical·Major 없음. (a) 빠짐과 (b) 범위 넘침은 없음. 설치 안내
 ## PR 직전 리뷰
 
 `coderabbit-review`(CodeRabbit CLI 0.7.5, 좌석 `not assigned`, Plan Free)를 스테이징한 파일 9개에 커밋 전에 돌렸다. 리뷰가 끝까지 돌았고 지적은 0건이다. 커밋 전에 돌린 까닭은 지적이 나오면 같은 커밋에 반영해 커밋 차례를 한 번만 쓰려는 것이다. 서브에이전트가 읽어서 확인한 것: 라우트 클래스를 바꿔도 `include_router`가 거는 권한 확인과 이름 확인이 그대로 걸리는 것, 받다가 끊을 때 폼 읽기가 만든 임시 파일이 닫히는 것.
+
+## PR 검사와 봇 리뷰
+
+PR `njh6803/rag-engine#379`의 머리 `a5648e59`에서 CI 검사가 모두 통과했다. CodeRabbit은 `68156b40`부터 `a5648e59`까지를 보고 "No actionable comments"를 냈고, claude-review는 "지적 없음"이었다. 인라인 코멘트는 0개라 반영할 것이 없다.
 
 ## 회고
 
