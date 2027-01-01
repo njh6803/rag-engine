@@ -1,0 +1,1 @@
+검색이 검색 저장소(Qdrant)에서 후보를 찾습니다. 단독 compose에 `qdrant` 컨테이너가 더해지고 설정 `RAG_QDRANT_URL`, `RAG_QDRANT_API_KEY`(`.env`의 `QDRANT_API_KEY`)를 씁니다. Qdrant가 멈추거나 검색을 준비하는 중이면 대시보드와 검색 시험이 알리고, 풀리면 저절로 이어집니다. 임베딩 모델을 그대로 둔 재색인에서 실패한 문서는 내용이 그대로면 앞서 만든 조각으로 계속 검색됩니다. 실패한 문서는 대시보드의 '모두 다시 수집'(`POST /api/v1/admin/documents/reingest-failed`)으로 다시 수집합니다. 진단 묶음은 Qdrant 연결도 점검합니다.

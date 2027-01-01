@@ -11,6 +11,8 @@
 문서의 상태가 "수집 중"으로 머무는 시간을 만들어 브라우저 시험이 그 상태를 놓치지 않게 한다.
 띄운 뒤에 기다림을 바꾸려면 `PUT /control/embedding-delay?seconds=<초>`를 부른다(TEI에 없는
 시험용 끝점). 평가 장면이 평가가 "평가 중"으로 머무는 시간을 늘릴 때 쓴다.
+`PUT /control/reject-text?text=<글>`은 그 글이 든 임베딩 요청을 거절하게 하고, 빈 글을 주면 푼다.
+재색인에서 문서 하나만 실패하게 하는 장면이 쓴다.
 """
 
 import os
@@ -43,8 +45,12 @@ def main(argv: list[str]) -> None:
     async def set_delay(seconds: float) -> None:
         waiting["seconds"] = seconds
 
+    async def set_reject_text(text: str = "") -> None:
+        stub.reject_text = text or None
+
     stub.on_embeddings = wait
     stub.app.add_api_route("/control/embedding-delay", set_delay, methods=["PUT"])
+    stub.app.add_api_route("/control/reject-text", set_reject_text, methods=["PUT"])
     uvicorn.run(stub.app, host="127.0.0.1", port=int(argv[0]), log_level="warning")
 
 

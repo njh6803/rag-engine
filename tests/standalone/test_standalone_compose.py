@@ -44,12 +44,16 @@ compose가 갈린다. 관리자 페이지는 관리 포트(8443)로 닿고, 시�
 시험은 앞 시험이 만든 상태에 기댄다. 파일에 적힌 차례로 돈다. 가운데에는 백업과 복원 장면이 있다.
 백업을 만들어 꺼내 두고 `docker compose down -v`로 볼륨을 모두 지운 뒤, 설치 안내의 "새 서버에
 복원하는 차례"를 글자 그대로 밟아 되살린다(모델 폴더와 `.env`와 인증서는 호스트 폴더라 남는다).
-뒤의 시험은 복원해 되살린 스택에서 돈다. 끝쪽에는 서버를 죽이거나 다시 만들거나 멈추는 시험이 모여
-있다. 다시 만들거나 멈추는 시험은 `finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를
-되살린다. 그 뒤에 `.env`에 API 포트를 9443, 여는 주소를 127.0.0.1로 적어 다시 띄우고, 안내의
-명령으로 읽기 토큰을 받아 그 주소에서 검색하는 장면이 있다. 끝나면(도중에 실패해도) `.env`를
-되돌리고 다시 띄운다. 브라우저 시험은 되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는
-Node 24와 corepack으로 켠 pnpm과 Playwright의 Chromium이 든다.
+뒤의 시험은 복원해 되살린 스택에서 돈다. 그 뒤에는 검색 사본(Qdrant)의 장면 넷(ADR 0046의 수락
+장면)이 있다. 문서 셋을 올리고, Qdrant를 멈춘 채 올렸다가 다시 띄우고, Qdrant의 볼륨을 지우고,
+색인하는 도중의 작업자를 강제로 끈다. 멈추거나 지운 것은 `finally`에서 되돌린다.
+
+끝쪽에는 서버를 죽이거나 다시 만들거나 멈추는 시험이 모여 있다. 다시 만들거나 멈추는 시험은
+`finally`에서 되돌리고, 죽이는 시험은 재시작 정책이 서버를 되살린다. 그 뒤에 `.env`에 API 포트를
+9443, 여는 주소를 127.0.0.1로 적어 다시 띄우고, 안내의 명령으로 읽기 토큰을 받아 그 주소에서
+검색하는 장면이 있다. 끝나면(도중에 실패해도) `.env`를 되돌리고 다시 띄운다. 브라우저 시험은
+되살아난 스택에서 브라우저로 관리 포트를 밟는다. 그 시험에는 Node 24와 corepack으로 켠 pnpm과
+Playwright의 Chromium이 든다.
 
 브라우저 시험 앞에는 일부러 깨뜨린 설치의 장면 넷(진단 묶음, diag-bundle 15)이 있다. 원천 폴더를
 지우고, `.env`의 임베딩 모델 이름을 바꾸고, `admin`과 `postgres`를 멈춘 채 묶음을 만들어 꺼내 점검
@@ -84,7 +88,9 @@ import httpx2
 import pytest
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextContent
 from pydantic import BaseModel, TypeAdapter
+from tests.support.docx_files import docx_bytes
 
 ROOT: Final = Path(__file__).resolve().parents[2]
 
@@ -657,11 +663,11 @@ def service_logs(stack: Stack, service: str) -> str:
     return compose(stack, "logs", "--no-color", "--no-log-prefix", service).stdout
 
 
-async def search(
-    stack: Stack, *, port: int = PUBLISHED_PORT
-) -> tuple[str, str, list[str], dict[str, object]]:
-    """공식 MCP SDK 클라이언트로 API 포트(`port`를 주지 않으면 443)에 접속해 검색한다. 서버 정보의
-    이름과 번호, 도구 목록, 검색 결과를 돌려준다."""
+async def call_search(
+    stack: Stack, query: str, *, port: int
+) -> tuple[str, str, list[str], dict[str, object] | str]:
+    """공식 MCP SDK 클라이언트로 API 포트에 접속해 검색한다. 서버 정보의 이름과 번호, 도구 목록,
+    검색 결과를 돌려준다. 도구가 오류로 답하면 결과 자리는 오류의 글이다."""
     cafile = stack.directory / "tls" / "fullchain.pem"
     url = f"https://localhost:{port}/mcp"
     async with httpx2.AsyncClient(
@@ -671,19 +677,32 @@ async def search(
             info = client.server_info
             assert info is not None
             tools = sorted(tool.name for tool in (await client.list_tools()).tools)
-            result = await client.call_tool("search", {"query": QUERY})
-    assert result.is_error is not True, result
+            result = await client.call_tool("search", {"query": query})
+    if result.is_error is True:
+        message = " ".join(block.text for block in result.content if isinstance(block, TextContent))
+        return info.name, info.version, tools, message
     content = result.structured_content
     assert content is not None
     payload: dict[str, object] = dict(content)
     return info.name, info.version, tools, payload
 
 
-def multipart(filename: str, data: bytes) -> tuple[bytes, str]:
+async def search(
+    stack: Stack, *, port: int = PUBLISHED_PORT
+) -> tuple[str, str, list[str], dict[str, object]]:
+    """`QUERY`로 검색한다(`port`를 주지 않으면 443). 도구가 오류로 답하면 실패한다."""
+    name, version, tools, payload = await call_search(stack, QUERY, port=port)
+    assert not isinstance(payload, str), f"검색이 오류로 답했다: {payload}"
+    return name, version, tools, payload
+
+
+def multipart(
+    filename: str, data: bytes, content_type: str = "application/pdf"
+) -> tuple[bytes, str]:
     boundary = "e2e-" + secrets.token_hex(8)
     head = (
         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
-        "Content-Type: application/pdf\r\n\r\n"
+        f"Content-Type: {content_type}\r\n\r\n"
     ).encode()
     return head + data + f"\r\n--{boundary}--\r\n".encode(), boundary
 
@@ -1662,8 +1681,9 @@ async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_�
     assert until_ready(stack, 120) is not None
 
     # 6. 같은 질의에 같은 조각이 나오고, 백업하기 전에 만든 계정으로 로그인이 되며, 복원이 원천을
-    # 멈추고 예약을 꺼 두었다.
-    assert await indexed_chunks(stack) == before
+    # 멈추고 예약을 꺼 두었다. 백업에는 검색 사본이 없어 작업자가 채울 때까지 검색이 오류로 답한다.
+    with timed("백업을 복원한 뒤 검색 사본을 채움"):
+        assert await first_answer(stack, COPY_FILL_SECONDS) == before
     cookie = log_in(stack)
     status, _, body = admin_request(
         stack, "GET", "/api/v1/admin/backup-schedules", headers={"Cookie": cookie}
@@ -1679,6 +1699,304 @@ async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_�
     )
     assert status == 200, body
     assert json_object(body.decode("utf-8"))["paused"] is True
+
+
+# ------------------------------ 검색 사본(Qdrant)의 장면 ------------------------------
+#
+# ADR 0046의 수락 장면 가운데 컨테이너를 모두 띄워야 보이는 것이다. 복원해 되살린 스택에서 돈다.
+
+# 사본을 채우거나 밀린 것을 반영하기를 기다리는 상한. 작업자는 5초마다 밀린 표시를 훑고 1분마다
+# 컬렉션의 목록을 견주므로 그 둘에 느린 러너의 몫을 얹었다.
+COPY_FILL_SECONDS: Final = 300.0
+DOCX_CONTENT_TYPE: Final = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+# 작업자를 강제로 끄는 장면이 `.env`에 적는 작업 담당 기록의 기한(초). 기본값(600초)이면 꺼진
+# 작업자의 작업을 다른 작업자가 10분 뒤에야 되찾는다.
+SHORT_LEASE_SECONDS: Final = 30
+# 작업자를 끄는 장면의 문서. 문단 하나가 조각 하나 안팎이라 임베딩에 수십 초가 걸려, 작업이 도는
+# 동안 끌 수 있다(조각 수는 장면이 본다).
+LONG_DOCUMENT_PARAGRAPHS: Final = 80
+LONG_DOCUMENT_MINIMUM_CHUNKS: Final = 20
+
+
+async def answer(stack: Stack, query: str) -> list[tuple[str, str]] | None:
+    """`query`에 나온 조각의 (조각 식별자, 글)을 순위 순으로 낸다. 도구가 오류로 답하면 None이다."""
+    _, _, _, found = await call_search(stack, query, port=PUBLISHED_PORT)
+    if isinstance(found, str):
+        return None
+    return [
+        (str(item["chunk_id"]), str(item["text"]))
+        for item in _OBJECTS.validate_python(found["results"])
+    ]
+
+
+async def first_answer(stack: Stack, limit: float) -> list[tuple[str, str]]:
+    """`QUERY`의 검색이 처음으로 오류 없이 답할 때의 조각. 사본을 덜 채운 지식베이스의 검색은
+    오류이므로, 오류가 아닌 첫 답이 곧 다 채운 뒤의 답이다. 덜 찬 채 답하면 앞의 결과와 달라진다."""
+    started = time.monotonic()
+    while True:
+        found = await answer(stack, QUERY)
+        if found is not None:
+            return found
+        assert time.monotonic() - started < limit, "검색이 오류로만 답한다"
+        await asyncio.sleep(2)
+
+
+async def until_found(stack: Stack, query: str, sentence: str, limit: float) -> None:
+    """`query`의 결과에 `sentence`가 든 조각이 나올 때까지 묻는다. 오류 답은 다시 묻는다."""
+    started = time.monotonic()
+    while True:
+        found = await answer(stack, query)
+        if found is not None and any(sentence in text for _, text in found):
+            return
+        assert time.monotonic() - started < limit, (sentence, found)
+        await asyncio.sleep(2)
+
+
+def upload_docx(stack: Stack, key: str, *paragraphs: str) -> str:
+    """수집 API로 DOCX 하나를 올리고 색인 작업의 식별자를 낸다."""
+    # 제목이 파일 이름과 같으면 뒤의 브라우저 장면이 결과 카드에서 같은 글을 둘 찾는다.
+    heading = key.removesuffix(".docx") + " 문서"
+    body, boundary = multipart(key, docx_bytes(heading, *paragraphs), DOCX_CONTENT_TYPE)
+    status, _, answered = request(
+        "POST",
+        "/api/v1/ingest/documents",
+        headers=bearer(stack) | {"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        body=body,
+        cafile=stack.directory / "tls" / "fullchain.pem",
+    )
+    assert status == 202, answered
+    return str(json_object(answered.decode("utf-8"))["job_id"])
+
+
+def admin_json(stack: Stack, path: str) -> dict[str, object]:
+    """443의 관리 API를 인증 토큰으로 읽는다."""
+    status, _, body = request(
+        "GET", path, headers=bearer(stack), cafile=stack.directory / "tls" / "fullchain.pem"
+    )
+    assert status == 200, (path, status, body)
+    return json_object(body.decode("utf-8"))
+
+
+def overall_status(stack: Stack, key: str) -> str:
+    listed = admin_json(stack, f"/api/v1/admin/documents?key={key}")
+    documents = _OBJECTS.validate_python(listed["documents"])
+    assert len(documents) == 1, documents
+    return str(documents[0]["overall_status"])
+
+
+def job_status(stack: Stack, job_id: str) -> str:
+    found = admin_json(stack, f"/api/v1/admin/jobs/{job_id}")["job"]
+    return str(_OBJECT.validate_python(found)["status"])
+
+
+def search_test_cause(stack: Stack, query: str) -> str:
+    """관리 API의 검색 시험이 503에 싣는 까닭. MCP 도구의 오류에는 까닭이 실리지 않는다."""
+    listed = admin_json(stack, "/api/v1/admin/knowledge-bases")
+    knowledge_bases = _OBJECTS.validate_python(listed["knowledge_bases"])
+    assert len(knowledge_bases) == 1, knowledge_bases
+    body = json.dumps({"query": query, "knowledge_base": str(knowledge_bases[0]["id"])})
+    status, _, answered = request(
+        "POST",
+        "/api/v1/admin/search",
+        headers={**bearer(stack), "Content-Type": "application/json"},
+        body=body.encode("utf-8"),
+        cafile=stack.directory / "tls" / "fullchain.pem",
+    )
+    assert status == 503, (status, answered)
+    return str(json_object(answered.decode("utf-8"))["cause"])
+
+
+async def until_nothing_waits(stack: Stack, limit: float) -> None:
+    """'대기'나 '수집 중'인 문서가 없을 때까지 기다린다. 검색 사본에 밀린 것이 남아 있으면 그 문서는
+    '수집 중'이라, 이 뒤의 검색 결과는 반영이 끝난 것이다."""
+    path = "/api/v1/admin/documents?overall_status=waiting&overall_status=ingesting&limit=1"
+    started = time.monotonic()
+    while (total := admin_json(stack, path)["total"]) != 0:
+        assert time.monotonic() - started < limit, total
+        await asyncio.sleep(2)
+
+
+async def until_job(stack: Stack, job_id: str, expected: str, limit: float) -> None:
+    started = time.monotonic()
+    while (status := job_status(stack, job_id)) != expected:
+        assert status != "failed", admin_json(stack, f"/api/v1/admin/jobs/{job_id}")
+        assert time.monotonic() - started < limit, (job_id, status)
+        await asyncio.sleep(0.5)
+
+
+async def until_status(stack: Stack, key: str, expected: str, limit: float) -> None:
+    started = time.monotonic()
+    while (status := overall_status(stack, key)) != expected:
+        assert time.monotonic() - started < limit, (key, status)
+        await asyncio.sleep(1)
+
+
+def marked_sentence(topic: str) -> tuple[str, str, str]:
+    """장면의 문서 하나를 (파일 이름, 문장, 질의)로 낸다. 다른 문서와 겹치지 않는 번호를 넣는다."""
+    code = secrets.token_hex(3)
+    return (
+        f"e2e-{code}.docx",
+        f"{topic} 규정 번호 {code}는 매달 첫째 월요일에 담당자가 확인한다",
+        f"{topic} 규정 번호 {code}",
+    )
+
+
+async def test_문서_셋을_올리면_검색에_나온다(stack: Stack) -> None:
+    documents = [marked_sentence(topic) for topic in ("소방 점검", "차량 관리", "사무용품 신청")]
+    with timed("문서 셋을 올리면 검색에 나온다"):
+        for key, sentence, _ in documents:
+            upload_docx(stack, key, sentence)
+        for _, sentence, query in documents:
+            await until_found(stack, query, sentence, INDEX_SECONDS)
+
+
+async def test_Qdrant를_멈추고_올린_문서는_수집_중이다가_다시_띄우면_저절로_검색에_나온다(
+    stack: Stack,
+) -> None:
+    key, sentence, query = marked_sentence("지게차 점검")
+    with timed("Qdrant를 멈추고 올렸다가 다시 띄움"):
+        compose(stack, "stop", "qdrant")
+        try:
+            job_id = upload_docx(stack, key, sentence)
+            # 작업은 성공으로 끝나고 사본에는 아직 없다. 그래야 뒤의 검색이 작업의 재시도가 아니라
+            # 작업자의 반영 반복이 넣은 것을 본다.
+            await until_job(stack, job_id, "succeeded", INDEX_SECONDS)
+            stopped_status = overall_status(stack, key)
+            _, _, _, stopped_answer = await call_search(stack, query, port=PUBLISHED_PORT)
+            stopped_cause = search_test_cause(stack, query)
+        finally:
+            compose(stack, "start", "qdrant")
+        assert stopped_status == "ingesting"
+        assert isinstance(stopped_answer, str), stopped_answer
+        assert json_object(stopped_answer)["code"] == "search_unavailable", stopped_answer
+        assert stopped_cause == "qdrant_unreachable"
+        await until_found(stack, query, sentence, COPY_FILL_SECONDS)
+        await until_status(stack, key, "indexed", COPY_FILL_SECONDS)
+
+
+async def test_Qdrant의_자료를_지우고_다시_띄우면_저절로_채우고_같은_조각이_나온다(
+    stack: Stack,
+) -> None:
+    # 밀린 반영이 남은 채 적으면 다시 채운 뒤에는 그 문서가 더 나와 달라진다.
+    await until_nothing_waits(stack, COPY_FILL_SECONDS)
+    before = await first_answer(stack, COPY_FILL_SECONDS)
+    assert before
+    with timed("Qdrant의 자료를 지우고 다시 채움"):
+        compose(stack, "rm", "-sf", "qdrant")
+        try:
+            run(["docker", "volume", "rm", f"{stack.project}_qdrant"])
+        finally:
+            compose(stack, "up", "-d", "--wait", "--no-deps", "qdrant", timeout=UP_TIMEOUT)
+        # 사본을 다시 채우면 점수가 같은 조각의 차례 따위가 달라질 수 있어(ADR 0046의 수락 장면 5)
+        # 같은 조각이 나오는지만 본다.
+        after = await first_answer(stack, COPY_FILL_SECONDS)
+        assert sorted(after) == sorted(before)
+
+
+# 조각 표와 검색 사본의 조각을 견주는 프로브. 서버 컨테이너에서 제품의 코드를 쓰지 않고 읽는다.
+COPY_COMPARE_PROBE: Final = """\
+import hashlib, json, os, sys, urllib.request
+import psycopg
+
+with psycopg.connect(os.environ["RAG_DATABASE_URL"]) as connection:
+    database = connection.execute("SELECT current_database()").fetchone()[0]
+    marks = connection.execute("SELECT count(*) FROM search_copy_marks").fetchone()[0]
+    copies = connection.execute(
+        "SELECT v.id, c.copy_id FROM index_versions v JOIN search_copies c"
+        " ON c.index_version_id = v.id WHERE v.status = 'current'"
+    ).fetchall()
+    prefix = "rag_" + hashlib.sha256(database.encode()).hexdigest()[:8] + "_"
+    missing, extra, total = 0, 0, 0
+    for version_id, copy_id in copies:
+        rows = connection.execute(
+            "SELECT id, document_id FROM chunks WHERE index_version_id = %s", (version_id,)
+        ).fetchall()
+        stored = {(str(chunk), str(document)) for chunk, document in rows}
+        url = f"{os.environ['RAG_QDRANT_URL']}/collections/{prefix}{copy_id.hex}/points/scroll"
+        copied, offset = set(), None
+        while True:
+            body = {"limit": 1000, "with_payload": True, "with_vector": False}
+            if offset is not None:
+                body["offset"] = offset
+            asked = urllib.request.Request(
+                url,
+                data=json.dumps(body).encode(),
+                headers={
+                    "api-key": os.environ["RAG_QDRANT_API_KEY"],
+                    "Content-Type": "application/json",
+                },
+            )
+            result = json.load(urllib.request.urlopen(asked, timeout=60))["result"]
+            copied |= {(p["id"], p["payload"]["document"]) for p in result["points"]}
+            offset = result["next_page_offset"]
+            if offset is None:
+                break
+        missing += len(stored - copied)
+        extra += len(copied - stored)
+        total += len(stored)
+    long_document = connection.execute(
+        "SELECT count(*) FROM chunks c JOIN documents d ON d.id = c.document_id"
+        " JOIN index_versions v ON v.id = c.index_version_id"
+        " WHERE d.key = %s AND v.status = 'current'",
+        (sys.argv[1],),
+    ).fetchone()[0]
+print(
+    json.dumps(
+        {
+            "marks": marks,
+            "missing": missing,
+            "extra": extra,
+            "chunks": total,
+            "long_document": long_document,
+        }
+    )
+)
+"""
+
+
+def copy_difference(stack: Stack, key: str) -> dict[str, int]:
+    """조각 표와 사본의 차이와, 파일 이름이 `key`인 문서의 조각 수."""
+    done = compose(stack, "exec", "-T", "server", "python", "-c", COPY_COMPARE_PROBE, key)
+    return TypeAdapter(dict[str, int]).validate_json(done.stdout)
+
+
+async def test_색인_도중_작업자를_강제로_꺼도_다시_뜬_뒤_조각_표와_사본이_같다(
+    stack: Stack,
+) -> None:
+    key, sentence, query = marked_sentence("보일러 정비")
+    # 문단마다 글이 달라야 조각이 저마다 다르다.
+    paragraphs = [
+        f"{index}번째 항목. " + " ".join(f"점검{index}-{word}" for word in range(60))
+        for index in range(LONG_DOCUMENT_PARAGRAPHS)
+    ]
+    env_file = stack.directory / ".env"
+    original = env_file.read_text(encoding="utf-8")
+    with timed("색인 도중 작업자를 강제로 끔"):
+        try:
+            env_file.write_text(
+                f"{original}\nRAG_JOB_LEASE_SECONDS={SHORT_LEASE_SECONDS}\n", encoding="utf-8"
+            )
+            compose(stack, "up", "-d", "--no-deps", "worker", timeout=UP_TIMEOUT)
+            job_id = upload_docx(stack, key, sentence, *paragraphs)
+            await until_job(stack, job_id, "running", INDEX_SECONDS)
+            await asyncio.sleep(3)
+            compose(stack, "kill", "worker")
+            status_after_kill = job_status(stack, job_id)
+            compose(stack, "up", "-d", "--no-deps", "worker", timeout=UP_TIMEOUT)
+            await until_job(stack, job_id, "succeeded", INDEX_SECONDS)
+            await until_status(stack, key, "indexed", COPY_FILL_SECONDS)
+        finally:
+            env_file.write_text(original, encoding="utf-8")
+            compose(stack, "up", "-d", "--no-deps", "worker", timeout=UP_TIMEOUT)
+    difference = copy_difference(stack, key)
+
+    # 대조군: 끈 때에 작업이 끝나 있지 않았다. 끝난 뒤에 껐으면 아무것도 보지 못한다.
+    assert status_after_kill == "running", status_after_kill
+    # 긴 문서의 조각만 센다. 조각이 몇 개뿐이면 작업이 도는 동안 끌 틈이 없다.
+    assert difference["long_document"] >= LONG_DOCUMENT_MINIMUM_CHUNKS, difference
+    mismatched = (difference["marks"], difference["missing"], difference["extra"])
+    assert mismatched == (0, 0, 0), difference
+    await until_found(stack, query, sentence, COPY_FILL_SECONDS)
 
 
 # ------------------------------ 되살아나는 것(서버를 건드린다) ------------------------------

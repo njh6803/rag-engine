@@ -67,6 +67,9 @@ class TeiStub:
     # 시험이 글마다 임베딩을 직접 정한다. 후보 목록의 순서를 정확히 짜야 하는 시험이 쓴다(티켓
     # search-eval 06). 없으면 낱말 주머니 벡터다.
     embed_with: Callable[[str], Sequence[float]] | None = None
+    # 이 글이 든 임베딩 요청은 422로 거절한다. 문서 하나만 색인에 실패하게 하는 브라우저 시험이 쓴다
+    # (qdrant-search 티켓 24). 422는 어댑터가 재시도하지 않는 실패로 읽는다.
+    reject_text: str | None = None
     requests: list[RecordedRequest] = field(default_factory=lambda: [])
     forced_statuses: dict[str, int] = field(default_factory=lambda: {})
     app: FastAPI = field(init=False)
@@ -134,6 +137,8 @@ class TeiStub:
         texts = _texts(body.get("input"))
         if len(texts) > self.max_client_batch_size:
             return _error(422, f"batch size {len(texts)} > {self.max_client_batch_size}")
+        if self.reject_text is not None and any(self.reject_text in text for text in texts):
+            return _error(422, SECRET_MESSAGE)
         for text in texts:
             if len(_units(text)) + self.special_tokens > self.max_input_length:
                 return _error(413, f"`inputs` must have less than {self.max_input_length} tokens")
