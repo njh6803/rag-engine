@@ -82,3 +82,33 @@ Critical·Major 없음. Minor 3건(유효 2, 보류 1), 오탐 2건, 성능 지�
 - 합친 상태(`3cd23070`)에서 검사 러너가 모두 초록이다(pytest 2130.3초, pyright, lint-imports 등). `ruff check`, `ruff format --check`, `tools/sibling_overlap.py` 도 지났다. web 검사는 이 실행에 들지 않았고, 합치기가 `web/` 을 고치지 않았으며 합치기 전 커밋의 pre-commit 에서 초록이다(345.5초).
 - 같은 상태에서 변이표 전체(5개)를 돌았다. 기준선은 초록이고 5개 모두 기대한 대로 빨강이다.
 - `origin/dev` 를 두 번 더 합쳤다. 요청 이름을 422 로 거절하는 #372 를 합친 상태(`58b2fd56`)에서 검색 평가의 두 장면이 2 passed 이고 검사 러너가 모두 초록이다(pytest 2275.5초). 그 뒤 시험만 고친 #375 를 합친 상태에서는 전체를 다시 돌지 않았다. 바뀐 `tests/test_backup_restore_command.py`(23 passed)와 ruff, pyright, lint-imports, `sibling_overlap.py` 만 돌았고, 전체 pytest 는 PR 의 CI 가 본다.
+
+## PR의 검사와 봇 리뷰
+
+PR 377(`dev`로). 첫 머리 `c07155a8`에서 CI의 잡이 모두 초록이다(`e2e`, `python`, `web`, `visual`, `image`, `standalone`, `eval-fast`, `eval-full`, `ticket`). claude-review는 지적 없음이다. CodeRabbit은 시간당 한도에 걸려 첫 머리를 리뷰하지 않았고, 이 절을 담은 커밋을 푸시한 뒤에 다시 요청한다.
+
+## 회고
+
+낸 후보 9개. 승인 4개, 기각 5개, 넘김 0개.
+
+- 승인: 첫 커밋이 web 검사의 pnpm 판 불일치로 실패했다. 고침이라 사건 하나로 반영할 것이지만 이 PR의 범위 밖이라 대기열 `cloud-root-pnpm-web-check-version`(새 항목, 1회차)에 둔다.
+- 승인: 새 지식베이스를 기다리는 `expect.poll`이 검색 오류에 바로 실패했다. 대기열 `e2e-poll-stops-on-thrown-search-error`의 4회차다. 검색 평가 쪽은 이 PR에서 반영했고(티켓 26의 "회고 반영" 줄), `group-kb.e2e.ts`가 남는다.
+- 승인: PR 369에서 범위를 넓힌 커밋을 푸시한 뒤에야 본문을 고쳤다(앞 세션의 사건이고 지시문이 전했다). 대기열 `pr-body-edited-after-scope-widening-push`의 2회차다.
+- 승인: POSIX 로케일의 컨테이너에서 원본 내려받기 장면이 실패했다. 대기열 `cloud-container-no-locale`의 4회차다.
+- 기각: 맨 `python3`를 부른 것과 긴 heredoc은 훅이 그 자리에서 막았다.
+- 기각: 설치 안내의 틀린 문장과 빠진 복원 단계는 셀프 리뷰와 PR 직전 리뷰가 제 몫을 한 것이다.
+- 기각: 생성자의 매개변수 속성을 쓴 것은 타입 검사가 바로 잡았다.
+- 기각: 검사가 도는 40분 가까이 사이에 `dev`가 세 번 앞서 다시 합친 것은 푸시 훅이 설계대로 한 것이라 바꿀 것을 내지 않는다.
+- 기각: 세션 제목 도구가 `self`를 거절한 것은 `implement`가 이미 "거절하면 제목은 그대로 두고 잇는다"고 정했다.
+
+만료: 없음(`queue_open_rows.py`의 "만료할 항목"이 비었다).
+
+## 다음
+
+1. 이 PR을 병합하면 eval-screen의 티켓이 모두 `done`이고 기능 계획의 `끝` 줄이 `dev`에만 있다. `next-session` 결정표의 "출시 PR" 줄이 먼저 걸린다. 0.1.0이 아직 나오지 않았으므로 `merge.md` "출시 PR"의 전제 확인(0.1.0의 승인 확인 포함)을 지나야 하고, 승인 없이는 열거나 합치지 않는다. 보류하면 표의 다음 줄에서 고른다.
+
+이어받을 것:
+
+- 원격 브랜치 `feature/25-missing-evidence-candidates`는 삭제가 HTTP 403으로 거절되어 남아 있다(지시문이 전했다).
+- 설치 안내 19절의 "두 곳이 다르면" 세 갈래와 폐쇄망 복원 절차는 코드를 읽어 적었고 설치를 띄워 재지 않았다.
+- `group-kb.e2e.ts`의 `expect.poll` 기다림이 남아 있어 CI의 `e2e`가 때때로 빨갈 수 있다(대기열 `e2e-poll-stops-on-thrown-search-error`).
