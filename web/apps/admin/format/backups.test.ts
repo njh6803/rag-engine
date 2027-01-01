@@ -131,7 +131,7 @@ describe("실패 까닭", () => {
 
 describe("목록 위의 요약", () => {
   test("개수와 쓴 자리와 남은 자리를 적는다", () => {
-    expect(backupSummary({ total_count: 21, total_bytes: 44.2 * GB, free_bytes: 112 * GB })).toBe(
+    expect(backupSummary({ total: 21, total_bytes: 44.2 * GB, free_bytes: 112 * GB })).toBe(
       "모두 21개, 44.2 GB. 백업 볼륨이 든 디스크에 남은 자리 112 GB. 최근 것부터 보입니다.",
     );
   });

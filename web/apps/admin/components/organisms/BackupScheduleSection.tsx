@@ -66,7 +66,7 @@ export function BackupScheduleSection({
     }
   }
 
-  const list = schedules.schedules;
+  const list = schedules.backup_schedules;
   const switchFailureText = switchFailure === null ? null : describeFailure(switchFailure);
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">

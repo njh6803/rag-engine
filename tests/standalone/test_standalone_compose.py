@@ -1669,7 +1669,7 @@ async def test_새_서버에_복원하는_차례를_안내_그대로_밟으면_�
         stack, "GET", "/api/v1/admin/backup-schedules", headers={"Cookie": cookie}
     )
     assert status == 200, body
-    schedules = _OBJECTS.validate_python(json_object(body.decode("utf-8"))["schedules"])
+    schedules = _OBJECTS.validate_python(json_object(body.decode("utf-8"))["backup_schedules"])
     assert {item["name"]: item["enabled"] for item in schedules} == {BACKUP_SCHEDULE_NAME: False}
     status, _, body = request(
         "GET",

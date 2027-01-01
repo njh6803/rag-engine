@@ -263,14 +263,14 @@ class SourceFolderListResponse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     path: str = Field(description="목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자")
-    folders: list[SourceFolderResponse]
+    source_folders: list[SourceFolderResponse]
     truncated: bool = Field(description="폴더가 1000개를 넘어 앞의 1000개만 냈는가")
 
     @staticmethod
     def of(page: FolderPage) -> "SourceFolderListResponse":
         return SourceFolderListResponse(
             path=page.path,
-            folders=[SourceFolderResponse.of(entry) for entry in page.folders],
+            source_folders=[SourceFolderResponse.of(entry) for entry in page.folders],
             truncated=page.truncated,
         )
 

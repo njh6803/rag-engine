@@ -30,3 +30,4 @@
   질의 넷을 더했다. 리뷰가 낸 걱정은 둘이고 둘 다 재지 않았다. 사본의 조각 세기
   (`adapters/postgres/vector_index.py`의 `read_copy_report`)는 채우기 표시가 아주 많으면(어림 20만 건을 넘으면)
   느려질 수 있다. 만드는 중인 버전의 조각 수는 세지만 읽는 곳이 없다.
+- 2027-01-01(release-0-1 티켓 02가 확인): 위 새 서버 복원 장면은 실제로 실패한다. `pytest tests/standalone -k 복원하는_차례`가 복원 뒤 첫 검색(`assert await indexed_chunks(stack) == before`)에서 실패했다. 커밋하지 않는 대기(3초마다 다시 검색)를 넣으면 8번 실패한 뒤 29초에 성공했고 장면이 끝까지 통과했다(dev `68156b40` 기준, 이 PC의 Docker Desktop, CPU 임베딩). 이 대기를 짓기 전에는 `main`으로 가는 PR의 `standalone` 잡이 같은 자리에서 실패할 것이다.

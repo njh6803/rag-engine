@@ -6448,9 +6448,9 @@
             "type": "array",
             "title": "Backups"
           },
-          "total_count": {
+          "total": {
             "type": "integer",
-            "title": "Total Count",
+            "title": "Total",
             "description": "줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다"
           },
           "total_bytes": {
@@ -6472,7 +6472,7 @@
         "type": "object",
         "required": [
           "backups",
-          "total_count",
+          "total",
           "total_bytes",
           "free_bytes",
           "timezone"
@@ -6655,12 +6655,12 @@
       },
       "BackupScheduleListResponse": {
         "properties": {
-          "schedules": {
+          "backup_schedules": {
             "items": {
               "$ref": "#/components/schemas/BackupScheduleItemResponse"
             },
             "type": "array",
-            "title": "Schedules"
+            "title": "Backup Schedules"
           },
           "timezone": {
             "type": "string",
@@ -6670,7 +6670,7 @@
         },
         "type": "object",
         "required": [
-          "schedules",
+          "backup_schedules",
           "timezone"
         ],
         "title": "BackupScheduleListResponse"
@@ -8413,12 +8413,12 @@
       },
       "DiagnosticBundleListResponse": {
         "properties": {
-          "items": {
+          "diagnostic_bundles": {
             "items": {
               "$ref": "#/components/schemas/DiagnosticBundleResponse"
             },
             "type": "array",
-            "title": "Items",
+            "title": "Diagnostic Bundles",
             "description": "묶음 목록. 최근 것부터"
           },
           "retention": {
@@ -8445,7 +8445,7 @@
         },
         "type": "object",
         "required": [
-          "items",
+          "diagnostic_bundles",
           "retention",
           "timezone",
           "latest"
@@ -14682,14 +14682,6 @@
             "title": "Effective Date",
             "description": "시행일. 지금은 늘 null이다"
           },
-          "access_groups": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Access Groups",
-            "description": "접근 그룹. 지금은 늘 빈 배열이다"
-          },
           "metadata": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -14732,7 +14724,6 @@
           "location",
           "updated_at",
           "effective_date",
-          "access_groups",
           "metadata",
           "score",
           "rank",
@@ -14944,12 +14935,12 @@
             "title": "Path",
             "description": "목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자"
           },
-          "folders": {
+          "source_folders": {
             "items": {
               "$ref": "#/components/schemas/SourceFolderResponse"
             },
             "type": "array",
-            "title": "Folders"
+            "title": "Source Folders"
           },
           "truncated": {
             "type": "boolean",
@@ -14960,7 +14951,7 @@
         "type": "object",
         "required": [
           "path",
-          "folders",
+          "source_folders",
           "truncated"
         ],
         "title": "SourceFolderListResponse",

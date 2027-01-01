@@ -135,7 +135,7 @@ export function aBundleList(
   overrides: Partial<DiagnosticBundleList> = {},
 ): DiagnosticBundleList {
   return {
-    items: [...items],
+    diagnostic_bundles: [...items],
     retention: 10,
     timezone: "Asia/Seoul",
     latest: items.length === 0 ? null : aLatest(),

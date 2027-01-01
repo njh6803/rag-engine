@@ -1540,10 +1540,10 @@ export interface components {
       /** Backups */
       backups: components["schemas"]["BackupResponse"][];
       /**
-       * Total Count
+       * Total
        * @description 줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다
        */
-      total_count: number;
+      total: number;
       /**
        * Total Bytes
        * @description 다 된 백업과 만드는 중인 파일의 크기 합(바이트)
@@ -1651,8 +1651,8 @@ export interface components {
     };
     /** BackupScheduleListResponse */
     BackupScheduleListResponse: {
-      /** Schedules */
-      schedules: components["schemas"]["BackupScheduleItemResponse"][];
+      /** Backup Schedules */
+      backup_schedules: components["schemas"]["BackupScheduleItemResponse"][];
       /**
        * Timezone
        * @description 서버의 일정 시간대 이름
@@ -2607,10 +2607,10 @@ export interface components {
     /** DiagnosticBundleListResponse */
     DiagnosticBundleListResponse: {
       /**
-       * Items
+       * Diagnostic Bundles
        * @description 묶음 목록. 최근 것부터
        */
-      items: components["schemas"]["DiagnosticBundleResponse"][];
+      diagnostic_bundles: components["schemas"]["DiagnosticBundleResponse"][];
       /**
        * Retention
        * @description 남기는 묶음의 수
@@ -6006,11 +6006,6 @@ export interface components {
        */
       effective_date: string | null;
       /**
-       * Access Groups
-       * @description 접근 그룹. 지금은 늘 빈 배열이다
-       */
-      access_groups: string[];
-      /**
        * Metadata
        * @description 문서의 메타데이터
        */
@@ -6174,8 +6169,8 @@ export interface components {
        * @description 목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자
        */
       path: string;
-      /** Folders */
-      folders: components["schemas"]["SourceFolderResponse"][];
+      /** Source Folders */
+      source_folders: components["schemas"]["SourceFolderResponse"][];
       /**
        * Truncated
        * @description 폴더가 1000개를 넘어 앞의 1000개만 냈는가

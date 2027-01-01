@@ -340,12 +340,12 @@ def test_표지를_넣은_예외가_나도_응답과_로그에_표지가_없고_
 # ---------------------------------------------------------------- 목록
 
 
-def test_묶음이_없으면_items가_비고_latest는_null이다(world: World) -> None:
+def test_묶음이_없으면_diagnostic_bundles가_비고_latest는_null이다(world: World) -> None:
     response = httpx.get(_url(world), headers=logged_in_cookie(world))
 
     assert response.status_code == 200
     assert response.json() == {
-        "items": [],
+        "diagnostic_bundles": [],
         "retention": 10,
         "timezone": world.server.settings.schedule_timezone,
         "latest": None,
@@ -372,16 +372,20 @@ def test_목록은_최근_것부터_명령이_쓴_묶음도_함께_내고_가장
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert list(body) == ["items", "retention", "timezone", "latest"]
-    assert [item["name"] for item in body["items"]] == [NEW, MIDDLE, OLD]
-    assert [item["created_via"] for item in body["items"]] == ["screen", "command", "screen"]
-    assert body["items"][0] == {
+    assert list(body) == ["diagnostic_bundles", "retention", "timezone", "latest"]
+    assert [item["name"] for item in body["diagnostic_bundles"]] == [NEW, MIDDLE, OLD]
+    assert [item["created_via"] for item in body["diagnostic_bundles"]] == [
+        "screen",
+        "command",
+        "screen",
+    ]
+    assert body["diagnostic_bundles"][0] == {
         "name": NEW,
         "created_at": "2026-12-03T12:00:00Z",
         "created_via": "screen",
         "size_bytes": newest.stat().st_size,
     }
-    assert body["items"][1]["created_at"] == "2026-12-02T03:04:05Z"
+    assert body["diagnostic_bundles"][1]["created_at"] == "2026-12-02T03:04:05Z"
     assert body["retention"] == 10
     assert body["timezone"] == world.server.settings.schedule_timezone
     latest = body["latest"]
@@ -450,7 +454,7 @@ def test_깨진_파일이_가장_최근이면_checks만_null이고_목록은_그
 
     body = httpx.get(_url(world), headers=logged_in_cookie(world)).json()
 
-    assert [item["name"] for item in body["items"]] == [NEW, OLD]
+    assert [item["name"] for item in body["diagnostic_bundles"]] == [NEW, OLD]
     assert body["latest"]["name"] == NEW
     assert body["latest"]["checks"] is None
 

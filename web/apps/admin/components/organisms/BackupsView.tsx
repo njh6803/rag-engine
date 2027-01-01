@@ -130,7 +130,7 @@ export function BackupsView({
   const alerts =
     status === null
       ? []
-      : backupAlerts(status, schedules === null ? null : schedules.schedules.length);
+      : backupAlerts(status, schedules === null ? null : schedules.backup_schedules.length);
   return (
     <>
       <ScreenHeader
@@ -191,7 +191,7 @@ export function BackupsView({
               백업 목록
             </h2>
             {list === null ? null : (
-              <span className="text-small text-text-muted">{`${String(list.total_count)}개`}</span>
+              <span className="text-small text-text-muted">{`${String(list.total)}개`}</span>
             )}
           </div>
           {list === null || rows.length === 0 ? null : (

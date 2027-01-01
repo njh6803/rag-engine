@@ -65,7 +65,6 @@ def search_result_of(hit: SearchHit, rank: int) -> SearchResult:
         ),
         updated_at=hit.updated_at,
         effective_date=hit.effective_date,
-        access_groups=list(hit.access_groups),
         metadata=METADATA.validate_python(hit.metadata),
         score=hit.score,
         rank=rank,
