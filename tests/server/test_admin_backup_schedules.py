@@ -85,7 +85,7 @@ def _create(world: World, name: str = "daily", **fields: object) -> httpx.Respon
 def _listed(world: World) -> list[dict[str, object]]:
     response = _call(world, "GET", SCHEDULES)
     assert response.status_code == 200
-    rows: list[dict[str, object]] = response.json()["schedules"]
+    rows: list[dict[str, object]] = response.json()["backup_schedules"]
     return rows
 
 
@@ -555,7 +555,7 @@ def test_빈_목록은_빈_배열과_시간대_이름을_낸다(world: World, fo
     response = _call(world, "GET", SCHEDULES)
 
     assert response.status_code == 200
-    assert response.json() == {"schedules": [], "timezone": "Asia/Seoul"}
+    assert response.json() == {"backup_schedules": [], "timezone": "Asia/Seoul"}
 
 
 def test_목록은_이름_차례이고_쪽을_나누지_않는다(world: World, folder: Path) -> None:

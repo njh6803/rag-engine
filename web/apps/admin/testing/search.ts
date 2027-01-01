@@ -20,7 +20,6 @@ export function aHit(overrides: Partial<SearchHit> = {}): SearchHit {
     },
     updated_at: "2026-11-25T05:02:00Z",
     effective_date: null,
-    access_groups: [],
     metadata: {},
     score: 0.82,
     rank: 1,

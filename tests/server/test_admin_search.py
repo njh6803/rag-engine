@@ -126,6 +126,7 @@ async def test_결과_항목은_MCP_결과_항목의_칸에_그룹의_UUID와_�
     (item,) = _ask(round_trip.server, "연차휴가").json()["results"]
 
     assert set(item) == set(SearchResult.model_fields) | {"group_id", "group"}
+    assert "access_groups" not in item
     assert (item["group_id"], item["group"]) == (인사, "인사")
     # MCP 검색 도구의 결과에는 그룹을 싣지 않는다.
     (mcp_item,) = output(await round_trip.search("연차휴가")).results

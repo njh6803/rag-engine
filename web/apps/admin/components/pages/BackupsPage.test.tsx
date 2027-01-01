@@ -166,7 +166,7 @@ describe("머리와 목록", () => {
   });
 
   test("백업이 하나도 없으면 빈 목록 한 줄이 서고 표는 없다", async () => {
-    serving({ list: aBackupList([], { total_count: 0 }) });
+    serving({ list: aBackupList([], { total: 0 }) });
     signedIn({ name: "ops-lead" });
     renderPage(<BackupsPage />);
 
@@ -388,7 +388,7 @@ describe("더 보기", () => {
       started_at: "2026-12-04T17:00:00Z",
     });
     const server = serving({
-      list: aBackupList(first, { total_count: 3 }),
+      list: aBackupList(first, { total: 3 }),
       pages: { "rag-engine-20261205T170000Z-daily.backup": [next] },
     });
     const table = await open();

@@ -186,7 +186,7 @@ function List({ path, state, selected, disabled, onOpen, onSelect, onReload }: F
       </div>
     );
   }
-  const { folders, truncated } = state.list;
+  const { source_folders: folders, truncated } = state.list;
   return (
     <>
       {folders.length === 0 ? (

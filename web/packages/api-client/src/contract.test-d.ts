@@ -295,7 +295,7 @@ expectTypeOf<keyof components["schemas"]["ContractVersionResponse"]>().toEqualTy
 // 진단 묶음의 목록은 묶음 목록, 남기는 개수, 일정 시간대, 가장 최근 묶음의 점검 결과다. 점검 결과의 `details`와
 // 사실 칸은 싣지 않는다. 가장 최근 묶음을 읽지 못하면 `checks` 만 `null` 이다(diag-bundle 12).
 expectTypeOf<keyof components["schemas"]["DiagnosticBundleListResponse"]>().toEqualTypeOf<
-  "items" | "retention" | "timezone" | "latest"
+  "diagnostic_bundles" | "retention" | "timezone" | "latest"
 >();
 expectTypeOf<keyof components["schemas"]["DiagnosticBundleResponse"]>().toEqualTypeOf<
   "name" | "created_at" | "created_via" | "size_bytes"
