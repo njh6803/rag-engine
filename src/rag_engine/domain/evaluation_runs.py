@@ -9,17 +9,23 @@
 """
 
 import hashlib
-from collections.abc import Iterable, Mapping
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum, StrEnum, auto
-from typing import Final
+from typing import Final, Literal
 from uuid import UUID
 
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.evaluation_judgments import JudgmentTally, RunJudgment
-from rag_engine.domain.evaluation_queries import ExpectedEvidence, QueryStyle, TagPresence
+from rag_engine.domain.evaluation_queries import (
+    EvaluationQuery,
+    ExpectedEvidence,
+    QueryStyle,
+    TagPresence,
+)
 from rag_engine.domain.evaluation_scores import MissCause, QueryScore, StageMetrics
 from rag_engine.domain.evidence_check import EvidenceProblem
 
@@ -168,6 +174,46 @@ class RunHit:
     text: str | None
     places: Mapping[str, StagePlace]
     matched_evidence: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceAddition:
+    """빠진 정답 후보를 기대 근거에 추가한 때와 사람. 그때 추가했다는 기록이라, 뒤에 세트에서 그
+    기대 근거를 지워도 남는다."""
+
+    at: datetime
+    by: Starter
+
+
+@dataclass(frozen=True, slots=True)
+class MissingCandidate:
+    """빠진 정답 후보 하나: 마지막 단계(`stage`)의 위쪽에 온 조각 가운데 기대 근거에 닿지 않았는데
+    LLM이 관련 있다고 본 것(이미 추가한 것은 다시 판정한 값과 상관없이 남는다)과, 그 조각이 나온
+    질의의 사본."""
+
+    hit_id: UUID
+    hit: RunHit
+    query: RunQuery
+    stage: Literal["rerank", "fused"]
+    added: EvidenceAddition | None
+
+    @property
+    def rank(self) -> int:
+        """마지막 단계의 순위."""
+        return self.hit.places[self.stage].rank
+
+
+def query_for_addition(copy: RunQuery, found: Sequence[EvaluationQuery]) -> EvaluationQuery | None:
+    """후보를 기대 근거에 더할 지금의 질의(eval-screen 명세 "빠진 정답 후보"). 사본이 떠 온 질의가
+    지금도 있으면 글(NFC)이 같을 때만 그것이다. 글을 고친 질의는 다른 것을 묻는 질의일 수 있다. 그
+    질의가 없으면 글이 같은 질의가 하나뿐일 때 그것이다. 그 밖에는 `None`이다. `found`는 세트의
+    질의 가운데 사본의 질의이거나 글이 같은 것을 모두 담는다."""
+    text = unicodedata.normalize("NFC", copy.query)
+    for query in found:
+        if query.id == copy.query_id:
+            return query if unicodedata.normalize("NFC", query.query) == text else None
+    same = [query for query in found if unicodedata.normalize("NFC", query.query) == text]
+    return same[0] if len(same) == 1 else None
 
 
 @dataclass(frozen=True, slots=True)

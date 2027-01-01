@@ -110,6 +110,8 @@ from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, Q
 from rag_engine.domain.evaluation_runs import (
     DeletionImpact,
     EvaluationRun,
+    EvidenceAddition,
+    MissingCandidate,
     QueryResult,
     QueueCounts,
     RerankScope,
@@ -1941,6 +1943,13 @@ class EvaluationQueryStore(Protocol):
         `limit`이 `None`이면 끝까지 낸다."""
         ...
 
+    async def list_matching(
+        self, set_id: UUID, query_ids: Collection[UUID], texts: Collection[str]
+    ) -> list[EvaluationQuery]:
+        """그 세트의 질의 가운데 ID가 `query_ids`에 들거나 글이 `texts`에 드는 것을 차례대로
+        낸다. 기대 근거는 모두 싣는다."""
+        ...
+
     async def replace(self, query: EvaluationQuery) -> None:
         """그 ID의 질의의 글, 문체, 꼬리표, 지문과 기대 근거를 바꾼다. 차례는 바꾸지 않는다."""
         ...
@@ -2249,7 +2258,25 @@ class EvaluationRunStore(Protocol):
         ...
 
     async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
-        """실행마다 판정의 진행과 참고 숫자의 재료. 판정할 조각이 없는 실행은 결과에 없다."""
+        """실행마다 판정의 진행과 참고 숫자의 재료. 판정 대상 줄이 없는 실행은 결과에 없다."""
+        ...
+
+    async def list_candidates(
+        self, run_id: UUID, query_filter: RunQueryFilter, limit: int, after: UUID | None
+    ) -> list[MissingCandidate]:
+        """그 실행의 빠진 정답 후보를 마지막 단계의 순위가 위인 것부터, 순위가 같으면 질의가 세트에
+        놓인 차례로 `limit`건 낸다. `after`는 앞 쪽의 마지막 조각 줄이고, 그 실행에 그런 줄이 없으면
+        아무것도 내지 않는다. 부르는 쪽은 거르는 조건 가운데
+        문체와 꼬리표의 칸만 채운다. 판정이 끝남이 아닌 실행의 줄은 내지 않는다.
+        """
+        ...
+
+    async def get_candidate(self, run_id: UUID, hit_id: UUID) -> MissingCandidate | None:
+        """그 실행의 빠진 정답 후보 하나. 후보가 아닌 줄이거나 다른 실행의 줄이면 `None`이다."""
+        ...
+
+    async def mark_evidence_added(self, hit_id: UUID, addition: EvidenceAddition) -> None:
+        """조각의 줄에 기대 근거에 추가한 때와 사람을 적는다. 실행 행을 잠근 뒤 부른다."""
         ...
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
