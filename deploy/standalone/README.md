@@ -9,7 +9,7 @@ rag-engine은 여러 곳의 문서를 모아 색인하고 검색까지 맡는 �
 ### 보증하는 환경
 
 - 리눅스 x86-64 서버의 Docker Engine 28.3.3 이상과 Docker Compose 2.20.2 이상입니다. Compose는 상태 확인의 짧은 확인 간격(`start_interval`)을 받는 2.20.2부터입니다. GPU는 필요 없습니다. 임베딩 서버와 리랭커는 CPU 이미지로 뜹니다.
-- 측정은 Engine 29.9.2와 Compose 5.6.1에서만 했습니다. 최소 버전(Engine 28.3.3, Compose 2.20.2)에서는 재지 않았습니다. 이 안내에서 "개발 PC"는 그 측정과 명령 시험을 한 Windows PC(Docker Desktop)를 말합니다. 리눅스 서버에서는 달라질 수 있는 값(폴더 크기, 파일 소유)을 재지 않았습니다.
+- 측정은 대부분 Engine 29.9.2와 Compose 5.6.1에서 했습니다. 12절의 이미지 옮기기는 Engine 28.3.3에서도 쳐 보았습니다. 설치 전체는 최소 버전(Engine 28.3.3, Compose 2.20.2)에서 재지 않았습니다. 이 안내에서 "개발 PC"는 29.9.2의 측정과 명령 시험을 한 Windows PC(Docker Desktop)를 말합니다. 리눅스 서버에서는 달라질 수 있는 값(폴더 크기, 파일 소유)을 재지 않았습니다.
 - 범위 밖입니다: Podman, ARM 서버, GPU 이미지로 바꾸는 설치.
 - rootless 모드의 Docker와 사용자 네임스페이스 재매핑(`userns-remap`)에서는 컨테이너의 uid·gid가 호스트의 같은 번호와 대응하지 않습니다. 3-2와 3-3이 정한 소유(101, 10001)가 컨테이너 안에서 읽히지 않아 컨테이너가 시작에서 끝날 수 있습니다(재지 않았습니다). 이 두 모드는 보증하는 환경이 아닙니다.
 
@@ -559,7 +559,7 @@ docker compose ps
 
 ### 왜 이름을 다시 붙이는가
 
-`docker load`로 이미지를 실으면 digest(`@sha256:`)로 고정한 바깥 이미지 넷은 이름 없이 올라옵니다. 개발 PC에서 `nginx`로 보았습니다. 실은 뒤 `docker image inspect`의 `RepoDigests`와 `RepoTags`가 모두 비어 있었습니다. 이름이 없으면 `compose.yaml`의 이름으로 찾지 못해 compose가 이미지를 받으러 나가고, 폐쇄망에서는 거기서 멈춥니다. 그래서 받는 기계에서 바깥 이미지 넷에 로컬 이름을 붙여 담고, 싣는 기계에서는 `compose.override.yaml`이 그 이름을 쓰게 합니다. `compose.yaml`은 고치지 않습니다.
+`docker load`로 이미지를 실으면 digest(`@sha256:`)로 고정한 바깥 이미지 넷은 이름 없이 올라옵니다. 개발 PC에서 `nginx`로 보았습니다. 실은 뒤 `docker image inspect`의 `RepoDigests`와 `RepoTags`가 모두 비어 있었습니다. Docker가 이미지를 두는 방식(저장소)이 옛 것(`overlay2`)이든 새 것(containerd)이든 이름으로 찾지 못하는 것은 같습니다. 새로 깐 Docker 29.9.2, 새로 깐 28.3.3, 옛 저장소를 쓰게 한 29.9.2가 서로 담고 싣는 아홉 짝에서 공식 이미지 `alpine`을 digest로만 담아 실어 보니, 어느 짝에서도 실은 뒤에 그 이름으로 이미지를 찾지 못했습니다. 이름이 없으면 `compose.yaml`의 이름으로 찾지 못해 compose가 이미지를 받으러 나가고, 폐쇄망에서는 거기서 멈춥니다. 그래서 받는 기계에서 바깥 이미지 넷에 로컬 이름을 붙여 담고, 싣는 기계에서는 `compose.override.yaml`이 그 이름을 쓰게 합니다. `compose.yaml`은 고치지 않습니다.
 
 로컬 이름의 태그는 `compose.yaml`이 고정한 digest의 앞 12자입니다. 새 묶음이 바깥 이미지의 digest를 바꾸면 태그도 달라지므로, 옛 `compose.override.yaml`이 옛 이미지를 가리키는 일을 이름에서 알아볼 수 있습니다.
 
@@ -581,10 +581,12 @@ docker tag qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100
 IMAGES="rag-engine-offline/nginx:583b7f2fce1c rag-engine-offline/pgvector:5895949dfcdf rag-engine-offline/tei:2538ea1c9640 rag-engine-offline/qdrant:8c215051dc7b $(docker compose -f compose.yaml config --images | grep -v @sha256: | sort -u)"
 docker save -o rag-engine-images.tar $IMAGES
 sha256sum rag-engine-images.tar > rag-engine-images.tar.sha256
-for image in $IMAGES; do echo "$(docker image inspect --format '{{.Id}}' "$image") $image"; done > rag-engine-images.ids
+for image in $IMAGES; do echo "$(docker image inspect --format '{{json .RootFS.Layers}}' "$image" | sha256sum | cut -d' ' -f1) $image"; done > rag-engine-images.layers
 ```
 
-`sha256sum`은 파일이 옮기는 동안 상하지 않았는지 보는 값입니다. 마지막 줄은 이미지의 ID(`docker image inspect`가 보이는 `sha256:...`)와 이름을 한 줄씩 적은 목록입니다. 싣는 기계에서 같은 ID가 나오는지 견줍니다. 개발 PC에서 이미지 다섯(관리자 페이지 이미지를 더하기 전)을 담는 데 48초, 파일은 약 1.6GiB였습니다. 관리자 페이지와 Qdrant 이미지를 더한 일곱은 재지 않았습니다.
+`sha256sum`은 파일이 옮기는 동안 상하지 않았는지 보는 값입니다. 마지막 줄은 이미지마다 파일 층의 목록을 해시 하나로 줄여 이름과 함께 한 줄씩 적습니다. 파일 층은 이미지를 이루는 파일 묶음이고, 목록은 층마다의 해시를 차례대로 적은 것입니다. 싣는 기계에서 같은 값이 나오는지 견줍니다. 이미지의 ID(`sha256:...`)는 견주지 않습니다. Docker가 이미지를 두는 방식(저장소)이 다르면 같은 이미지도 ID가 다르게 나오기 때문입니다. Docker 29를 새로 깔면 새 저장소(containerd)를 쓰고, 그 전 버전에서 29로 올린 서버는 containerd를 따로 켜지 않으면 옛 저장소(`overlay2`)를 계속 씁니다.
+
+개발 PC에서 이미지 다섯(관리자 페이지 이미지를 더하기 전)을 담는 데 48초, 파일은 약 1.6GiB였습니다. 관리자 페이지와 Qdrant 이미지를 더한 일곱은 재지 않았습니다.
 
 ### 모델 폴더
 
@@ -600,7 +602,7 @@ sudo tar cf rag-engine-models.tar --numeric-owner models
 
 ### 싣는 기계에서
 
-묶음을 풉니다(2절). 옮겨 온 `.env`와 `tls/`의 두 파일, 이미지 파일 셋(`rag-engine-images.tar`, `.sha256`, `.ids`), `rag-engine-models.tar`를 그 폴더 안에 둡니다. 키 파일의 소유와 권한은 3-2대로 맞춥니다.
+묶음을 풉니다(2절). 옮겨 온 `.env`와 `tls/`의 두 파일, 이미지 파일 셋(`rag-engine-images.tar`, `.sha256`, `.layers`), `rag-engine-models.tar`를 그 폴더 안에 둡니다. 키 파일의 소유와 권한은 3-2대로 맞춥니다.
 
 모델 폴더는 root로 풀어야 소유(10001:10001)가 그대로 살아납니다.
 
@@ -608,15 +610,15 @@ sudo tar cf rag-engine-models.tar --numeric-owner models
 sudo tar xf rag-engine-models.tar --numeric-owner
 ```
 
-이미지를 싣고 ID를 견줍니다.
+이미지를 싣고 파일 층의 목록을 견줍니다.
 
 ```bash
 sha256sum -c rag-engine-images.tar.sha256
 docker load -i rag-engine-images.tar
-for image in $(cut -d' ' -f2 rag-engine-images.ids); do echo "$(docker image inspect --format '{{.Id}}' "$image") $image"; done | diff - rag-engine-images.ids && echo 같다
+for image in $(cut -d' ' -f2 rag-engine-images.layers); do echo "$(docker image inspect --format '{{json .RootFS.Layers}}' "$image" | sha256sum | cut -d' ' -f1) $image"; done | diff - rag-engine-images.layers && echo 같다
 ```
 
-마지막 줄이 `같다`를 찍어야 합니다. 다르면 받는 기계와 다른 이미지를 실은 것이므로 띄우지 마십시오.
+마지막 줄이 `같다`를 찍어야 합니다. 찍지 않으면 받는 기계와 다른 이미지를 실었거나 싣지 못한 이미지가 있는 것이므로 띄우지 마십시오.
 
 `compose.override.yaml`을 묶음 폴더에 만들어 로컬 이름을 쓰게 합니다. compose는 이 파일을 `compose.yaml` 위에 자동으로 얹습니다.
 
@@ -642,11 +644,13 @@ docker compose up -d --wait --wait-timeout 1800 --pull never
 
 리랭커를 켜는 설치는 `docker compose --profile reranker up -d --wait --wait-timeout 1800 --pull never`로 띄웁니다.
 
-### 개발 PC에서 어디까지 쳐 보았나
+### 어디까지 쳐 보았나
 
-개발 PC 한 대에서 위 순서를 쳤습니다. 받는 기계의 일(관리자 페이지 이미지를 더하기 전의 이미지 다섯을 담는 데 48초, 모델을 묶는 데 57초)을 한 뒤, 시험 설치를 볼륨째 내리고 이미지의 이름을 지웠습니다. 그리고 새 폴더에 묶음을 풀어 모델 풀기(45초), 체크섬 확인, 이미지 싣기, ID 견주기(`같다`가 찍혔습니다), `compose.override.yaml`, `--pull never`로 띄우기(74초)를 차례로 치고, 첫 토큰을 내어 문서를 넣고 MCP로 검색했습니다.
+개발 PC 한 대에서 위 순서를 쳤습니다. 받는 기계의 일(관리자 페이지 이미지를 더하기 전의 이미지 다섯을 담는 데 48초, 모델을 묶는 데 57초)을 한 뒤, 시험 설치를 볼륨째 내리고 이미지의 이름을 지웠습니다. 그리고 새 폴더에 묶음을 풀어 모델 풀기(45초), 체크섬 확인, 이미지 싣기, 이미지 견주기(그때는 값을 적는 줄과 견주는 줄이 이미지의 ID를 썼고 `같다`가 찍혔습니다), `compose.override.yaml`, `--pull never`로 띄우기(74초)를 차례로 치고, 첫 토큰을 내어 문서를 넣고 MCP로 검색했습니다.
 
-이 PC는 인터넷이 열려 있어서 `--pull never`로 받기를 막았을 뿐 바깥으로 나가는 길이 정말 없는 것은 아닙니다. 이 PC의 Docker는 이미지를 기본 저장소(`overlay2`)에 둡니다. 실은 이미지의 이름이 사라지는 현상(위 "왜 이름을 다시 붙이는가")은 이 저장소에서 본 것이고, Docker가 이미지 저장소로 containerd를 쓰는 설정에서도 같은지는 재지 않았습니다. 이름을 다시 붙이는 방식은 이름이 사라지든 남든 같은 로컬 이름으로 싣기 때문에 어느 쪽에서도 같은 명령이 듭니다. 리눅스의 파일 소유(`sudo tar`와 키 권한)와 Engine 28.3.3도 재지 않았습니다.
+이 PC는 인터넷이 열려 있어서 `--pull never`로 받기를 막았을 뿐 바깥으로 나가는 길이 정말 없는 것은 아닙니다. 그때 이 PC의 Docker는 이미지를 옛 저장소(`overlay2`)에 두었습니다. 리눅스의 파일 소유(`sudo tar`와 키 권한)는 재지 않았고, 위 순서 전체를 Engine 28.3.3에서 친 적은 없습니다.
+
+지금의 담기, 싣기, 견주기 명령은 개발 PC가 아닌 리눅스 컨테이너에서 이 제품의 이미지 일곱으로 따로 쳤습니다. 그 컨테이너의 Docker 29.10.2(containerd)에서 담아, 같은 컨테이너 안에 새로 띄운 빈 Docker 29.9.2(containerd)와 28.3.3(`overlay2`)에 실었더니 두 곳 모두 `같다`가 찍혔습니다. 실은 뒤에 서버 이미지의 이름을 파일 층이 다른 이미지에 붙이면 두 곳 모두 `같다`가 찍히지 않았습니다.
 
 ## 13. Docker Hub에서 받는 횟수 제한
 

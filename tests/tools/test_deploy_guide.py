@@ -44,6 +44,8 @@ WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
 WEB_DIAGNOSTICS = REPO / "web" / "apps" / "admin" / "format" / "diagnostics.ts"
 SERVER_DOCKERFILE = REPO / "deploy" / "images" / "Dockerfile"
 LICENSE = REPO / "LICENSE"
+# 라이선스 글에 있던 사실이 아닌 문장. 이미지에 함께 든 것 가운데 라이선스 글이 없는 것이 있다.
+UNTRUE_LICENSE_SENTENCE = "그 라이선스의 글은 그것과 함께 들어 있습니다."
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
 # 지키는 항목을 적는다.
@@ -99,7 +101,7 @@ REQUIRED: dict[str, str] = {
     "docker save": "인터넷이 막힌 곳의 반입",
     "docker load": "인터넷이 막힌 곳의 반입",
     "sha256sum": "인터넷이 막힌 곳의 반입의 해시 대조",
-    "docker image inspect": "대조할 해시가 이미지의 ID라는 것",
+    "docker image inspect": "옮긴 이미지를 파일 층의 목록으로 견주는 것",
     "compose.override.yaml": "반입한 이미지의 로컬 이름을 쓰게 하는 파일",
     "100회": "Docker Hub의 받는 횟수 제한(로그인하지 않은 때)",
     "200회": "Docker Hub의 받는 횟수 제한(무료 개인 계정)",
@@ -1337,6 +1339,37 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# 옮긴 이미지를 견주는 값. 이미지의 ID는 Docker가 이미지를 두는 방식이 다르면 같은 이미지에도
+# 다르게 보여, 파일 층의 목록을 해시 한 줄로 줄여 견준다.
+LAYERS_VALUE = (
+    "docker image inspect --format '{{json .RootFS.Layers}}' \"$image\" | sha256sum | cut -d' ' -f1"
+)
+LAYERS_FILE = "rag-engine-images.layers"
+
+
+def 옮긴_이미지_견주기_어긋남(files: 묶음_파일) -> list[str]:
+    """받는 기계가 값을 적는 명령과 싣는 기계가 견주는 명령이 같은 값을 읽지 않거나, 그 값이
+    파일 층의 목록이 아닌 곳."""
+    commands = 안내의_명령(files.guide)
+    line = f'echo "$({LAYERS_VALUE}) $image"'
+    written = f"for image in $IMAGES; do {line}; done > {LAYERS_FILE}"
+    compared = (
+        f"for image in $(cut -d' ' -f2 {LAYERS_FILE}); do {line}; done"
+        f" | diff - {LAYERS_FILE} && echo 같다"
+    )
+    problems: list[str] = []
+    if written not in commands:
+        problems.append(f"받는 기계가 파일 층의 목록을 적는 명령이 없다: {written}")
+    if compared not in commands:
+        problems.append(f"싣는 기계가 같은 값을 견주는 명령이 없다: {compared}")
+    problems.extend(
+        f"이미지의 ID를 읽는 명령이 남았다: {command}"
+        for command in commands
+        if "{{.Id}}" in command
+    )
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1358,6 +1391,7 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
     "진단 명령": 진단_명령_어긋남,
     "읽기 토큰 명령": 읽기_토큰_명령_어긋남,
+    "옮긴 이미지 견주기": 옮긴_이미지_견주기_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1758,6 +1792,34 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     ("읽기 토큰 명령", "guide", "</dev/null", ""),
     ("읽기 토큰 명령", "guide", "rag-engine create-reader-token", "rag-engine read-token"),
     ("읽기 토큰 명령", "guide", "$(docker compose exec -T", "<(docker compose exec -T"),
+    # 옮긴 이미지 견주기. 받는 기계의 값만, 싣는 기계의 값만, 두 쪽의 값을 함께 어긋낸다.
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "in $IMAGES; do echo \"$(docker image inspect --format '{{json .RootFS.Layers}}'",
+        "in $IMAGES; do echo \"$(docker image inspect --format '{{json .Config}}'",
+    ),
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "images.layers); do echo \"$(docker image inspect --format '{{json .RootFS.Layers}}'",
+        "images.layers); do echo \"$(docker image inspect --format '{{json .Config}}'",
+    ),
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "'{{json .RootFS.Layers}}' \"$image\" | sha256sum | cut -d' ' -f1",
+        "'{{.Id}}' \"$image\"",
+    ),
+    ("옮긴 이미지 견주기", "guide", "done > rag-engine-images.layers", "done > images.txt"),
+    ("옮긴 이미지 견주기", "guide", "diff - rag-engine-images.layers", "cat"),
+    (
+        # 두 명령은 그대로 두고 ID를 읽는 명령 한 줄만 더한다.
+        "옮긴 이미지 견주기",
+        "guide",
+        "docker load -i rag-engine-images.tar\n",
+        "docker load -i rag-engine-images.tar\ndocker image inspect --format '{{.Id}}' nginx\n",
+    ),
 )
 
 
@@ -1872,6 +1934,13 @@ def test_배포_파일_묶음에_안내와_두_폴더의_설명이_든다(tmp_pa
             assert member.read().decode("utf-8") == source.read_text(encoding="utf-8")
         assert f"{root}/models/embedding" not in names
         assert f"{root}/sources/regulations" not in names
+
+
+def test_라이선스_글_두_벌은_같고_사실이_아닌_문장이_없다() -> None:
+    text = LICENSE.read_text(encoding="utf-8")
+    assert (STANDALONE / "LICENSE").read_text(encoding="utf-8") == text
+    assert "저마다의 라이선스를 따릅니다." in text
+    assert UNTRUE_LICENSE_SENTENCE not in text
 
 
 def test_배포_파일_묶음의_맨_위에_저장소의_라이선스_파일이_그대로_든다(tmp_path: Path) -> None:
