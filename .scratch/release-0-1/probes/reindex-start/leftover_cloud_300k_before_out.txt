@@ -1,0 +1,11 @@
+-- 0. 환경 --
+  Docker 29.10.2 29.10.2
+  이미지 pgvector/pgvector:0.8.7-pg18-trixie sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
+  이미지 qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+  이미지 rag-engine-test/rag-engine-server:0.1.0-rc.1 sha256:741b8812e2cf43a91de6840f18608eafcb4a88e3ab07a916ab5b90461975b55e
+  저장소 커밋 6ade61f5b24e28e5349a3553094512514b3ba6bf, 스키마의 버전 0018
+  seed_10000: 문서와 색인 상태 (10000,)행, 사본이 남은 물러난 버전 하나
+  물러난 버전에 남긴 조각 300000개
+  문서 10000건, Qdrant 돈다, container: 전체 14.448초, 잠금을 쥔 작업 단위 2.857초, 넣은 작업 10000건
+  끝난 뒤 물러난 버전에 남은 조각 0개
+-- 치우기: 남은 컨테이너 없음 --

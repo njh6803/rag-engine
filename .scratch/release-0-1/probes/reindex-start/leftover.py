@@ -4,8 +4,9 @@
     uv run python .scratch/release-0-1/probes/reindex-start/leftover.py [--documents 10000]
     [--chunks-per-document 10] [--port 55610] [--image <서버 이미지>] [--out <출력 파일>]
 
-재색인 시작은 맨 먼저 그 지식베이스의 물러난 버전에 남은 정리를 하고, 그때 남은 조각을 요청 안에서
-모두 지운다. 남은 조각이 있는 때는 앞 재색인이 막 끝나 작업자가 아직 지우는 중이거나, 검색 저장소가
+재색인 시작은 맨 먼저 그 지식베이스의 물러난 버전에 남은 정리를 한다. 티켓 04 전의 코드는 그때 남은
+조각을 요청 안에서 모두 지웠고, 뒤의 코드는 치우는 시간에 한도를 두어 남긴다. 남은 조각이
+있는 때는 앞 재색인이 막 끝나 작업자가 아직 지우는 중이거나, 검색 저장소가
 답하지 않아 정리를 미뤄 둔 뒤다. 이 프로브는 작업자를 띄우지 않으므로 지우는 쪽은 재색인 시작
 하나뿐이다.
 
@@ -22,7 +23,16 @@ from pathlib import Path
 from typing import Final
 
 import psycopg
-from run import DIMENSIONS, HERE, Log, call_measure, docker, seed, start_containers
+from run import (
+    DIMENSIONS,
+    HERE,
+    Log,
+    call_measure,
+    docker,
+    log_environment,
+    seed,
+    start_containers,
+)
 
 LOCATION: Final = '{"page": null, "section": [], "block_kind": "paragraph", "block_range": [0, 0]}'
 
@@ -69,6 +79,7 @@ def main() -> int:
     base_url = f"postgresql://postgres:{arguments.password}@127.0.0.1:{arguments.port}"
     with arguments.out.open("w", encoding="utf-8", newline="\n") as handle:
         log = Log(handle)
+        log_environment(log, arguments.image)
         try:
             start_containers(name, arguments.port, arguments.password, arguments.api_key)
             database = seed(log, base_url, arguments.documents)

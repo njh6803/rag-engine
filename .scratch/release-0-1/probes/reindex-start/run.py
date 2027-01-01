@@ -327,22 +327,24 @@ def rounds(log: Log, arguments: argparse.Namespace, name: str, base_url: str) ->
                 set_qdrant(name, "running")
 
 
+def log_environment(log: Log, image: str) -> None:
+    log.line("-- 0. 환경 --")
+    log.line("  Docker " + docker("version", "--format", "{{.Client.Version}} {{.Server.Version}}"))
+    for name in (POSTGRES, QDRANT, image):
+        log.line(f"  이미지 {name} {docker('image', 'inspect', '--format', '{{.Id}}', name)}")
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=HERE, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    log.line(f"  저장소 커밋 {commit}, 스키마의 버전 {head_revision()}")
+
+
 def orchestrate(arguments: argparse.Namespace) -> None:
     name = f"rag-reindex-probe-{secrets.token_hex(4)}"
     arguments.password, arguments.api_key = secrets.token_hex(16), secrets.token_hex(16)
     base_url = f"postgresql://postgres:{arguments.password}@127.0.0.1:{arguments.port}"
     with arguments.out.open("w", encoding="utf-8", newline="\n") as handle:
         log = Log(handle)
-        log.line("-- 0. 환경 --")
-        log.line(
-            "  Docker " + docker("version", "--format", "{{.Client.Version}} {{.Server.Version}}")
-        )
-        for image in (POSTGRES, QDRANT, arguments.image):
-            log.line(f"  이미지 {image} {docker('image', 'inspect', '--format', '{{.Id}}', image)}")
-        commit = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=HERE, capture_output=True, text=True, check=True
-        ).stdout.strip()
-        log.line(f"  저장소 커밋 {commit}, 스키마의 버전 {head_revision()}")
+        log_environment(log, arguments.image)
         log.line("-- 1. 씨 뿌리기와 2. 재기 --")
         try:
             start_containers(name, arguments.port, arguments.password, arguments.api_key)
