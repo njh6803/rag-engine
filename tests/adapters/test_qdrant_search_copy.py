@@ -23,6 +23,7 @@ from tests.support.local_services import (
     Seen,
     answering,
     free_port,
+    keeping_alive,
     replying,
     serve,
     silent,
@@ -721,6 +722,67 @@ async def test_답이_조금씩_와도_정한_시간은_요청_전체에_건다(
         await copy.aclose()
 
     assert (caught.value.reason, caught.value.status) == (CopyFailureReason.UNREACHABLE, None)
+
+
+async def test_Qdrant가_연결을_닫을_만큼_쉰_뒤의_요청도_실패하지_않는다() -> None:
+    # Qdrant 1.20.0은 쉬는 연결을 설정값 5초 뒤에 닫고, 잰 값은 4.50~5.00초다
+    # (`.scratch/qdrant-search/probes/idle-connection-reuse/server_idle_close_out.txt`). 스텁은
+    # 4초를 넘게 쉰 연결의 요청을 끊어, 닫히는 소식이 늦게 닿는 순간을 늘 일어나게 한다. 4.5초를
+    # 쉬는 것은 httpx의 기본 간직 시간(5초)보다 짧아 그 값이면 연결을 다시 쓰기 때문이다.
+    answer = '{"result":{"collections":[]},"status":"ok"}'
+
+    def hangs_up(_number: int, idle: float) -> bool:
+        return idle >= 4.0
+
+    async with serve(keeping_alive(answer, hangs_up=hangs_up)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_idle")
+        try:
+            await copy.list_collections()
+            await asyncio.sleep(4.5)
+            await copy.list_collections()
+        finally:
+            await copy.aclose()
+
+    assert len(seen.requests) == 2
+
+
+async def test_닿지_못한_요청은_예외의_종류_이름만_로그에_남긴다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async with serve(keeping_alive("{}", hangs_up=lambda _number, _idle: True)) as (port, _):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", _SECRET_KEY, "rag_test_logged")
+        with pytest.raises(SearchCopyError):
+            await copy.check_access()
+        await copy.aclose()
+
+    (record,) = [record for record in caplog.records if record.name == "rag_engine.adapters.qdrant"]
+    assert record.getMessage() == "search_copy_request_failed"
+    assert record.__dict__["event_fields"] == {"error_type": "RemoteProtocolError"}
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
+
+
+async def test_같은_종류의_실패가_이어지면_한_번만_남기고_답을_받은_뒤에는_다시_남긴다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # 작업자는 Qdrant에 닿을 때까지 5초마다 다시 묻는다. 셋째 요청만 답하고 나머지는 끊는다.
+    answer = '{"result":{"collections":[]},"status":"ok"}'
+    async with serve(keeping_alive(answer, hangs_up=lambda number, _idle: number != 3)) as (
+        port,
+        seen,
+    ):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_repeated")
+        for _ in range(2):
+            with pytest.raises(SearchCopyError):
+                await copy.list_collections()
+        await copy.list_collections()
+        with pytest.raises(SearchCopyError):
+            await copy.list_collections()
+        await copy.aclose()
+
+    assert len(seen.requests) == 4
+    logged = [record for record in caplog.records if record.name == "rag_engine.adapters.qdrant"]
+    assert [record.getMessage() for record in logged] == ["search_copy_request_failed"] * 2
 
 
 _SECRET_KEY = "SECRET-API-KEY-SENTINEL"

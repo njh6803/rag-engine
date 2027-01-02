@@ -9,7 +9,8 @@ UUID의 32자리를 이은 것이다. 점의 식별자는 조각 UUID이고 벡�
 
 **실패는 까닭과 HTTP 상태 번호만 싣는다.** Qdrant의 오류 글에는 요청에 실은 값이 되돌아올 수 있어
 읽어 가르기만 하고 옮기지 않는다. httpx와 pydantic의 예외도 잇지 않는다(원인 사슬에 주소와 본문이
-실린다). 요청마다 남는 httpx의 로그 줄은 버린다.
+실린다). 요청마다 남는 httpx의 로그 줄은 버린다. 답을 받지 못한 실패는 예외의 종류 이름만 로그
+한 줄에 남기고, 같은 종류가 이어지면 되풀이하지 않는다.
 
 **프록시와 다른 주소.** 환경 변수의 프록시를 따르지 않는다. 따르면 비밀 키와 질의의 벡터가 프록시로
 나간다. 인증서는 `SSL_CERT_FILE`, `SSL_CERT_DIR`을 읽는다. 다른 주소로 가라는 답(3xx)도 따르지
@@ -19,6 +20,7 @@ UUID의 32자리를 이은 것이다. 점의 식별자는 조각 UUID이고 벡�
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import zlib
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
@@ -29,6 +31,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from rag_engine.adapters.log_format import log_event
 from rag_engine.adapters.request_log import without_request_log
 from rag_engine.adapters.service_reach import SocketServiceReach
 from rag_engine.domain.diag_checks import reportable_host
@@ -43,6 +46,8 @@ from rag_engine.domain.search_copy import (
     CopyStoreProbe,
 )
 from rag_engine.domain.service_reach import UnreachableReason
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 _DENSE: Final = "dense"
 _WORDS: Final = "words"
@@ -64,6 +69,16 @@ _CONNECT_SECONDS: Final = 2.0
 _WRITE_SECONDS: Final = 60.0
 _DELETE_COLLECTION_SECONDS: Final = 5.0
 _PROBE_SECONDS: Final = 1.0
+
+# Qdrant 1.20.0은 쉬는 HTTP 연결을 설정값 5초(`http_keep_alive_timeout_sec`의 기본값이고 설치
+# 구성은 바꾸지 않는다) 뒤에 닫는다. 잰 값은 4.50~5.00초다
+# (`.scratch/qdrant-search/probes/idle-connection-reuse/server_idle_close_out.txt`). httpx의 기본
+# 간직 시간도 5초라, 앞 요청 뒤 5초 안팎에 온 요청이 닫히는 중인 연결을 타고 나가 실패했다. 서버나
+# 중계가 쉬는 연결을 닫는 시간보다 충분히 짧게 간직해야 그 연결을 다시 쓰지 않는다.
+_KEEPALIVE_SECONDS: Final = 2.0
+# `httpx.Limits`를 직접 만들면 적지 않은 상한이 무제한이 된다. httpx 클라이언트의 기본값을 적는다.
+_MAX_CONNECTIONS: Final = 100
+_MAX_IDLE_CONNECTIONS: Final = 20
 
 # 반영을 마친 뒤에 답하라고 Qdrant에 알린다.
 _WAIT: Final = {"wait": "true"}
@@ -164,7 +179,13 @@ class QdrantSearchCopy:
             # 읽는다.
             verify=httpx.create_ssl_context(),
             follow_redirects=False,
+            limits=httpx.Limits(
+                max_connections=_MAX_CONNECTIONS,
+                max_keepalive_connections=_MAX_IDLE_CONNECTIONS,
+                keepalive_expiry=_KEEPALIVE_SECONDS,
+            ),
         )
+        self._logged_failure: str | None = None
         self._prefix = collection_prefix(database_name)
         self._scroll_page_size = scroll_page_size
 
@@ -361,6 +382,7 @@ class QdrantSearchCopy:
         response: httpx.Response | None = None
         reason = CopyFailureReason.UNREACHABLE
         timed_out = False
+        error_type = ""
         with without_request_log():
             try:
                 # httpx의 시간 제한은 읽기 한 번처럼 단계마다 걸린다. 답이 조금씩 오면 끝나지
@@ -376,16 +398,31 @@ class QdrantSearchCopy:
                             limit_seconds, connect=min(_CONNECT_SECONDS, limit_seconds)
                         ),
                     )
-            except (TimeoutError, httpx.TimeoutException):
+            except (TimeoutError, httpx.TimeoutException) as error:
                 timed_out = True
-            except httpx.TransportError:
-                pass
-            except httpx.HTTPError:
+                error_type = type(error).__name__
+            except httpx.TransportError as error:
+                error_type = type(error).__name__
+            except httpx.HTTPError as error:
                 reason = CopyFailureReason.REJECTED
+                error_type = type(error).__name__
         # `except` 밖에서 올려 httpx의 예외가 원인 사슬에 남지 않게 한다.
         if response is None:
+            self._log_failure(error_type)
             raise SearchCopyError(reason, timed_out=timed_out)
+        self._logged_failure = None
         return response
+
+    def _log_failure(self, error_type: str) -> None:
+        """답을 받지 못한 실패를 예외의 종류 이름으로만 남긴다. 글에는 주소와 값이 실릴 수 있어
+        싣지 않는다(원칙 V). 같은 종류가 이어지면 한 번만 남기고 답을 받으면 다시 남긴다.
+        작업자가 Qdrant에 닿을 때까지 5초마다 다시 물어, 멈춘 동안 같은 줄이 쌓이기 때문이다."""
+        if error_type == self._logged_failure:
+            return
+        self._logged_failure = error_type
+        log_event(
+            _LOGGER, "search_copy_request_failed", level=logging.WARNING, error_type=error_type
+        )
 
 
 def _ensure_success(response: httpx.Response) -> None:
