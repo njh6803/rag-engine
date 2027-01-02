@@ -1,0 +1,117 @@
+cd ~/rag-engine-0.1.0-rc.7
+# 안내대로 터미널에서 치고 y 를 답하는 것을 가상 터미널(script)로 흉내 낸다.
+(sleep 15; printf 'y\n'; sleep 60) | script -qec "docker compose run --rm --no-deps server rag-engine backup restore $(cat ~/secrets/backup-name)" /dev/null
+[+] run 0/1
+ ⠋ Container rag-engine-server-run-a914e9891f48 Creating                    0.0s
+[+] run 1/1
+ ✔ Container rag-engine-server-run-a914e9891f48 Created                     0.1s
+덮어쓸 것:
+  데이터베이스 rag: 이 서버와 다른 모양(0018)
+  파일 저장소: 원본 3개
+되돌릴 백업:
+  이름: rag-engine-20270102T151653Z-command.backup
+  만든 릴리스: 0.1.0-rc.7
+  만든 때: 2027-01-02 15:16:53 UTC
+  모양 번호: 0016
+  원본: 3개
+이 백업으로 덮어쓸까요? 계속하려면 y를 입력하세요: y
+복원하는 중입니다. 데이터베이스를 바꾼 뒤 원본을 채웁니다
+{"time": "2027-01-02T15:19:01.790Z", "level": "info", "logger": "rag_engine.adapters.restore_command", "event": "restore_started", "request_id": null, "duration_ms": null, "backup": "rag-engine-20270102T151653Z-command.backup"}
+NOTICE:  drop cascades to 35 other objects
+DETAIL:  drop cascades to table alembic_version
+drop cascades to extension vector
+drop cascades to table sources
+drop cascades to table groups
+drop cascades to table knowledge_bases
+drop cascades to table knowledge_base_groups
+drop cascades to table index_versions
+drop cascades to table documents
+drop cascades to table document_contents
+drop cascades to table document_index_states
+drop cascades to table chunks
+drop cascades to table archived_chunks
+drop cascades to table jobs
+drop cascades to table tokens
+drop cascades to table sync_records
+drop cascades to table operator_accounts
+drop cascades to table login_sessions
+drop cascades to table refresh_tokens
+drop cascades to table password_links
+drop cascades to table signing_keys
+drop cascades to table login_events
+drop cascades to table search_timings
+drop cascades to table backup_schedules
+drop cascades to table eval_sets
+drop cascades to table eval_queries
+drop cascades to table eval_evidence
+drop cascades to table eval_schedules
+drop cascades to table eval_runs
+drop cascades to table eval_run_queries
+drop cascades to table eval_run_hits
+drop cascades to table eval_rerank_scores
+drop cascades to table eval_judgments
+drop cascades to table reindex_misses
+drop cascades to table search_copies
+drop cascades to table search_copy_marks
+{"time": "2027-01-02T15:19:01.944Z", "level": "info", "logger": "rag_engine.adapters.restore_command", "event": "restore_finished", "request_id": null, "duration_ms": 153.989, "backup": "rag-engine-20270102T151653Z-command.backup", "blob_count": 3, "blob_bytes": 261928}
+복원했습니다: rag-engine-20270102T151653Z-command.backup (원본 3개)
+확인할 것:
+1. 복원이 일시 중지한 원천이 없습니다.
+2. 복원이 꺼 둔 백업 예약이 없습니다.
+3. 밀어 넣는 원천에서 백업한 뒤에 지운 문서는 되살아납니다. 지울 문서는 다시 지우세요.
+4. 백업한 뒤에 막은 계정과 회수한 인증 토큰은 되살아납니다. 다시 막거나 회수하세요. 백업한 뒤에 발급한 인증 토큰은 사라졌습니다. 다시 발급해 그 토큰을 쓰던 프로그램에 적으세요. 읽기 토큰은 서버를 띄운 뒤 `docker compose exec -T server rag-engine create-reader-token <이름> --replace`로 다시 만듭니다. 지식베이스 범위나 만료를 정했던 토큰은 이 명령 대신 관리자 페이지에서 다시 발급하세요.
+5. 백업이 새었다고 보면 서버를 띄운 뒤 서명 키를 바꾸세요: `docker compose exec server rag-engine rotate-signing-key`
+time docker compose up -d --wait --wait-timeout 1800 --remove-orphans </dev/null
+ Container rag-engine-qdrant-1 Running
+ Container rag-engine-proxy-1 Running
+ Container rag-engine-postgres-1 Running
+ Container rag-engine-embedding-1 Running
+ Container rag-engine-migrate-1 Recreate
+ Container rag-engine-admin-1 Recreate
+ Container rag-engine-migrate-1 Recreated
+ Container rag-engine-server-1 Recreate
+ Container rag-engine-worker-1 Recreate
+ Container rag-engine-admin-1 Recreated
+ Container rag-engine-worker-1 Recreated
+ Container rag-engine-server-1 Recreated
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+
+real	0m8.672s
+user	0m0.104s
+sys	0m0.029s
+docker compose exec proxy nginx -s reload -c /etc/rag-engine/proxy/nginx.conf </dev/null
+2027/01/02 15:20:10 [notice] 148#148: signal process started
+sleep 5
+curl -sS -o /dev/null -w '%{http_code}\n' --cacert tls/fullchain.pem https://rag.example.com/health
+200

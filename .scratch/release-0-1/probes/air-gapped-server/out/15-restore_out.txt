@@ -1,0 +1,25 @@
+cd ~/rag-engine-0.1.0-rc.7
+docker compose stop server worker admin </dev/null
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-worker-1 Stopped
+cp compose.yaml.old compose.yaml
+find proxy -mindepth 1 -delete
+cp -r proxy.old/. proxy/
+sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=0.1.0-rc.7/' .env
+echo y | docker compose run --rm --no-deps -T server rag-engine backup restore "$(cat ~/secrets/backup-name)"
+ Container rag-engine-server-run-ad9b05c845ba Creating
+ Container rag-engine-server-run-ad9b05c845ba Created
+덮어쓸 것:
+  데이터베이스 rag: 이 서버와 다른 모양(0018)
+  파일 저장소: 원본 3개
+되돌릴 백업:
+  이름: rag-engine-20270102T151653Z-command.backup
+  만든 릴리스: 0.1.0-rc.7
+  만든 때: 2027-01-02 15:16:53 UTC
+  모양 번호: 0016
+  원본: 3개
+표준 입력이 터미널이 아니라서 확인을 물을 수 없습니다. 스크립트에서 부를 때는 `--yes`를 주세요

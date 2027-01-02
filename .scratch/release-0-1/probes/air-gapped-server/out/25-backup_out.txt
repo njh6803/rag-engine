@@ -1,0 +1,127 @@
+== 원본이 data 볼륨에 담기도록 수집 API 로 세 형식을 다시 올린다
+{"action":"restored","document_id":"01a2d708-9b68-7930-900b-be88962b4e7a","job_id":null}
+{"action":"restored","document_id":"01a2d708-9b9d-7ff0-a968-4e94167d0753","job_id":null}
+{"action":"restored","document_id":"01a2d708-9bb2-7089-a179-91fa16eb1cdf","job_id":null}
+   samples 최저임금법시행령.pdf indexed
+   samples 최저임금법.hwpx indexed
+   samples 도서대출규정-견본.docx deleted
+   default check/최저임금법시행령.pdf indexed
+   default check/최저임금법.hwpx indexed
+   default check/도서대출규정-견본.docx indexed
+== 백업을 만든다
+rag-engine-20270102T153830Z-command.backup
+-- 볼륨 안의 주인과 모드
+total 656
+-rw------- 1 10001 10001 671592 Jan  2 15:38 rag-engine-20270102T153830Z-command.backup
+== 꺼내기 (안내 16절)
+ rag-engine-server-1 Copying rag-engine-server-1:/backups/rag-engine-20270102T153830Z-command.backup to ./
+ rag-engine-server-1 Copied rag-engine-server-1:/backups/rag-engine-20270102T153830Z-command.backup to ./
+-rw------- 1 1000 1000 671592 Jan  2 15:38 rag-engine-20270102T153830Z-command.backup
+== 서버 안의 것을 지운다
+ Container rag-engine-server-run-9f84fc050384 Creating
+ Container rag-engine-server-run-9f84fc050384 Created
+지웠습니다: rag-engine-20270102T153830Z-command.backup
+total 0
+== 넣기 (안내 16절)
+ Container rag-engine-server-run-7ec6fa3a1bf2 Creating
+ Container rag-engine-server-run-7ec6fa3a1bf2 Created
+total 656
+-rw------- 1 10001 10001 671592 Jan  2 15:38 rag-engine-20270102T153830Z-command.backup
+de5d19285baf8c8c8885f217088c92e7aab84248e591eb734a3f766228325622  /backups/rag-engine-20270102T153830Z-command.backup
+de5d19285baf8c8c8885f217088c92e7aab84248e591eb734a3f766228325622  rag-engine-20270102T153830Z-command.backup
+== 백업 뒤에 문서 하나를 지운다(복원하면 돌아와야 한다)
+
+   samples 최저임금법시행령.pdf indexed
+   samples 최저임금법.hwpx indexed
+   samples 도서대출규정-견본.docx deleted
+   default check/최저임금법시행령.pdf indexed
+   default check/최저임금법.hwpx deleted
+   default check/도서대출규정-견본.docx indexed
+== 복원 (안내 16절 '같은 서버에 복원하는 차례'). 터미널의 y 답을 가상 터미널로 흉내 낸다
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-worker-1 Stopped
+[+] run 0/1
+[+] run 1/1
+덮어쓸 것:
+  데이터베이스 rag: 문서 4개
+  파일 저장소: 원본 3개
+되돌릴 백업:
+  이름: rag-engine-20270102T153830Z-command.backup
+  만든 릴리스: 0.1.0-rc.8
+  만든 때: 2027-01-02 15:38:30 UTC
+  모양 번호: 0018
+  원본: 3개
+이 백업으로 덮어쓸까요? 계속하려면 y를 입력하세요: y
+복원하는 중입니다. 데이터베이스를 바꾼 뒤 원본을 채웁니다
+복원했습니다: rag-engine-20270102T153830Z-command.backup (원본 3개)
+확인할 것:
+1. 복원이 일시 중지한 원천이 없습니다.
+2. 복원이 꺼 둔 백업 예약이 없습니다.
+3. 밀어 넣는 원천에서 백업한 뒤에 지운 문서는 되살아납니다. 지울 문서는 다시 지우세요.
+4. 백업한 뒤에 막은 계정과 회수한 인증 토큰은 되살아납니다. 다시 막거나 회수하세요. 백업한 뒤에 발급한 인증 토큰은 사라졌습니다. 다시 발급해 그 토큰을 쓰던 프로그램에 적으세요. 읽기 토큰은 서버를 띄운 뒤 `docker compose exec -T server rag-engine create-reader-token <이름> --replace`로 다시 만듭니다. 지식베이스 범위나 만료를 정했던 토큰은 이 명령 대신 관리자 페이지에서 다시 발급하세요.
+5. 백업이 새었다고 보면 서버를 띄운 뒤 서명 키를 바꾸세요: `docker compose exec server rag-engine rotate-signing-key`
+6. 검색 사본을 다시 채우는 동안에는 검색이 되지 않습니다. 작업자가 뜨면 저절로 채우고, 진행은 대시보드에서 봅니다.
+ Container rag-engine-proxy-1 Running
+ Container rag-engine-qdrant-1 Running
+ Container rag-engine-postgres-1 Running
+ Container rag-engine-embedding-1 Running
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-server-1 Healthy
+== 복원 뒤 문서와 검색
+   samples 최저임금법시행령.pdf indexed
+   samples 최저임금법.hwpx indexed
+   samples 도서대출규정-견본.docx deleted
+   default check/최저임금법시행령.pdf indexed
+   default check/최저임금법.hwpx indexed
+   default check/도서대출규정-견본.docx indexed
+attempts=1
+질의: 최저임금위원회의 위원은 어떻게 구성하는가
+  지식베이스: default, 결과 2건
+    default check/최저임금법.hwpx
+    samples 최저임금법.hwpx
+질의: 최저임금의 적용을 받지 않는 사람
+  지식베이스: default, 결과 2건
+    default check/최저임금법.hwpx
+    samples 최저임금법.hwpx
+질의: 자료실 도서는 며칠 동안 빌릴 수 있는가
+  지식베이스: default, 결과 2건
+    default check/도서대출규정-견본.docx
+    default check/도서대출규정-견본.docx
+질의: 주 단위로 정해진 임금을 시간급 최저임금액과 비교하려고 환산하는 방법
+  지식베이스: default, 결과 2건
+    samples 최저임금법.hwpx
+    default check/최저임금법.hwpx

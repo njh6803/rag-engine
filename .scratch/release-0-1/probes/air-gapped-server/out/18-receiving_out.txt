@@ -1,0 +1,230 @@
+cd ~/rag-engine-0.1.0-rc.7
+docker compose down -v --remove-orphans </dev/null
+ Container rag-engine-proxy-1 Stopping
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-admin-1 Removing
+ Container rag-engine-admin-1 Removed
+ Container rag-engine-proxy-1 Stopped
+ Container rag-engine-proxy-1 Removing
+ Container rag-engine-proxy-1 Removed
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-server-1 Removing
+ Container rag-engine-server-1 Removed
+ Container rag-engine-worker-1 Stopped
+ Container rag-engine-worker-1 Removing
+ Container rag-engine-worker-1 Removed
+ Container rag-engine-migrate-1 Stopping
+ Container rag-engine-embedding-1 Stopping
+ Container rag-engine-qdrant-1 Stopping
+ Container rag-engine-migrate-1 Stopped
+ Container rag-engine-migrate-1 Removing
+ Container rag-engine-migrate-1 Removed
+ Container rag-engine-postgres-1 Stopping
+ Container rag-engine-qdrant-1 Stopped
+ Container rag-engine-qdrant-1 Removing
+ Container rag-engine-qdrant-1 Removed
+ Container rag-engine-postgres-1 Stopped
+ Container rag-engine-postgres-1 Removing
+ Container rag-engine-postgres-1 Removed
+ Container rag-engine-embedding-1 Stopped
+ Container rag-engine-embedding-1 Removing
+ Container rag-engine-embedding-1 Removed
+ Volume rag-engine_backups Removing
+ Volume rag-engine_data Removing
+ Volume rag-engine_postgres Removing
+ Volume rag-engine_diag Removing
+ Volume rag-engine_qdrant Removing
+ Network rag-engine_default Removing
+ Volume rag-engine_backups Removed
+ Volume rag-engine_data Removed
+ Volume rag-engine_diag Removed
+ Volume rag-engine_postgres Removed
+ Volume rag-engine_qdrant Removed
+ Network rag-engine_default Removed
+cd ~
+sudo rm -rf ~/rag-engine-0.1.0-rc.7 ~/rag-engine-0.1.0-rc.8
+# 받는 기계: 묶음을 풀고 3-1, 3-2, 3-3, 4 를 한 뒤 12 절을 밟는다
+tar xzf ~/dl/rag-engine-0.1.0-rc.8.tar.gz
+cd ~/rag-engine-0.1.0-rc.8
+cp .env.example .env
+chmod 600 .env
+sed -i 's/^RAG_ALLOWED_HOSTS=.*/RAG_ALLOWED_HOSTS=rag.example.com/' .env
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+sed -i "s/^QDRANT_API_KEY=.*/QDRANT_API_KEY=$(openssl rand -hex 32)/" .env
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -keyout tls/privkey.pem -out tls/fullchain.pem \
+  -subj "/CN=rag.example.com" \
+  -addext "subjectAltName=DNS:rag.example.com,DNS:localhost,IP:127.0.0.1" 2>/dev/null
+sudo chown root:101 tls/privkey.pem
+sudo chmod 640 tls/privkey.pem
+mkdir -p models/embedding
+sudo chown -R 10001:10001 models
+time docker compose up -d --wait --wait-timeout 1800 --quiet-pull </dev/null
+ Volume rag-engine_diag Creating
+ Volume rag-engine_postgres Creating
+ Volume rag-engine_data Creating
+ Network rag-engine_default Creating
+ Volume rag-engine_qdrant Creating
+ Volume rag-engine_backups Creating
+ Volume rag-engine_diag Created
+ Volume rag-engine_data Created
+ Volume rag-engine_backups Created
+ Volume rag-engine_qdrant Created
+ Volume rag-engine_postgres Created
+ Network rag-engine_default Created
+ Container rag-engine-postgres-1 Creating
+ Container rag-engine-qdrant-1 Creating
+ Container rag-engine-embedding-1 Creating
+ Container rag-engine-admin-1 Creating
+ Container rag-engine-embedding-1 Created
+ Container rag-engine-qdrant-1 Created
+ Container rag-engine-postgres-1 Created
+ Container rag-engine-migrate-1 Creating
+ Container rag-engine-admin-1 Created
+ Container rag-engine-migrate-1 Created
+ Container rag-engine-server-1 Creating
+ Container rag-engine-worker-1 Creating
+ Container rag-engine-server-1 Created
+ Container rag-engine-proxy-1 Creating
+ Container rag-engine-worker-1 Created
+ Container rag-engine-proxy-1 Created
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-qdrant-1 Starting
+ Container rag-engine-postgres-1 Starting
+ Container rag-engine-embedding-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-postgres-1 Started
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-qdrant-1 Started
+ Container rag-engine-embedding-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Starting
+ Container rag-engine-proxy-1 Started
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+
+real	1m42.422s
+user	0m0.241s
+sys	0m0.048s
+# 12. 받고 담기
+time docker compose --profile reranker pull --quiet </dev/null
+ Image qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d Pulling
+ Image njh6803/rag-engine-server:0.1.0-rc.8 Pulling
+ Image njh6803/rag-engine-admin:0.1.0-rc.8 Pulling
+ Image njh6803/rag-engine-worker:0.1.0-rc.8 Pulling
+ Image ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d Pulling
+ Image pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 Pulling
+ Image nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 Pulling
+ Image ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d Pulled
+ Image njh6803/rag-engine-server:0.1.0-rc.8 Pulled
+ Image nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 Pulled
+ Image njh6803/rag-engine-worker:0.1.0-rc.8 Pulled
+ Image qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d Pulled
+ Image njh6803/rag-engine-admin:0.1.0-rc.8 Pulled
+ Image pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 Pulled
+
+real	0m2.148s
+user	0m0.080s
+sys	0m0.023s
+docker tag nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 rag-engine-offline/nginx:583b7f2fce1c
+docker tag pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 rag-engine-offline/pgvector:5895949dfcdf
+docker tag ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d rag-engine-offline/tei:2538ea1c9640
+docker tag qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d rag-engine-offline/qdrant:8c215051dc7b
+IMAGES="rag-engine-offline/nginx:583b7f2fce1c rag-engine-offline/pgvector:5895949dfcdf rag-engine-offline/tei:2538ea1c9640 rag-engine-offline/qdrant:8c215051dc7b $(docker compose -f compose.yaml config --images </dev/null | grep -v @sha256: | sort -u)"
+echo $IMAGES
+rag-engine-offline/nginx:583b7f2fce1c rag-engine-offline/pgvector:5895949dfcdf rag-engine-offline/tei:2538ea1c9640 rag-engine-offline/qdrant:8c215051dc7b njh6803/rag-engine-admin:0.1.0-rc.8 njh6803/rag-engine-server:0.1.0-rc.8 njh6803/rag-engine-worker:0.1.0-rc.8
+echo $IMAGES | wc -w
+7
+time docker save -o rag-engine-images.tar $IMAGES </dev/null
+
+real	0m21.791s
+user	0m0.497s
+sys	0m1.567s
+sha256sum rag-engine-images.tar > rag-engine-images.tar.sha256
+for image in $IMAGES; do echo "$(docker image inspect --format '{{json .RootFS.Layers}}' "$image" </dev/null | sha256sum | cut -d' ' -f1) $image"; done > rag-engine-images.layers
+cat rag-engine-images.layers
+183783ea9dd667ae35edefca57ba6e7b83cbf1b022c70d9478266e89075c98f6 rag-engine-offline/nginx:583b7f2fce1c
+b99c7b30e0ba3b2fa061607b3cc875243ba261a75a9f14fe9b387de1d40eb04c rag-engine-offline/pgvector:5895949dfcdf
+e5db0afd62b7a117a88d24db73f102d756e5f498fd54a635d472dc3c81592c0a rag-engine-offline/tei:2538ea1c9640
+fa35a0b3c01072a87c29aad0d877aa22d43895bd162dccc9b3169c506691fdbf rag-engine-offline/qdrant:8c215051dc7b
+24adfb86edb94a168313b10a96765d9c979a7be667ef06c11523afcc54939b10 njh6803/rag-engine-admin:0.1.0-rc.8
+1b474fa98213f912f9b37eda3d693ddcbc445ef45db072b492c80af9ae95e369 njh6803/rag-engine-server:0.1.0-rc.8
+1b474fa98213f912f9b37eda3d693ddcbc445ef45db072b492c80af9ae95e369 njh6803/rag-engine-worker:0.1.0-rc.8
+du -sh models
+2.2G	models
+sudo du -sh models
+2.2G	models
+time sudo tar cf rag-engine-models.tar --numeric-owner models
+
+real	0m0.991s
+user	0m0.029s
+sys	0m0.961s
+ls -l rag-engine-images.tar* rag-engine-images.layers rag-engine-models.tar
+-rw-rw-r-- 1 <사용자> <사용자>        719 Jan  2 15:23 rag-engine-images.layers
+-rw------- 1 <사용자> <사용자> 1206392320 Jan  2 15:23 rag-engine-images.tar
+-rw-rw-r-- 1 <사용자> <사용자>         88 Jan  2 15:23 rag-engine-images.tar.sha256
+-rw-r--r-- 1 root   root   2284687360 Jan  2 15:23 rag-engine-models.tar
+sudo ls -ln models models/embedding
+models:
+total 8
+-rw-r--r-- 1 10001 10001 2131 Jan  1  1970 README.txt
+drwxrwxr-x 3 10001 10001 4096 Jan  2 15:21 embedding
+
+models/embedding:
+total 4
+drwxr-xr-x 5 10001 10001 4096 Jan  2 15:21 models--BAAI--bge-m3
+# 옮길 것을 한 폴더에 모은다
+mkdir -p ~/transfer/tls
+mv rag-engine-images.tar rag-engine-images.tar.sha256 rag-engine-images.layers ~/transfer/
+sudo mv rag-engine-models.tar ~/transfer/
+cp .env ~/transfer/env
+sudo cp -p tls/fullchain.pem tls/privkey.pem ~/transfer/tls/
+cp ~/dl/rag-engine-0.1.0-rc.8.tar.gz ~/transfer/
+sudo ls -ln ~/transfer ~/transfer/tls
+/home/<사용자>/transfer:
+total 3409348
+drwxrwxr-x 2 1000 1000       4096 Jan  2 15:21 docker-min
+-rw------- 1 1000 1000       6550 Jan  2 15:23 env
+-rw-rw-r-- 1 1000 1000      57608 Jan  2 15:23 rag-engine-0.1.0-rc.8.tar.gz
+-rw-rw-r-- 1 1000 1000        719 Jan  2 15:23 rag-engine-images.layers
+-rw------- 1 1000 1000 1206392320 Jan  2 15:23 rag-engine-images.tar
+-rw-rw-r-- 1 1000 1000         88 Jan  2 15:23 rag-engine-images.tar.sha256
+-rw-r--r-- 1    0    0 2284687360 Jan  2 15:23 rag-engine-models.tar
+drwxrwxr-x 2 1000 1000       4096 Jan  2 15:23 tls
+
+/home/<사용자>/transfer/tls:
+total 8
+-rw-rw-r-- 1 1000 1000 1192 Jan  2 15:21 fullchain.pem
+-rw-r----- 1    0  101 1704 Jan  2 15:21 privkey.pem
+df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        96G   16G   81G  16% /

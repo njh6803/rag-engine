@@ -1,0 +1,17 @@
+0
+보낸 파일: 102MiB / 400MiB, 보내는 중에 답을 읽었다: True
+HTTP/1.1 413 Request Entity Too Large
+{"type":"about:blank","title":"업로드가 너무 크다","status":413,"code":"upload_too_large","request_id":"01a2d70b-d3d8-7daa-8baf-d79198d7c5e7","detail":"업로드가 크기 상한을 넘었다"}
+probe exit=0
+== too-large 라는 이름의 문서 수
+0
+== 디스크
+4.1G	/var/lib/containerd
+3.5G	/var/lib/docker
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          7         7         4.328GB   0B (0%)
+Containers      8         7         90.11kB   4.096kB (4%)
+Local Volumes   5         5         619MB     0B (0%)
+Build Cache     0         0         0B        0B
+1.2G	rag-engine-images.tar
+2.2G	rag-engine-models.tar

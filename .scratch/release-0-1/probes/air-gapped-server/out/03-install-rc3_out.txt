@@ -1,0 +1,107 @@
+# DNS 가 없어 서버 이름을 서버의 hosts 파일에 적는다.
+grep -q 'rag.example.com' /etc/hosts || echo '127.0.0.1 rag.example.com' | sudo tee -a /etc/hosts
+127.0.0.1 rag.example.com
+cd ~/rag-engine-0.1.0-rc.3
+# 3-1
+cp .env.example .env
+chmod 600 .env
+sed -i 's/^RAG_ALLOWED_HOSTS=.*/RAG_ALLOWED_HOSTS=rag.example.com/' .env
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
+# 3-2
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
+  -keyout tls/privkey.pem -out tls/fullchain.pem \
+  -subj "/CN=rag.example.com" \
+  -addext "subjectAltName=DNS:rag.example.com,DNS:localhost,IP:127.0.0.1" 2>/dev/null
+sudo chown root:101 tls/privkey.pem
+sudo chmod 640 tls/privkey.pem
+# 3-3
+mkdir -p models/embedding
+sudo chown -R 10001:10001 models
+# 4
+time docker compose up -d --wait --wait-timeout 1800 --quiet-pull </dev/null
+ Image ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d Pulling
+ Image njh6803/rag-engine-admin:0.1.0-rc.3 Pulling
+ Image njh6803/rag-engine-server:0.1.0-rc.3 Pulling
+ Image nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 Pulling
+ Image pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 Pulling
+ Image njh6803/rag-engine-worker:0.1.0-rc.3 Pulling
+ Image njh6803/rag-engine-server:0.1.0-rc.3 Pulling
+ Image ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d Pulled
+ Image nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311 Pulled
+ Image pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2 Pulled
+ Image njh6803/rag-engine-server:0.1.0-rc.3 Pulled
+ Image njh6803/rag-engine-server:0.1.0-rc.3 Pulled
+ Image njh6803/rag-engine-worker:0.1.0-rc.3 Pulled
+ Image njh6803/rag-engine-admin:0.1.0-rc.3 Pulled
+ Network rag-engine_default Creating
+ Volume rag-engine_data Creating
+ Volume rag-engine_postgres Creating
+ Volume rag-engine_postgres Created
+ Volume rag-engine_data Created
+ Network rag-engine_default Created
+ Container rag-engine-admin-1 Creating
+ Container rag-engine-postgres-1 Creating
+ Container rag-engine-embedding-1 Creating
+ Container rag-engine-postgres-1 Created
+ Container rag-engine-migrate-1 Creating
+ Container rag-engine-embedding-1 Created
+ Container rag-engine-admin-1 Created
+ Container rag-engine-migrate-1 Created
+ Container rag-engine-server-1 Creating
+ Container rag-engine-worker-1 Creating
+ Container rag-engine-worker-1 Created
+ Container rag-engine-server-1 Created
+ Container rag-engine-proxy-1 Creating
+ Container rag-engine-proxy-1 Created
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-postgres-1 Starting
+ Container rag-engine-embedding-1 Starting
+ Container rag-engine-postgres-1 Started
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-embedding-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Starting
+ Container rag-engine-proxy-1 Started
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-worker-1 Healthy
+
+real	2m38.339s
+user	0m0.290s
+sys	0m0.066s
+docker compose ps </dev/null
+NAME                     IMAGE                                                                                                                             COMMAND                  SERVICE     CREATED              STATUS                        PORTS
+rag-engine-admin-1       njh6803/rag-engine-admin:0.1.0-rc.3                                                                                               "/usr/bin/tini -- no…"   admin       2 minutes ago        Up About a minute (healthy)   3000/tcp
+rag-engine-embedding-1   ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d   "text-embeddings-rou…"   embedding   2 minutes ago        Up About a minute (healthy)
+rag-engine-postgres-1    pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2                       "docker-entrypoint.s…"   postgres    2 minutes ago        Up About a minute (healthy)   5432/tcp
+rag-engine-proxy-1       nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311                                                     "/docker-entrypoint.…"   proxy       About a minute ago   Up About a minute (healthy)   80/tcp, 0.0.0.0:443->8443/tcp, 0.0.0.0:8443->9443/tcp
+rag-engine-server-1      njh6803/rag-engine-server:0.1.0-rc.3                                                                                              "/usr/bin/tini -- ra…"   server      About a minute ago   Up About a minute (healthy)   8000/tcp
+rag-engine-worker-1      njh6803/rag-engine-worker:0.1.0-rc.3                                                                                              "/usr/bin/tini -- ra…"   worker      About a minute ago   Up Less than a second
+curl -sS -o /dev/null -w '%{http_code}\n' -k https://rag.example.com/health
+200
+cat models/embedding/models--BAAI--bge-m3/refs/main
+5617a9f61b028005a4858fdac845db406aefb181echo

@@ -1,0 +1,87 @@
+# Docker 29 설치를 걷고 저장 폴더를 비운 뒤, 옮겨 둔 파일로 Engine 28.3.3 과 Compose 2.20.2 를 깐다(인터넷 없음).
+sudo du -sxh /var/lib/containerd /var/lib/docker
+4.1G	/var/lib/containerd
+70M	/var/lib/docker
+cd ~/rag-engine-0.1.0-rc.8
+docker compose down -v --remove-orphans </dev/null
+ Container rag-engine-proxy-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-admin-1 Removing
+ Container rag-engine-admin-1 Removed
+ Container rag-engine-proxy-1 Stopped
+ Container rag-engine-proxy-1 Removing
+ Container rag-engine-proxy-1 Removed
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-server-1 Removing
+ Container rag-engine-server-1 Removed
+ Container rag-engine-worker-1 Stopped
+ Container rag-engine-worker-1 Removing
+ Container rag-engine-worker-1 Removed
+ Container rag-engine-qdrant-1 Stopping
+ Container rag-engine-migrate-1 Stopping
+ Container rag-engine-embedding-1 Stopping
+ Container rag-engine-migrate-1 Stopped
+ Container rag-engine-migrate-1 Removing
+ Container rag-engine-migrate-1 Removed
+ Container rag-engine-postgres-1 Stopping
+ Container rag-engine-qdrant-1 Stopped
+ Container rag-engine-qdrant-1 Removing
+ Container rag-engine-qdrant-1 Removed
+ Container rag-engine-postgres-1 Stopped
+ Container rag-engine-postgres-1 Removing
+ Container rag-engine-postgres-1 Removed
+ Container rag-engine-embedding-1 Stopped
+ Container rag-engine-embedding-1 Removing
+ Container rag-engine-embedding-1 Removed
+ Volume rag-engine_postgres Removing
+ Volume rag-engine_qdrant Removing
+ Volume rag-engine_diag Removing
+ Volume rag-engine_data Removing
+ Volume rag-engine_backups Removing
+ Network rag-engine_default Removing
+ Volume rag-engine_postgres Removed
+ Volume rag-engine_qdrant Removed
+ Volume rag-engine_data Removed
+ Volume rag-engine_backups Removed
+ Volume rag-engine_diag Removed
+ Network rag-engine_default Removed
+cd ~
+sudo rm -rf ~/rag-engine-0.1.0-rc.8
+sudo systemctl stop docker docker.socket containerd
+sudo rm -rf /var/lib/docker /var/lib/containerd
+sudo apt-get remove -y -qq docker-compose-plugin </dev/null
+Removing docker-compose-plugin (5.8.1-1~ubuntu.24.04~noble) ...
+cd ~/transfer/docker-min
+sudo DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confnew -i containerd.io_*.deb docker-ce-cli_*.deb docker-ce_*.deb </dev/null
+dpkg: warning: downgrading containerd.io from 2.4.3-1~ubuntu.24.04~noble to 1.7.27-1
+Preparing to unpack containerd.io_1.7.27-1_amd64.deb ...
+Unpacking containerd.io (1.7.27-1) over (2.4.3-1~ubuntu.24.04~noble) ...
+dpkg: warning: downgrading docker-ce-cli from 5:29.10.2-1~ubuntu.24.04~noble to 5:28.3.3-1~ubuntu.24.04~noble
+Preparing to unpack docker-ce-cli_5%3a28.3.3-1~ubuntu.24.04~noble_amd64.deb ...
+Unpacking docker-ce-cli (5:28.3.3-1~ubuntu.24.04~noble) over (5:29.10.2-1~ubuntu.24.04~noble) ...
+dpkg: warning: downgrading docker-ce from 5:29.10.2-1~ubuntu.24.04~noble to 5:28.3.3-1~ubuntu.24.04~noble
+Preparing to unpack docker-ce_5%3a28.3.3-1~ubuntu.24.04~noble_amd64.deb ...
+Unpacking docker-ce (5:28.3.3-1~ubuntu.24.04~noble) over (5:29.10.2-1~ubuntu.24.04~noble) ...
+Setting up containerd.io (1.7.27-1) ...
+Setting up docker-ce-cli (5:28.3.3-1~ubuntu.24.04~noble) ...
+Setting up docker-ce (5:28.3.3-1~ubuntu.24.04~noble) ...
+Processing triggers for man-db (2.12.0-4build2) ...
+sudo mkdir -p /usr/local/lib/docker/cli-plugins
+sudo install -m 755 docker-compose-linux-x86_64 /usr/local/lib/docker/cli-plugins/docker-compose
+sudo systemctl daemon-reload
+sudo systemctl restart containerd docker
+docker version --format 'Engine {{.Server.Version}}, CLI {{.Client.Version}}' </dev/null
+Engine 28.3.3, CLI 28.3.3
+docker compose version </dev/null
+Docker Compose version v2.20.2
+containerd --version
+containerd containerd.io 1.7.27 05044ec0a9a75232cad458027ca83437aae3f4da
+docker info --format 'Storage driver: {{.Driver}} {{json .DriverStatus}}' </dev/null
+Storage driver: overlay2 [["Backing Filesystem","extfs"],["Supports d_type","true"],["Using metacopy","false"],["Native Overlay Diff","true"],["userxattr","false"]]
+docker image ls -a </dev/null
+REPOSITORY   TAG       IMAGE ID   CREATED   SIZE
+docker volume ls </dev/null
+DRIVER    VOLUME NAME

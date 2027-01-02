@@ -1,0 +1,37 @@
+NAME                     IMAGE                                      COMMAND                  SERVICE             CREATED              STATUS                        PORTS
+rag-engine-admin-1       njh6803/rag-engine-admin:0.1.0-rc.8        "/usr/bin/tini -- no…"   admin               2 minutes ago        Up About a minute (healthy)   3000/tcp
+rag-engine-embedding-1   rag-engine-offline/tei:2538ea1c9640        "text-embeddings-rou…"   embedding           2 minutes ago        Up About a minute (healthy)
+rag-engine-postgres-1    rag-engine-offline/pgvector:5895949dfcdf   "docker-entrypoint.s…"   postgres            2 minutes ago        Up About a minute (healthy)   5432/tcp
+rag-engine-proxy-1       rag-engine-offline/nginx:583b7f2fce1c      "/docker-entrypoint.…"   proxy               About a minute ago   Up About a minute (healthy)   80/tcp, 0.0.0.0:443->8443/tcp, 0.0
+rag-engine-qdrant-1      rag-engine-offline/qdrant:8c215051dc7b     "./entrypoint.sh"        qdrant              2 minutes ago        Up About a minute (healthy)   6333-6334/tcp
+rag-engine-server-1      njh6803/rag-engine-server:0.1.0-rc.8       "/usr/bin/tini -- ra…"   server              About a minute ago   Up About a minute (healthy)   8000/tcp
+rag-engine-worker-1      njh6803/rag-engine-worker:0.1.0-rc.8       "/usr/bin/tini -- ra…"   worker              About a minute ago   Up About a minute
+rag-engine-proxy-1 10.34MiB / 30.81GiB
+rag-engine-server-1 665.2MiB / 30.81GiB
+rag-engine-worker-1 678.1MiB / 30.81GiB
+rag-engine-qdrant-1 47.07MiB / 30.81GiB
+rag-engine-postgres-1 55.58MiB / 30.81GiB
+rag-engine-admin-1 45.94MiB / 30.81GiB
+rag-engine-embedding-1 5.007GiB / 30.81GiB
+200
+== 문서
+   default check/최저임금법시행령.pdf indexed
+   default check/최저임금법.hwpx indexed
+   default check/도서대출규정-견본.docx indexed
+== 확인 표 7: MCP 검색(읽기 토큰)
+질의: 최저임금위원회의 위원은 어떻게 구성하는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d71a-5cd9-7c9b-af01-5354db25f9d9", "document_id": "01a2d71a-2c48-7f4b-9fa3-bc04deb634b7", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [62, 85]}, "updated_at": "2027-01-02T15:52:26.437031Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d71a-6ebb-7134-a036-cb3554b9b427", "document_id": "01a2d71a-2c5e-77ac-b672-27d6f7501ce0", "source": "default", "key": "check/최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 3, "section": [], "block_kind": "paragraph", "block_range": [27, 34]}, "updated_at": "2027-01-02T15:52:26.459800Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 최저임금의 적용을 받지 않는 사람
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d71a-5cd7-7951-9152-167e33af5d57", "document_id": "01a2d71a-2c48-7f4b-9fa3-bc04deb634b7", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [41, 52]}, "updated_at": "2027-01-02T15:52:26.437031Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d71a-5cd3-7776-8619-ba6afa1dc502", "document_id": "01a2d71a-2c48-7f4b-9fa3-bc04deb634b7", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [0, 15]}, "updated_at": "2027-01-02T15:52:26.437031Z", "effective_date": null, "metadata": {}, "score": 0.0315136476426799, "rank": 2}
+질의: 자료실 도서는 며칠 동안 빌릴 수 있는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d71a-371b-7af5-8ba3-5c37862ef4d4", "document_id": "01a2d71a-2c12-7fee-84a2-97ed326d425a", "source": "default", "key": "check/도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제1조 대출 기간"], "block_kind": "paragraph", "block_range": [2, 2]}, "updated_at": "2027-01-02T15:52:26.379231Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d71a-371c-75eb-a8ed-d9299bd64255", "document_id": "01a2d71a-2c12-7fee-84a2-97ed326d425a", "source": "default", "key": "check/도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제2조 연체"], "block_kind": "paragraph", "block_range": [4, 4]}, "updated_at": "2027-01-02T15:52:26.379231Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 주 단위로 정해진 임금을 시간급 최저임금액과 비교하려고 환산하는 방법
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d71a-5cd4-726a-a11d-1bf88a684088", "document_id": "01a2d71a-2c48-7f4b-9fa3-bc04deb634b7", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [15, 23]}, "updated_at": "2027-01-02T15:52:26.437031Z", "effective_date": null, "metadata": {}, "score": 0.03252247488101534, "rank": 1}
+  - {"chunk_id": "01a2d71a-6eb6-7f00-a5d3-dd63cb0d9718", "document_id": "01a2d71a-2c5e-77ac-b672-27d6f7501ce0", "source": "default", "key": "check/최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 1, "section": [], "block_kind": "paragraph", "block_range": [7, 7]}, "updated_at": "2027-01-02T15:52:26.459800Z", "effective_date": null, "metadata": {}, "score": 0.032266458495966696, "rank": 2}

@@ -1,0 +1,92 @@
+이 토큰은 다시 볼 수 없다. 안전한 곳에 보관한다
+읽기 토큰을 만들었습니다. 이 토큰은 다시 볼 수 없으니 지금 적어 두세요. 잃어버렸으면 같은 명령에 `--replace`를 붙여 다시 만드세요.
+시스템 관리자 계정 <계정>을 만들었다
+create-system-admin exit=0
+== 확인 표 5: 수집 API 로 세 형식을 올린다
+{"action":"created","document_id":"01a2d708-9b68-7930-900b-be88962b4e7a","job_id":"01a2d708-9b89-7d59-9d3e-1306141458e5"}
+{"action":"created","document_id":"01a2d708-9b9d-7ff0-a968-4e94167d0753","job_id":"01a2d708-9ba1-7a4d-a563-fe923a9f889f"}
+{"action":"created","document_id":"01a2d708-9bb2-7089-a179-91fa16eb1cdf","job_id":"01a2d708-9bb6-715a-bb30-71aa7d88add9"}
+문서 3 건
+   default check/최저임금법시행령.pdf ingesting
+   default check/최저임금법.hwpx ingesting
+   default check/도서대출규정-견본.docx indexed
+attempts=1
+질의: 최저임금위원회의 위원은 어떻게 구성하는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d708-cc46-7907-a6e2-187ed686895e", "document_id": "01a2d708-9b9d-7ff0-a968-4e94167d0753", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [62, 85]}, "updated_at": "2027-01-02T15:33:15.290894Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d708-deb7-70ec-9d8e-c61c4d347504", "document_id": "01a2d708-9bb2-7089-a179-91fa16eb1cdf", "source": "default", "key": "check/최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 3, "section": [], "block_kind": "paragraph", "block_range": [27, 34]}, "updated_at": "2027-01-02T15:33:15.310797Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 최저임금의 적용을 받지 않는 사람
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d708-cc44-77a0-9285-2627d7c5a4de", "document_id": "01a2d708-9b9d-7ff0-a968-4e94167d0753", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [41, 52]}, "updated_at": "2027-01-02T15:33:15.290894Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d708-cc40-7250-9fd9-740175a91945", "document_id": "01a2d708-9b9d-7ff0-a968-4e94167d0753", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [0, 15]}, "updated_at": "2027-01-02T15:33:15.290894Z", "effective_date": null, "metadata": {}, "score": 0.0315136476426799, "rank": 2}
+질의: 자료실 도서는 며칠 동안 빌릴 수 있는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d708-a67f-70c6-b478-8ebc3d4ee3e0", "document_id": "01a2d708-9b68-7930-900b-be88962b4e7a", "source": "default", "key": "check/도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제1조 대출 기간"], "block_kind": "paragraph", "block_range": [2, 2]}, "updated_at": "2027-01-02T15:33:15.231682Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d708-a680-7d35-8b98-28d74589bc75", "document_id": "01a2d708-9b68-7930-900b-be88962b4e7a", "source": "default", "key": "check/도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제2조 연체"], "block_kind": "paragraph", "block_range": [4, 4]}, "updated_at": "2027-01-02T15:33:15.231682Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 주 단위로 정해진 임금을 시간급 최저임금액과 비교하려고 환산하는 방법
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d708-cc41-7a13-a695-26e877663be1", "document_id": "01a2d708-9b9d-7ff0-a968-4e94167d0753", "source": "default", "key": "check/최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [15, 23]}, "updated_at": "2027-01-02T15:33:15.290894Z", "effective_date": null, "metadata": {}, "score": 0.03252247488101534, "rank": 1}
+  - {"chunk_id": "01a2d708-deb2-759b-ac25-6eb498e7d527", "document_id": "01a2d708-9bb2-7089-a179-91fa16eb1cdf", "source": "default", "key": "check/최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 1, "section": [], "block_kind": "paragraph", "block_range": [7, 7]}, "updated_at": "2027-01-02T15:33:15.310797Z", "effective_date": null, "metadata": {}, "score": 0.032266458495966696, "rank": 2}
+== 올린 문서를 지운다(서버 폴더 원천의 결과와 섞이지 않게)
+
+
+
+문서 3 건
+   default check/최저임금법시행령.pdf deleted
+   default check/최저임금법.hwpx deleted
+   default check/도서대출규정-견본.docx deleted
+== 확인 표 6: 서버 폴더 원천을 만들고 한 번 동기화한다 (안내 6절)
+{"name":"samples","kind":"pull","connector":"server_path","config":{"folder":"samples"},"group_id":"01a2d706-9c8d-739a-91fb-042931093cb8","group":"default","schedule":null,"next_run_at":null,"paused":false,"exclude_patterns":[],"created_at":"2027-01-02T15:33:55.868899Z","deleted_at":null,"documents":{"total":0,"failed":0,"skipped":0},"last_sync":null,"change":null}
+{"ok":true,"code":null}
+{"sync_record_id":"01a2d709-3a3e-7f31-b5f3-75a988138c9b","job_id":"01a2d709-3a3c-7424-a1bb-3dab235ff1bb"}
+문서 6 건
+   samples 최저임금법시행령.pdf ingesting
+   samples 최저임금법.hwpx indexed
+   samples 도서대출규정-견본.docx indexed
+   default check/최저임금법시행령.pdf deleted
+   default check/최저임금법.hwpx deleted
+   default check/도서대출규정-견본.docx deleted
+{"sync_records":[{"id":"01a2d709-3a3e-7f31-b5f3-75a988138c9b","source":"samples","job_id":"01a2d709-3a3c-7424-a1bb-3dab235ff1bb","trigger":"manual","options":{},"status":"succeeded","failure_code":null,"created_at":"2027-01-02T15:33:55.899425Z","started_at":"2027-01-02T15:33:55.919422Z","finished_at":"2027-01-02T15:33:55.980533Z","listed":3,"processed":3,"cancel_requested_at":null,"added":3,"updated":0,"deleted":0,"unchanged":0,"skipped":{},"not_accepted":{},"failed":{}}]}
+== 확인 표 7: MCP 검색(읽기 토큰)
+질의: 최저임금위원회의 위원은 어떻게 구성하는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b41-7020-9408-96f6af656b83", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [62, 85]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d709-7e8a-7c36-b3fd-e56a3a58bf4f", "document_id": "01a2d709-3a7d-7c85-9c5c-87985db38173", "source": "samples", "key": "최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 3, "section": [], "block_kind": "paragraph", "block_range": [27, 34]}, "updated_at": "2027-01-02T15:33:55.858981Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 최저임금의 적용을 받지 않는 사람
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b3f-720c-ab8d-4c010661abd4", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [41, 52]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d709-6b3b-76a8-aca1-e83d4ef33cf3", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [0, 15]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.0315136476426799, "rank": 2}
+질의: 자료실 도서는 며칠 동안 빌릴 수 있는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-4561-71fa-b228-6f5085f7c8e1", "document_id": "01a2d709-3a5a-7881-86c2-00eebbf9a9a4", "source": "samples", "key": "도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제1조 대출 기간"], "block_kind": "paragraph", "block_range": [2, 2]}, "updated_at": "2027-01-02T15:33:55.858887Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d709-4562-7ed7-b6ba-d61787349d92", "document_id": "01a2d709-3a5a-7881-86c2-00eebbf9a9a4", "source": "samples", "key": "도서대출규정-견본.docx", "title": "도서대출규정-견본", "location": {"page": null, "section": ["도서 대출 규정 (확인용 견본)", "제2조 연체"], "block_kind": "paragraph", "block_range": [4, 4]}, "updated_at": "2027-01-02T15:33:55.858887Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 주 단위로 정해진 임금을 시간급 최저임금액과 비교하려고 환산하는 방법
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b3c-7f3e-b47b-f88f369e81fd", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [15, 23]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03252247488101534, "rank": 1}
+  - {"chunk_id": "01a2d709-7e85-79af-a59d-837c8006cfe5", "document_id": "01a2d709-3a7d-7c85-9c5c-87985db38173", "source": "samples", "key": "최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 1, "section": [], "block_kind": "paragraph", "block_range": [7, 7]}, "updated_at": "2027-01-02T15:33:55.858981Z", "effective_date": null, "metadata": {}, "score": 0.032266458495966696, "rank": 2}
+== 확인 표 8: 폴더에서 DOCX 를 지우고 동기화한다
+{"sync_record_id":"01a2d709-b17c-7fce-bdab-0eba6bbb04b6","job_id":"01a2d709-b17b-7b8a-95e3-55eb3d8163b3"}
+{"sync_records":[{"id":"01a2d709-b17c-7fce-bdab-0eba6bbb04b6","source":"samples","job_id":"01a2d709-b17b-7b8a-95e3-55eb3d8163b3","trigger":"manual","options":{},"status":"succeeded","failure_code":null,"created_at":"2027-01-02T15:34:26.427111Z","started_at":"2027-01-02T15:34:26.441191Z","finished_at":"2027-01-02T15:34:26.479185Z","listed":2,"processed":2,"cancel_requested_at":null,"added":0,"updated":0,"deleted":1,"unchanged":2,"skipped":{},"not_accepted":{},"failed":{}},{"id":"01a2d709-3a3e-7f31-b5f3-75a988138c9b","source":"samples","job_id":"01a2d709-3a3c-7424-a1bb-3dab235ff1bb","trigger":"manual","options":{},"status":"succeeded","failure_code":null,"created_at":"2027-01-02T15:33:55.899425Z","started_at":"2027-01-02T15:33:55.919422Z","finished_at":"2027-01-02T15:33:55.980533Z","listed":3,"processed":3,"cancel_requested_at":null,"added":3,"updated":0,"deleted":0,"unchanged":0,"skipped":{},"not_accepted":{},"failed":{}}]}
+문서 6 건
+   samples 최저임금법시행령.pdf indexed
+   samples 최저임금법.hwpx indexed
+   samples 도서대출규정-견본.docx deleted
+   default check/최저임금법시행령.pdf deleted
+   default check/최저임금법.hwpx deleted
+   default check/도서대출규정-견본.docx deleted
+질의: 최저임금위원회의 위원은 어떻게 구성하는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b41-7020-9408-96f6af656b83", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [62, 85]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d709-7e8a-7c36-b3fd-e56a3a58bf4f", "document_id": "01a2d709-3a7d-7c85-9c5c-87985db38173", "source": "samples", "key": "최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 3, "section": [], "block_kind": "paragraph", "block_range": [27, 34]}, "updated_at": "2027-01-02T15:33:55.858981Z", "effective_date": null, "metadata": {}, "score": 0.03225806451612903, "rank": 2}
+질의: 최저임금의 적용을 받지 않는 사람
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b3f-720c-ab8d-4c010661abd4", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [41, 52]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03278688524590164, "rank": 1}
+  - {"chunk_id": "01a2d709-6b3b-76a8-aca1-e83d4ef33cf3", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [0, 15]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.0315136476426799, "rank": 2}
+질의: 자료실 도서는 며칠 동안 빌릴 수 있는가
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-7e85-79af-a59d-837c8006cfe5", "document_id": "01a2d709-3a7d-7c85-9c5c-87985db38173", "source": "samples", "key": "최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 1, "section": [], "block_kind": "paragraph", "block_range": [7, 7]}, "updated_at": "2027-01-02T15:33:55.858981Z", "effective_date": null, "metadata": {}, "score": 0.030679156908665108, "rank": 1}
+  - {"chunk_id": "01a2d709-6b46-7a90-8882-f24861cc307c", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [139, 151]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.01639344262295082, "rank": 2}
+질의: 주 단위로 정해진 임금을 시간급 최저임금액과 비교하려고 환산하는 방법
+  지식베이스: default, 결과 2건
+  - {"chunk_id": "01a2d709-6b3c-7f3e-b47b-f88f369e81fd", "document_id": "01a2d709-3a6c-70de-a295-d83c4c528a35", "source": "samples", "key": "최저임금법.hwpx", "title": "최저임금법", "location": {"page": null, "section": [], "block_kind": "paragraph", "block_range": [15, 23]}, "updated_at": "2027-01-02T15:33:55.858927Z", "effective_date": null, "metadata": {}, "score": 0.03252247488101534, "rank": 1}
+  - {"chunk_id": "01a2d709-7e85-79af-a59d-837c8006cfe5", "document_id": "01a2d709-3a7d-7c85-9c5c-87985db38173", "source": "samples", "key": "최저임금법시행령.pdf", "title": "최저임금법시행령", "location": {"page": 1, "section": [], "block_kind": "paragraph", "block_range": [7, 7]}, "updated_at": "2027-01-02T15:33:55.858981Z", "effective_date": null, "metadata": {}, "score": 0.032266458495966696, "rank": 2}

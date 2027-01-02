@@ -1,0 +1,19 @@
+== 지금 (UTC) 2027-01-02T16:13:47Z
+== 백업 예약
+              List of tables
+ Schema |       Name       | Type  | Owner
+--------+------------------+-------+-------
+ public | backup_schedules | table | rag
+(1 row)
+
+                  id                  | name |  schedule   | retention | enabled |      next_run_at       |          created_at           |          updated_at
+--------------------------------------+------+-------------+-----------+---------+------------------------+-------------------------------+-------------------------------
+ 01a2d72d-4c65-7315-bdad-731b5adfb726 | test | */5 * * * * |         7 | t       | 2027-01-02 16:15:00+00 | 2027-01-02 16:13:19.845877+00 | 2027-01-02 16:13:19.845877+00
+(1 row)
+
+== 백업 목록
+== 로그인 기록
+  칸: ['since', 'rows', 'omitted_count', 'counts_by_kind']
+  건수: 2
+   {'occurred_at': '2027-01-02T16:03:42Z', 'kind': 'login_succeeded', 'target_account': '<계정>', 'actor_account': '<계정>'} | 접속 주소: 같다
+   {'occurred_at': '2027-01-02T15:52:25Z', 'kind': 'system_admin_set', 'target_account': '<계정>', 'actor_account': None} | 접속 주소: 없음
