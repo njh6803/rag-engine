@@ -30,3 +30,40 @@
 - 남긴 것: `_send`의 `except` 셋과 `keeping_alive` 대역의 응답 조립(위 판정).
 - 다시 돌린 검사: `ruff check`, `ruff format --check`, `pyright`, `lint-imports` 모두 0, Qdrant 어댑터와 probe의 시험 69개 통과. 전체 pytest는 커밋의 pre-commit이 돈다.
 - TEI의 쉬는 연결을 다시 재서 `server_idle_close_tei_out.txt`에 남겼다. 150초 동안 닫지 않았다.
+
+## PR 직전 리뷰
+
+CodeRabbit CLI 0.7.5(`coderabbit review --agent --include-untracked --base-commit c74a648e`, 좌석 `not assigned`)가 끝까지 돌았다. 지적 3건, Critical과 Major는 없다.
+
+- Minor(유효, 고침): `server_idle_close.py`의 수신 반복문 둘이 서버가 답 도중에 연결을 닫으면 끝나지 않는다. 빈 바이트를 받으면 `EOFError`로 실패시킨다.
+- Minor(유효, 고침): 같은 스크립트의 측정 스레드가 예외로 죽어도 종료 코드가 0이다. 결과 수가 `--count`보다 적으면 0이 아닌 코드로 끝낸다.
+- 오탐: 어댑터 시험의 실제 sleep을 제어 시계로 바꾸라는 지적. httpcore 안의 시계를 갈아 끼워야 해서 구현에 묶인다.
+- 확인: 답 없이 끊는 서버에 돌리면 "2번 가운데 2번을 재지 못했다"를 내고 종료 코드 1이다. Qdrant에는 다시 40번 재서 4.50~4.98초가 나왔고, 커밋한 출력의 범위 안이라 출력 파일은 바꾸지 않았다.
+
+## 커밋
+
+- `4e63fd01`: pre-commit이 모두 통과했다(ruff, 검사 러너의 pytest 2,081초 포함). 손으로 친 다섯 검사는 이 결과로 갈음한다.
+
+## PR 봇 회차
+
+[njh6803/rag-engine#386](https://github.com/njh6803/rag-engine/pull/386), 머리 `4e63fd01`. CI는 모두 통과했다.
+
+- CodeRabbit 첫 회차: Minor 2건(줄 코멘트의 측정 스레드 실패, 리뷰 본문의 EOF 반복). PR 직전 리뷰의 Minor 2건과 같은 것이고 후속 커밋에서 고쳤다.
+- claude-review 첫 회차: 지적 없음.
+
+## 회고
+
+후보 일곱을 판정했다. 승인 넷(모두 열린 항목에 회차를 더함), 기각 둘, 저장소 밖 하나, 넘김 없음.
+
+- 승인(회차로 세는 것): 잰 값의 범위가 출력을 넘고 측정이 재현되지 않았다. `measured-claim-conditions-after-guideline` 68회차.
+- 승인(열린 항목이 처방한 사건): Git Bash가 컨테이너 경로를 바꿨다. `docker-msys-path-conversion` 6회차.
+- 승인(열린 항목이 처방한 사건): 55432가 Windows 예약 범위였다. `test-db-port-excluded-by-windows` 23회차.
+- 승인(열린 항목이 처방한 사건): 프로브와 일지만 담은 후속 커밋이 전체 pytest를 다시 돈다. `probe-script-commit-full-pytest` 31회차.
+- 기각(리뷰가 제 몫을 했다): 로그가 요청마다 되풀이된 것(명세 위반), 프로브 README의 줄 차례, 프로브의 EOF와 종료 코드 처리.
+- 기각(사건 없음): 커밋의 pre-commit이 도는 동안에는 일지를 고칠 수 없어, 리뷰 보고를 받은 턴에 일지로 옮기라는 지침과 부딪힌다. 이번에는 스크래치에 적고 커밋 뒤에 옮겨 실패가 나지 않았다.
+- 저장소 밖: 무거운 실행의 차례를 받기 전에 GPU를 한 번 썼다. 겹친 작업은 없었다. 세션 메모리의 차례 대상에 GPU를 더한다.
+
+## 다음
+
+1. release-0-1 티켓 09를 `feature/09-check-on-air-gapped-aws-server`에서 잇는다. 그 브랜치의 티켓과 일지가 원천이다. `origin/dev`(이 PR이 병합된 것)를 합치고 전체 게이트를 다시 본 뒤 초록이면 출시 PR을 연다. 출시 PR의 병합은 사용자에게 먼저 묻는다.
+2. 주 체크아웃 미갱신: 루트는 dev다. 다음 새 세션이 워크트리에 들어가기 전에 `tidy-checkouts`를 돈다.

@@ -23,13 +23,21 @@ import threading
 import time
 
 
+def receive(connection: socket.socket) -> bytes:
+    """다음 조각을 받는다. 답을 다 받기 전에 서버가 닫으면 실패한다."""
+    received = connection.recv(65536)
+    if not received:
+        raise EOFError("답을 다 받기 전에 서버가 연결을 닫았다")
+    return received
+
+
 def measure(host: str, port: int, request: bytes, wait: float) -> tuple[str, float | None]:
     """요청 하나를 보내 답의 첫 줄과, 서버가 닫을 때까지 걸린 초(안 닫았으면 `None`)를 낸다."""
     with socket.create_connection((host, port), timeout=10) as connection:
         connection.sendall(request)
         answer = b""
         while b"\r\n\r\n" not in answer:
-            answer += connection.recv(65536)
+            answer += receive(connection)
         head, _, body = answer.partition(b"\r\n\r\n")
         length = next(
             int(line.split(b":", 1)[1])
@@ -37,7 +45,7 @@ def measure(host: str, port: int, request: bytes, wait: float) -> tuple[str, flo
             if line.lower().startswith(b"content-length:")
         )
         while len(body) < length:
-            body += connection.recv(65536)
+            body += receive(connection)
         answered = time.monotonic()
         status = head.split(b"\r\n", 1)[0].decode()
         connection.settimeout(wait)
@@ -76,6 +84,8 @@ def main() -> None:
         time.sleep(0.13)
     for thread in threads:
         thread.join()
+    if len(results) != count:
+        sys.exit(f"{count}번 가운데 {count - len(results)}번을 재지 못했다")
 
     statuses = sorted({status for status, _ in results})
     print(f"{host}:{port} {path} {len(results)}번, 답: {', '.join(statuses)}")
