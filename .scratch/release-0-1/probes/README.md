@@ -1,8 +1,8 @@
 # release-0-1 프로브
 
-release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 근거로 삼으려고 돌린 스크립트와 그 출력이다. 프로브는 여섯이고 모두 명세 세션이 2026-12-31에 짓고 돌렸다. 표의 끝 세 줄은 티켓이 더했다(앞의 둘은 티켓 04, 마지막은 티켓 03).
+release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 근거로 삼으려고 돌린 스크립트와 그 출력이다. 프로브는 여섯이고 모두 명세 세션이 2026-12-31에 짓고 돌렸다. 표의 끝 네 줄은 티켓이 더했다(차례로 티켓 04 둘, 티켓 03 하나, 티켓 09 하나).
 
-**돌린 기계.** 이 문단은 표의 끝 세 줄을 뺀 것의 이야기다(끝 세 줄의 기계와 커밋은 그 줄과 그 일지가 적는다). 개발 PC 하나다. 처리 장치는 AMD Ryzen 7 3700X(코어 8개, 스레드 16개), 메모리 32GB, Windows 10이고, Docker Desktop의 Docker Engine은 29.9.2다(리눅스 쪽에 준 메모리는 약 15.6GiB). 표에서 "컨테이너"라고 적은 것도 이 PC의 Docker Desktop이 띄운 리눅스 컨테이너다. 실제 리눅스 서버에서 돌린 것은 하나도 없다. 제품의 코드는 저장소 커밋 `65c91d5f`의 것을 불렀다. `unknown-form-fields`만 커밋 `bdc287cc`에서 넓혀 다시 돌렸다. `image-id-by-store`는 제품의 코드와 이미지를 쓰지 않는다.
+**돌린 기계.** 이 문단은 표의 끝 네 줄을 뺀 것의 이야기다(끝 네 줄의 기계와 커밋은 그 줄과 그 일지가 적는다). 개발 PC 하나다. 처리 장치는 AMD Ryzen 7 3700X(코어 8개, 스레드 16개), 메모리 32GB, Windows 10이고, Docker Desktop의 Docker Engine은 29.9.2다(리눅스 쪽에 준 메모리는 약 15.6GiB). 표에서 "컨테이너"라고 적은 것도 이 PC의 Docker Desktop이 띄운 리눅스 컨테이너다. 실제 리눅스 서버에서 돌린 것은 하나도 없다. 제품의 코드는 저장소 커밋 `65c91d5f`의 것을 불렀다. `unknown-form-fields`만 커밋 `bdc287cc`에서 넓혀 다시 돌렸다. `image-id-by-store`는 제품의 코드와 이미지를 쓰지 않는다.
 
 | 프로브 | 무엇을 재는지 | 어디가 근거로 드는지 | 다시 돌 때 필요한 것 | 잰 버전 |
 |---|---|---|---|---|
@@ -15,6 +15,7 @@ release-0-1(첫 정식 릴리스 0.1.0을 내는 기능)의 명세를 쓰면서 
 | `reindex-start/leftover.py`를 고치기 전과 뒤의 코드로 다시 돌린 것(출력 `reindex-start/leftover_cloud_before_out.txt`, `reindex-start/leftover_cloud_after_out.txt`, `reindex-start/leftover_cloud_300k_before_out.txt`, `reindex-start/leftover_cloud_300k_after_out.txt`) | 재색인 시작이 치우는 시간을 5초로 묶기 전(커밋 `6ade61f5`)과 뒤(커밋 `81badca8`)에, 조각 100,000개와 300,000개(`--chunks-per-document 30`)가 남은 채 시작에 걸리는 시간과 끝난 뒤 남은 조각. 저마다 한 번 | 티켓 04의 `## Comments` | 위의 것에 더해 서버 이미지. 클라우드 컨테이너(리눅스, 처리 장치 4개, 메모리 약 15GiB. `nproc`, `free -g`로 손으로 봤다)에서 돌렸다. 서버 이미지는 `deploy/images/Dockerfile`의 `server` 대상에 그 컨테이너의 프록시 인증서와 HTTPS apt 주소를 더해 지었고, 제품의 코드는 체크아웃의 `src`를 얹어 돌렸다 | Docker 29.10.2, PostgreSQL `pgvector/pgvector:0.8.7-pg18-trixie`, Qdrant 1.20.0(각 출력의 "0. 환경") |
 | `reindex_time_limit_mutations.toml` | 티켓 04의 시험이 치우는 시간의 한도를 재는지 | 티켓 04의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 04의 코드 |
 | `upload_cut_mutations.toml` | 티켓 03의 시험이 끊는 자리의 경계, 거는 범위, 권한 확인, 답의 형식을 재는지 | 티켓 03의 일지 | 시험 PostgreSQL과 Qdrant(`compose.test.yml`), `tools/mutate.py` | 티켓 03의 코드 |
+| `air-gapped-server/`(스크립트와 `air-gapped-server/out/`의 출력. 묶음의 `air-gapped-server/README.md`) | 배포 묶음의 설치 안내를 인터넷을 끊은 리눅스 서버에서 밟은 것. 옛 후보에서 올리기와 되돌리기, 옮겨 싣기, 문서와 검색, 백업, 진단, 가장 낮은 버전의 Docker | 티켓 09의 "확인한 표", 설치 안내에서 서버에서 쟀다고 적은 값 | 빌린 x86-64 리눅스 서버(vCPU 8개, 32GB)와 인터넷을 끊을 수 있는 네트워크. 돈이 든다 | `0.1.0-rc.3`, `0.1.0-rc.7`, `0.1.0-rc.8`, Docker Engine 29.10.2와 28.3.3(`out/`의 출력) |
 
 이 폴더의 `backup_compare_mutations.toml`은 프로브가 아니라 티켓 07의 변이 표다. 백업 시험이 빠진 표를 정말 잡는지 `uv run python tools/mutate.py <표>`로 본다(테스트 PostgreSQL과 Qdrant가 필요하다).
 

@@ -1,0 +1,7 @@
+docker-compose-linux-x86_64: OK
+total 124204
+-rw-r--r-- 1 <사용자> <사용자> 30522716 Apr  3  2025 containerd.io_1.7.27-1_amd64.deb
+-rw-r--r-- 1 <사용자> <사용자> 16496376 Aug  8  2025 docker-ce-cli_5%3a28.3.3-1~ubuntu.24.04~noble_amd64.deb
+-rw-r--r-- 1 <사용자> <사용자> 19682060 Aug  8  2025 docker-ce_5%3a28.3.3-1~ubuntu.24.04~noble_amd64.deb
+-rw-rw-r-- 1 <사용자> <사용자> 60470973 Jan  2 15:21 docker-compose-linux-x86_64
+-rw-rw-r-- 1 <사용자> <사용자>       94 Jan  2 15:21 docker-compose-linux-x86_64.sha256

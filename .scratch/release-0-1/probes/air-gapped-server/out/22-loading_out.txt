@@ -1,0 +1,195 @@
+# 싣는 기계에서 (설치 안내 12절). 인터넷이 끊긴 상태다.
+cd ~
+tar xzf ~/transfer/rag-engine-0.1.0-rc.8.tar.gz
+cd ~/rag-engine-0.1.0-rc.8
+cp ~/transfer/env .env
+chmod 600 .env
+sudo cp -p ~/transfer/tls/fullchain.pem ~/transfer/tls/privkey.pem tls/
+cp ~/transfer/rag-engine-images.tar ~/transfer/rag-engine-images.tar.sha256 ~/transfer/rag-engine-images.layers .
+sudo cp -p ~/transfer/rag-engine-models.tar .
+sudo chown root:101 tls/privkey.pem
+sudo chmod 640 tls/privkey.pem
+time sudo tar xf rag-engine-models.tar --numeric-owner
+
+real	0m11.015s
+user	0m0.028s
+sys	0m0.980s
+sudo ls -ln models models/embedding
+models:
+total 8
+-rw-r--r-- 1 10001 10001 2131 Jan  1  1970 README.txt
+drwxrwxr-x 3 10001 10001 4096 Jan  2 15:21 embedding
+
+models/embedding:
+total 4
+drwxr-xr-x 5 10001 10001 4096 Jan  2 15:21 models--BAAI--bge-m3
+time sha256sum -c rag-engine-images.tar.sha256
+rag-engine-images.tar: OK
+
+real	0m0.816s
+user	0m0.675s
+sys	0m0.140s
+time docker load -i rag-engine-images.tar </dev/null
+Loaded image: rag-engine-offline/nginx:583b7f2fce1c
+Loaded image: rag-engine-offline/pgvector:5895949dfcdf
+Loaded image: rag-engine-offline/tei:2538ea1c9640
+Loaded image: rag-engine-offline/qdrant:8c215051dc7b
+Loaded image: njh6803/rag-engine-admin:0.1.0-rc.8
+Loaded image: njh6803/rag-engine-server:0.1.0-rc.8
+Loaded image: njh6803/rag-engine-worker:0.1.0-rc.8
+
+real	0m44.269s
+user	0m0.090s
+sys	0m0.551s
+for image in $(cut -d' ' -f2 rag-engine-images.layers); do echo "$(docker image inspect --format '{{json .RootFS.Layers}}' "$image" </dev/null | sha256sum | cut -d' ' -f1) $image"; done | diff - rag-engine-images.layers && echo 같다
+같다
+docker image ls </dev/null
+IMAGE                                      ID             DISK USAGE   CONTENT SIZE   EXTRA
+njh6803/rag-engine-admin:0.1.0-rc.8        d2b05fe45383       1.54GB          462MB
+njh6803/rag-engine-server:0.1.0-rc.8       bdcab6926c6e        821MB          234MB
+njh6803/rag-engine-worker:0.1.0-rc.8       8ba72434794b        821MB          234MB
+rag-engine-offline/nginx:583b7f2fce1c      583b7f2fce1c       93.6MB           27MB
+rag-engine-offline/pgvector:5895949dfcdf   5895949dfcdf        652MB          164MB
+rag-engine-offline/qdrant:8c215051dc7b     8c215051dc7b        281MB         76.9MB
+rag-engine-offline/tei:2538ea1c9640        2538ea1c9640        938MB          239MB
+df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        96G   16G   81G  17% /
+cat > compose.override.yaml <<'EOF'
+services:
+  proxy:
+    image: rag-engine-offline/nginx:583b7f2fce1c
+  postgres:
+    image: rag-engine-offline/pgvector:5895949dfcdf
+  qdrant:
+    image: rag-engine-offline/qdrant:8c215051dc7b
+  embedding:
+    image: rag-engine-offline/tei:2538ea1c9640
+  reranker:
+    image: rag-engine-offline/tei:2538ea1c9640
+EOF
+# 확인 표 4: QDRANT_API_KEY 를 비우면 컨테이너를 만들기 전에 이름을 말하며 끝나야 한다.
+cp -p .env .env.keep
+sed -i 's/^QDRANT_API_KEY=.*/QDRANT_API_KEY=/' .env
+set +e
+docker compose up -d --wait --wait-timeout 1800 --pull never </dev/null
+error while interpolating services.migrate.environment.RAG_QDRANT_API_KEY: required variable QDRANT_API_KEY is missing a value: .env 에 QDRANT_API_KEY 가 없다
+error while interpolating services.qdrant.environment.QDRANT__SERVICE__API_KEY: required variable QDRANT_API_KEY is missing a value: .env 에 QDRANT_API_KEY 가 없다
+error while interpolating services.server.environment.RAG_QDRANT_API_KEY: required variable QDRANT_API_KEY is missing a value: .env 에 QDRANT_API_KEY 가 없다
+error while interpolating services.worker.environment.RAG_QDRANT_API_KEY: required variable QDRANT_API_KEY is missing a value: .env 에 QDRANT_API_KEY 가 없다
+error while interpolating x-rag-environment.RAG_QDRANT_API_KEY: required variable QDRANT_API_KEY is missing a value: .env 에 QDRANT_API_KEY 가 없다
+echo "up-without-key exit=$?"
+up-without-key exit=1
+set -e
+docker ps -a </dev/null
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+docker volume ls </dev/null
+DRIVER    VOLUME NAME
+cp -p .env.keep .env
+rm .env.keep
+# 띄운다
+time docker compose up -d --wait --wait-timeout 1800 --pull never </dev/null
+ Network rag-engine_default Creating
+ Volume rag-engine_diag Creating
+ Volume rag-engine_backups Creating
+ Volume rag-engine_postgres Creating
+ Volume rag-engine_qdrant Creating
+ Volume rag-engine_data Creating
+ Volume rag-engine_qdrant Created
+ Volume rag-engine_diag Created
+ Volume rag-engine_backups Created
+ Volume rag-engine_postgres Created
+ Volume rag-engine_data Created
+ Network rag-engine_default Created
+ Container rag-engine-qdrant-1 Creating
+ Container rag-engine-postgres-1 Creating
+ Container rag-engine-embedding-1 Creating
+ Container rag-engine-admin-1 Creating
+ Container rag-engine-embedding-1 Created
+ Container rag-engine-admin-1 Created
+ Container rag-engine-postgres-1 Created
+ Container rag-engine-migrate-1 Creating
+ Container rag-engine-qdrant-1 Created
+ Container rag-engine-migrate-1 Created
+ Container rag-engine-server-1 Creating
+ Container rag-engine-worker-1 Creating
+ Container rag-engine-server-1 Created
+ Container rag-engine-proxy-1 Creating
+ Container rag-engine-worker-1 Created
+ Container rag-engine-proxy-1 Created
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-embedding-1 Starting
+ Container rag-engine-postgres-1 Starting
+ Container rag-engine-qdrant-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-embedding-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Started
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-qdrant-1 Started
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Starting
+ Container rag-engine-proxy-1 Started
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+
+real	0m46.425s
+user	0m0.155s
+sys	0m0.034s
+echo "up exit=$?"
+up exit=0
+docker compose ps --format '{{.Service}} {{.Image}} {{.Status}}' </dev/null
+admin njh6803/rag-engine-admin:0.1.0-rc.8 Up 30 seconds (healthy)
+embedding rag-engine-offline/tei:2538ea1c9640 Up 30 seconds (healthy)
+postgres rag-engine-offline/pgvector:5895949dfcdf Up 30 seconds (healthy)
+proxy rag-engine-offline/nginx:583b7f2fce1c Up 20 seconds (healthy)
+qdrant rag-engine-offline/qdrant:8c215051dc7b Up 30 seconds (healthy)
+server njh6803/rag-engine-server:0.1.0-rc.8 Up 24 seconds (healthy)
+worker njh6803/rag-engine-worker:0.1.0-rc.8 Up Less than a second
+curl -sS -o /dev/null -w '%{http_code}\n' --cacert tls/fullchain.pem https://rag.example.com/health
+200
+sleep 30
+docker compose ps --format '{{.Service}} {{.Status}}' </dev/null
+admin Up About a minute (healthy)
+embedding Up About a minute (healthy)
+postgres Up About a minute (healthy)
+proxy Up 50 seconds (healthy)
+qdrant Up About a minute (healthy)
+server Up 55 seconds (healthy)
+worker Up 30 seconds
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' </dev/null
+rag-engine-proxy-1 9.129MiB / 30.81GiB
+rag-engine-server-1 656.5MiB / 30.81GiB
+rag-engine-worker-1 661.4MiB / 30.81GiB
+rag-engine-admin-1 46.66MiB / 30.81GiB
+rag-engine-qdrant-1 44.76MiB / 30.81GiB
+rag-engine-postgres-1 50.5MiB / 30.81GiB
+rag-engine-embedding-1 4.996GiB / 30.81GiB
+df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        96G   16G   81G  17% /

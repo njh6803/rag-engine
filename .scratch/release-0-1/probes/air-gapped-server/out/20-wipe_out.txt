@@ -1,0 +1,70 @@
+# 싣는 기계처럼 만든다: 설치 폴더와 Docker 의 저장 폴더(containerd 포함)를 비운다. 옮길 파일(~/transfer)은 둔다.
+cd ~/rag-engine-0.1.0-rc.8
+docker compose down -v --remove-orphans </dev/null
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-proxy-1 Stopping
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-worker-1 Stopped
+ Container rag-engine-worker-1 Removing
+ Container rag-engine-proxy-1 Stopped
+ Container rag-engine-proxy-1 Removing
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-admin-1 Removing
+ Container rag-engine-worker-1 Removed
+ Container rag-engine-embedding-1 Stopping
+ Container rag-engine-proxy-1 Removed
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-admin-1 Removed
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-server-1 Removing
+ Container rag-engine-server-1 Removed
+ Container rag-engine-migrate-1 Stopping
+ Container rag-engine-qdrant-1 Stopping
+ Container rag-engine-migrate-1 Stopped
+ Container rag-engine-migrate-1 Removing
+ Container rag-engine-embedding-1 Stopped
+ Container rag-engine-embedding-1 Removing
+ Container rag-engine-migrate-1 Removed
+ Container rag-engine-postgres-1 Stopping
+ Container rag-engine-embedding-1 Removed
+ Container rag-engine-qdrant-1 Stopped
+ Container rag-engine-qdrant-1 Removing
+ Container rag-engine-qdrant-1 Removed
+ Container rag-engine-postgres-1 Stopped
+ Container rag-engine-postgres-1 Removing
+ Container rag-engine-postgres-1 Removed
+ Volume rag-engine_postgres Removing
+ Volume rag-engine_qdrant Removing
+ Volume rag-engine_diag Removing
+ Volume rag-engine_backups Removing
+ Volume rag-engine_data Removing
+ Network rag-engine_default Removing
+ Volume rag-engine_postgres Removed
+ Volume rag-engine_qdrant Removed
+ Volume rag-engine_diag Removed
+ Volume rag-engine_backups Removed
+ Volume rag-engine_data Removed
+ Network rag-engine_default Removed
+cd ~
+sudo rm -rf ~/rag-engine-0.1.0-rc.8
+sudo systemctl stop docker docker.socket containerd
+sudo rm -rf /var/lib/docker /var/lib/containerd
+sudo systemctl start containerd docker
+docker image ls -a </dev/null
+IMAGE   ID             DISK USAGE   CONTENT SIZE   EXTRA
+docker volume ls </dev/null
+DRIVER    VOLUME NAME
+docker ps -a </dev/null
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+docker info --format 'Storage driver: {{.Driver}} {{json .DriverStatus}}' </dev/null
+Storage driver: overlayfs [["driver-type","io.containerd.snapshotter.v1"]]
+ls ~
+dl
+samples
+secrets
+steps
+transfer
+volbak
+df -h /
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        96G  6.1G   90G   7% /

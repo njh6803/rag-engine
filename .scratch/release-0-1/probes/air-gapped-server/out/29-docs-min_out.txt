@@ -1,0 +1,13 @@
+이 토큰은 다시 볼 수 없다. 안전한 곳에 보관한다
+읽기 토큰을 만들었습니다. 이 토큰은 다시 볼 수 없으니 지금 적어 두세요. 잃어버렸으면 같은 명령에 `--replace`를 붙여 다시 만드세요.
+시스템 관리자 계정 <계정>을 만들었다
+create-system-admin exit=0
+== 확인 표 5: 수집 API 로 세 형식을 올린다
+{"action":"created","document_id":"01a2d71a-2c12-7fee-84a2-97ed326d425a","job_id":"01a2d71a-2c31-7319-ac47-3a4e10f57dd5"}
+{"action":"created","document_id":"01a2d71a-2c48-7f4b-9fa3-bc04deb634b7","job_id":"01a2d71a-2c4c-7cf3-97fb-ee184f4ed0c9"}
+{"action":"created","document_id":"01a2d71a-2c5e-77ac-b672-27d6f7501ce0","job_id":"01a2d71a-2c63-74bd-aa61-f4cec562d416"}
+문서 3 건
+   default check/최저임금법시행령.pdf ingesting
+   default check/최저임금법.hwpx ingesting
+   default check/도서대출규정-견본.docx indexed
+attempts=1

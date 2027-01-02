@@ -1,0 +1,121 @@
+cd ~/rag-engine-0.1.0-rc.7
+# 14-1. 새 묶음을 옆에 풀어 견주기
+tar xzf ~/dl/rag-engine-0.1.0-rc.8.tar.gz -C ..
+diff compose.yaml ../rag-engine-0.1.0-rc.8/compose.yaml || true
+96a97,99
+>   # Qdrant 의 버전(아래 이미지 태그)을 올리는 PR 은 옛 버전이 만든 볼륨으로 새 버전을 띄워 보고, 새 버전이
+>   # 그 자료를 읽었는지 결과를 그 PR 에 적는다. 읽지 못하면 볼륨을 비우는 절차(README.md 14절)를 업그레이드
+>   # 원고에도 적는다.
+diff .env.example ../rag-engine-0.1.0-rc.8/.env.example || true
+8c8
+< RAG_ENGINE_VERSION=0.1.0-rc.7
+---
+> RAG_ENGINE_VERSION=0.1.0-rc.8
+37c37,38
+< # 리랭커를 켜는 설치(docker compose --profile reranker ...)가 적는다.
+---
+> # 리랭커를 켜는 설치(docker compose --profile reranker ...)가 적는다. 서버와 작업자에 같게 준다(이 compose 는 둘이 .env 를 함께 받는다).
+> # 검색 품질 평가를 동시에 여럿 돌려 빨라지려면 리랭커도 함께 늘린다.
+60c61
+< # 검색 품질 평가 결과의 보관 기간(일). 적지 않으면 90.
+---
+> # 검색 품질 평가 결과의 보관 기간(일). 적지 않으면 90. 결과가 데이터베이스에서 차지하는 크기를 줄이려면 줄인다.
+61a63,72
+>
+> # 작업자의 슬롯(작업자가 동시에 처리하는 작업의 수). 적지 않으면 2. 검색 품질 평가를 쓰는 설치는 둘 이상으로 둔다. 하나인 작업자는 평가를 도는 동안 색인을 하지 못한다.
+> # RAG_WORKER_CONCURRENCY=2
+>
+> # 검색 품질 평가의 LLM 판정(선택). 셋이 모두 있고 지식베이스의 "LLM으로 내보내기 허용"이 켜져 있어야 돌고, 켜면 질의와 조각의
+> # 글이 설치 밖의 LLM으로 나간다. 서버와 작업자에 같은 값을 주고 둘 다 다시 띄운다(이 compose 는 둘이 .env 를 함께 받는다).
+> # 키를 비밀 파일로 넣는 법은 설치 안내 19절. 비밀 파일을 쓰면 RAG_JUDGE_API_KEY 줄을 두지 않는다(빈 값이 파일을 가린다).
+> # RAG_JUDGE_URL=https://api.anthropic.com
+> # RAG_JUDGE_MODEL=
+> # RAG_JUDGE_API_KEY=
+# 14-2. 멈추기
+docker compose stop server worker admin </dev/null
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-worker-1 Stopped
+# 14-3. 백업하기
+docker compose run --rm --no-deps server rag-engine backup create </dev/null | tee ~/secrets/backup-name.out
+ Container rag-engine-server-run-9b07fc88c7b1 Creating
+ Container rag-engine-server-run-9b07fc88c7b1 Created
+백업을 만드는 중입니다: rag-engine-20270102T152038Z-command.backup
+{"time": "2027-01-02T15:20:38.168Z", "level": "info", "logger": "rag_engine.adapters.backup_command", "event": "backup_started", "request_id": null, "duration_ms": null, "backup": "rag-engine-20270102T152038Z-command.backup", "job_id": "01a2d6fd-0e14-7f33-8922-b7bced47ecd6"}
+{"time": "2027-01-02T15:20:38.353Z", "level": "info", "logger": "rag_engine.adapters.backup_command", "event": "backup_finished", "request_id": null, "duration_ms": 184.735, "backup": "rag-engine-20270102T152038Z-command.backup", "job_id": "01a2d6fd-0e14-7f33-8922-b7bced47ecd6", "size_bytes": 509543}
+rag-engine-20270102T152038Z-command.backup
+grep -oE '[^ ]+\.(tar|dump|backup|zip)[^ ]*' ~/secrets/backup-name.out | tail -1 > ~/secrets/backup-name || tail -1 ~/secrets/backup-name.out > ~/secrets/backup-name
+cat ~/secrets/backup-name
+rag-engine-20270102T152038Z-command.backup
+# 14-4. 파일과 번호 바꾸기
+cp compose.yaml compose.yaml.old
+rm -rf proxy.old
+cp -r proxy proxy.old
+cp ../rag-engine-0.1.0-rc.8/compose.yaml compose.yaml
+find proxy -mindepth 1 -delete
+cp -r ../rag-engine-0.1.0-rc.8/proxy/. proxy/
+diff -r proxy.old proxy || true
+sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=0.1.0-rc.8/' .env
+# 14-5. 띄우기
+time docker compose up -d --wait --wait-timeout 1800 --quiet-pull </dev/null
+ Container rag-engine-embedding-1 Running
+ Container rag-engine-qdrant-1 Running
+ Container rag-engine-proxy-1 Running
+ Container rag-engine-postgres-1 Running
+ Container rag-engine-migrate-1 Recreate
+ Container rag-engine-admin-1 Recreate
+ Container rag-engine-migrate-1 Recreated
+ Container rag-engine-worker-1 Recreate
+ Container rag-engine-server-1 Recreate
+ Container rag-engine-admin-1 Recreated
+ Container rag-engine-worker-1 Recreated
+ Container rag-engine-server-1 Recreated
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-admin-1 Started
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+
+real	0m8.679s
+user	0m0.109s
+sys	0m0.024s
+docker compose logs migrate </dev/null | tail -5
+migrate-1  | 색인을 그대로 씁니다: default
+docker compose exec proxy nginx -t -c /etc/rag-engine/proxy/nginx.conf </dev/null
+nginx: the configuration file /etc/rag-engine/proxy/nginx.conf syntax is ok
+nginx: configuration file /etc/rag-engine/proxy/nginx.conf test is successful
+docker compose exec proxy nginx -s reload -c /etc/rag-engine/proxy/nginx.conf </dev/null
+2027/01/02 15:20:47 [notice] 175#175: signal process started
+sleep 5
+curl -sS -o /dev/null -w '%{http_code}\n' --cacert tls/fullchain.pem https://rag.example.com/health
+200

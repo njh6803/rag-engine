@@ -1,0 +1,84 @@
+== 만들기 (안내 17절)
+exit=0 rag-engine-diag-20270102T154140Z-command.json
+설치를 점검하는 중입니다. 5분까지 걸릴 수 있습니다.
+[정상] 데이터베이스 연결: 정상입니다.
+[정상] 마이그레이션: 정상입니다.
+[정상] Qdrant 연결: 정상입니다.
+[정상] 색인: 정상입니다.
+[정상] 임베딩 서버: 정상입니다.
+[쓰지 않음] 리랭커: 리랭커는 쓰지 않습니다.
+[정상] 원천 폴더: 정상입니다.
+[정상] 관리자 페이지 컨테이너: 정상입니다.
+== 목록
+rag-engine-diag-20270102T154140Z-command.json	32439
+== 꺼내기 1: 컨테이너가 있을 때
+ rag-engine-server-1 Copying rag-engine-server-1:/diag/rag-engine-diag-20270102T154140Z-command.json to ./
+ rag-engine-server-1 Copied rag-engine-server-1:/diag/rag-engine-diag-20270102T154140Z-command.json to ./
+-rw------- 1 1000 1000 32439 Jan  2 15:41 rag-engine-diag-20270102T154140Z-command.json
+  칸: format, created_at, created_via, checks, release, knowledge_bases, sources, search_latency, login_events, settings, job_queue
+   {'name': 'database', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'postgres', 'port': 5432, 'stage': None}}
+   {'name': 'migration', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'applied': '0018', 'expected': '0018'}}
+   {'name': 'qdrant', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'qdrant', 'port': 6333, 'stage': None, 'version': '1.20.0'}}
+   {'name': 'index', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'knowledge_bases': [{'name': 'default', 'code': 'ok'}]}}
+   {'name': 'embedding', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'addresses': [{'host': 'embedding', 'port': 80, 'stage': None, 'http_status': 200, 'address_from': 'knowledge_base'}]}}
+   {'name': 'reranker', 'status': 'unused', 'code': 'unused', 'message': '리랭커는 쓰지 않습니다.', 'details': {}}
+   {'name': 'sources', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'checked': 1, 'problems': 0, 'unchecked': 0, 'sources': [{'name': 'samples', 'connector': 'server_path', 'code': 'ok'}]}}
+   {'name': 'admin_page', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'admin', 'port': 3000, 'stage': None, 'http_status': 200}}
+-- 묶음에 비밀 값이 있는지(0 이어야 한다)
+0 0 0 0 0
+== 꺼내기 2: down 으로 컨테이너를 지운 뒤
+no container found for service "server"
+cp without container exit=1
+ rag-engine-server-1 Copying rag-engine-server-1:/diag/rag-engine-diag-20270102T154140Z-command.json to ./
+ rag-engine-server-1 Copied rag-engine-server-1:/diag/rag-engine-diag-20270102T154140Z-command.json to ./
+cp after no-start exit=0
+-rw------- 1 1000 1000 32439 Jan  2 15:41 rag-engine-diag-20270102T154140Z-command.json
+up exit=0
+== 지우기
+delete exit=0
+== 모델 폴더를 비워 임베딩 서버를 띄운다
+admin Up 3 minutes (healthy)
+embedding Up 2 minutes (health: starting)
+migrate Exited (0) 3 minutes ago
+postgres Up 3 minutes (healthy)
+proxy Up 2 minutes (healthy)
+qdrant Up 3 minutes (healthy)
+server Up 3 minutes (healthy)
+worker Up 2 minutes
+-- logs --tail 200 embedding (마지막 6줄)
+embedding-1  | 2027-01-02T15:43:24.901565Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_roberta_config.json`
+embedding-1  | 2027-01-02T15:43:40.904961Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_distilbert_config.json`
+embedding-1  | 2027-01-02T15:43:56.909499Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_camembert_config.json`
+embedding-1  | 2027-01-02T15:44:12.913114Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_albert_config.json`
+embedding-1  | 2027-01-02T15:44:28.918367Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_xlm-roberta_config.json`
+embedding-1  | 2027-01-02T15:44:44.922451Z  INFO download_artifacts: text_embeddings_core::download: core/src/download.rs:18: Downloading `sentence_xlnet_config.json`
+-- logs --tail 200 (전체 서비스) 줄 수
+98
+exit=0 rag-engine-diag-20270102T154455Z-command.json
+설치를 점검하는 중입니다. 5분까지 걸릴 수 있습니다.
+[정상] 데이터베이스 연결: 정상입니다.
+[정상] 마이그레이션: 정상입니다.
+[정상] Qdrant 연결: 정상입니다.
+[정상] 색인: 정상입니다.
+[문제] 임베딩 서버: 임베딩 서버(embedding:80)에 닿지 못했습니다(연결 거부). 모델 폴더 models/embedding/이 비어 임베딩 서버가 다시 뜨기를 되풀이하는지 먼저 보세요.
+[쓰지 않음] 리랭커: 리랭커는 쓰지 않습니다.
+[정상] 원천 폴더: 정상입니다.
+[정상] 관리자 페이지 컨테이너: 정상입니다.
+  칸: format, created_at, created_via, checks, release, knowledge_bases, sources, search_latency, login_events, settings, job_queue
+   {'name': 'database', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'postgres', 'port': 5432, 'stage': None}}
+   {'name': 'migration', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'applied': '0018', 'expected': '0018'}}
+   {'name': 'qdrant', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'qdrant', 'port': 6333, 'stage': None, 'version': '1.20.0'}}
+   {'name': 'index', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'knowledge_bases': [{'name': 'default', 'code': 'ok'}]}}
+   {'name': 'embedding', 'status': 'problem', 'code': 'embedding_unreachable', 'message': '임베딩 서버(embedding:80)에 닿지 못했습니다(연결 거부). 모델 폴더 models/embedding/이 비어 임베딩 서버가 다시 뜨기를 되풀이하는지 먼저 보세요.', 'details': {'addresses': [{'host': 'embedding', 'port': 80, 'stage': 'refused', 'http_status': None, 'address_from': 'knowledge_base'}]}}
+   {'name': 'reranker', 'status': 'unused', 'code': 'unused', 'message': '리랭커는 쓰지 않습니다.', 'details': {}}
+   {'name': 'sources', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'checked': 1, 'problems': 0, 'unchecked': 0, 'sources': [{'name': 'samples', 'connector': 'server_path', 'code': 'ok'}]}}
+   {'name': 'admin_page', 'status': 'ok', 'code': 'ok', 'message': '정상입니다.', 'details': {'host': 'admin', 'port': 3000, 'stage': None, 'http_status': 200}}
+== 모델 폴더를 되돌린다
+up exit=0
+admin Up 4 minutes (healthy)
+embedding Up 30 seconds (healthy)
+postgres Up 4 minutes (healthy)
+proxy Up 4 minutes (healthy)
+qdrant Up 4 minutes (healthy)
+server Up 4 minutes (healthy)
+worker Up 3 minutes

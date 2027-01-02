@@ -1,0 +1,93 @@
+cd ~/rag-engine-0.1.0-rc.3
+DBIMAGE=$(docker compose config --images </dev/null | grep pgvector)
+HOSTDIR="$HOME/volbak/$1"
+docker compose stop </dev/null
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-proxy-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-proxy-1 Stopped
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-worker-1 Stopped
+ Container rag-engine-migrate-1 Stopping
+ Container rag-engine-qdrant-1 Stopping
+ Container rag-engine-embedding-1 Stopping
+ Container rag-engine-migrate-1 Stopped
+ Container rag-engine-postgres-1 Stopping
+ Container rag-engine-qdrant-1 Stopped
+ Container rag-engine-postgres-1 Stopped
+ Container rag-engine-embedding-1 Stopped
+cp compose.yaml.old compose.yaml
+find proxy -mindepth 1 -delete
+cp -r proxy.old/. proxy/
+sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=0.1.0-rc.3/' .env
+docker run --rm -v "$HOSTDIR":/from:ro --entrypoint sh "$DBIMAGE" -c 'tar tzf /from/postgres.tar.gz > /dev/null' </dev/null
+docker run --rm -v "$HOSTDIR":/from:ro --entrypoint sh "$DBIMAGE" -c 'tar tzf /from/data.tar.gz > /dev/null' </dev/null
+docker run --rm -v rag-engine_postgres:/to --entrypoint sh "$DBIMAGE" -c 'find /to -mindepth 1 -delete' </dev/null
+docker run --rm -v rag-engine_postgres:/to -v "$HOSTDIR":/from:ro --entrypoint tar "$DBIMAGE" xzf /from/postgres.tar.gz -C /to </dev/null
+docker run --rm -v rag-engine_data:/to --entrypoint sh "$DBIMAGE" -c 'find /to -mindepth 1 -delete' </dev/null
+docker run --rm -v rag-engine_data:/to -v "$HOSTDIR":/from:ro --entrypoint tar "$DBIMAGE" xzf /from/data.tar.gz -C /to </dev/null
+time docker compose up -d --wait --wait-timeout 1800 --remove-orphans </dev/null
+ Container rag-engine-migrate-1 Recreate
+ Container rag-engine-qdrant-1 Stopping
+ Container rag-engine-admin-1 Recreate
+ Container rag-engine-qdrant-1 Stopped
+ Container rag-engine-qdrant-1 Removing
+ Container rag-engine-qdrant-1 Removed
+ Container rag-engine-admin-1 Recreated
+ Container rag-engine-migrate-1 Recreated
+ Container rag-engine-server-1 Recreate
+ Container rag-engine-worker-1 Recreate
+ Container rag-engine-worker-1 Recreated
+ Container rag-engine-server-1 Recreated
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-postgres-1 Starting
+ Container rag-engine-embedding-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-postgres-1 Started
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Starting
+ Container rag-engine-proxy-1 Started
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-server-1 Healthy
+
+real	0m16.203s
+user	0m0.128s
+sys	0m0.035s
+docker compose ps </dev/null
+NAME                     IMAGE                                                                                                                             COMMAND                  SERVICE     CREATED          STATUS                    PORTS
+rag-engine-admin-1       njh6803/rag-engine-admin:0.1.0-rc.3                                                                                               "/usr/bin/tini -- no…"   admin       17 seconds ago   Up 15 seconds (healthy)   3000/tcp
+rag-engine-embedding-1   ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d   "text-embeddings-rou…"   embedding   7 minutes ago    Up 15 seconds (healthy)
+rag-engine-postgres-1    pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2                       "docker-entrypoint.s…"   postgres    7 minutes ago    Up 15 seconds (healthy)   5432/tcp
+rag-engine-proxy-1       nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311                                                     "/docker-entrypoint.…"   proxy       7 minutes ago    Up 6 seconds (healthy)    80/tcp, 0.0.0.0:443->8443/tcp, 0.0.0.0:8443->9443/tcp
+rag-engine-server-1      njh6803/rag-engine-server:0.1.0-rc.3                                                                                              "/usr/bin/tini -- ra…"   server      16 seconds ago   Up 11 seconds (healthy)   8000/tcp
+rag-engine-worker-1      njh6803/rag-engine-worker:0.1.0-rc.3                                                                                              "/usr/bin/tini -- ra…"   worker      16 seconds ago   Up Less than a second
+curl -sS -o /dev/null -w '%{http_code}\n' --cacert tls/fullchain.pem https://rag.example.com/health
+200

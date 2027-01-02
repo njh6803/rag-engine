@@ -1,0 +1,316 @@
+cd ~/rag-engine-0.1.0-rc.3
+# 14-1. 새 묶음을 옆에 풀어 견주기
+tar xzf ~/dl/rag-engine-0.1.0-rc.8.tar.gz -C ..
+diff compose.yaml ../rag-engine-0.1.0-rc.8/compose.yaml | head -80 || true
+1,3c1,3
+< # rag-engine 단독 설치. 프록시, 검색 서버, 작업자, 관리자 페이지, PostgreSQL, 임베딩 서버를 보통의 Docker 네트워크로
+< # 묶고, 서버 앞에서 마이그레이션이 한 번 돈다. 밖으로 열리는 포트는 프록시의 둘이다. 443(MCP 클라이언트와 수집 API,
+< # 관리 API)과 관리 포트(관리자 페이지, 기본 8443)다.
+---
+> # rag-engine 단독 설치. 프록시, 검색 서버, 작업자, 관리자 페이지, PostgreSQL, Qdrant(검색 저장소), 임베딩 서버를
+> # 보통의 Docker 네트워크로 묶고, 서버 앞에서 마이그레이션이 한 번 돈다. 밖으로 열리는 포트는 프록시의 둘이다. API 포트(MCP
+> # 클라이언트와 수집 API, 관리 API. 기본 443)와 관리 포트(관리자 페이지, 기본 8443)다.
+5,6c5,7
+< # 새 묶음의 compose.yaml 로 바꿀 때 그 고침이 사라진다. 바꿔야 하는 값은 .env 가 받는다. 관리 포트의 번호와 닫기도
+< # .env 의 RAG_ENGINE_ADMIN_PORT 와 RAG_ENGINE_ADMIN_BIND 가 받는다.
+---
+> # 새 묶음의 compose.yaml 로 바꿀 때 그 고침이 사라진다. 바꿔야 하는 값은 .env 가 받는다. 두 포트의 번호와 닫기도
+> # .env 가 받는다(API 포트는 RAG_ENGINE_API_PORT 와 RAG_ENGINE_API_BIND, 관리 포트는 RAG_ENGINE_ADMIN_PORT 와
+> # RAG_ENGINE_ADMIN_BIND).
+8,9c9,10
+< # - ports: 밖에 열리는 것은 프록시의 443 과 관리 포트뿐이다. 서버와 관리자 페이지 컨테이너와 PostgreSQL과 임베딩
+< #   서버는 밖에 열지 않는다.
+---
+> # - ports: 밖에 열리는 것은 프록시의 API 포트와 관리 포트뿐이다. 서버와 관리자 페이지 컨테이너와 PostgreSQL과 Qdrant와
+> #   임베딩 서버는 밖에 열지 않는다.
+24c25,27
+< # 서버, 작업자, 마이그레이션은 .env 를 통째로 받고(env_file), 아래 넷은 compose 가 정해 .env 의 값을 덮어쓴다.
+---
+> # 서버, 작업자, 마이그레이션은 .env 를 통째로 받고(env_file), 아래 일곱은 compose 가 정해 .env 의 값을 덮어쓴다.
+> # 서버 서비스는 이 일곱 밖의 값도 자기 environment 에서 정한다(RAG_ALLOWED_HOSTS, 그리고 서버만 받는
+> # RAG_DIAG_DIR 과 RAG_ADMIN_PAGE_URL).
+26a30,31
+> # RAG_BACKUP_DIR 은 백업 볼륨(backups)이 붙는 경로다. 필수 설정이라 마이그레이션도 값을 받지만 볼륨은 서버와 작업자만
+> # 붙이고, 폴더를 쓸 수 있는지는 서버와 작업자가 뜰 때만 본다.
+29a35
+>   RAG_BACKUP_DIR: /backups
+31a38,39
+>   RAG_QDRANT_URL: http://qdrant:6333
+>   RAG_QDRANT_API_KEY: ${QDRANT_API_KEY:?.env 에 QDRANT_API_KEY 가 없다}
+49c57,59
+<     # 둘째는 관리 포트다. 컨테이너 안의 9443 에서 받는다(8443 은 위 443 이 쓴다). 호스트의 번호는 RAG_ENGINE_ADMIN_PORT
+---
+>     # 첫째는 API 포트다. 호스트의 번호는 RAG_ENGINE_API_PORT(기본 443)이고, RAG_ENGINE_API_BIND=127.0.0.1 을 적으면
+>     # 서버 기계 자신에서만 열린다.
+>     # 둘째는 관리 포트다. 컨테이너 안의 9443 에서 받는다(8443 은 API 포트가 쓴다). 호스트의 번호는 RAG_ENGINE_ADMIN_PORT
+52c62
+<       - "0.0.0.0:443:8443"
+---
+>       - "${RAG_ENGINE_API_BIND:-0.0.0.0}:${RAG_ENGINE_API_PORT:-443}:8443"
+84a95,126
+>   # 검색 저장소(Qdrant, ADR 0046). root 가 아닌 사용자(uid 1000)로 도는 이미지를 digest 로 고정했다. 밖에 여는
+>   # 포트가 없고 서버와 작업자에게 안쪽 네트워크의 주소와 비밀 키를 준다. 저장 폴더는 볼륨 qdrant 다.
+>   # Qdrant 의 버전(아래 이미지 태그)을 올리는 PR 은 옛 버전이 만든 볼륨으로 새 버전을 띄워 보고, 새 버전이
+>   # 그 자료를 읽었는지 결과를 그 PR 에 적는다. 읽지 못하면 볼륨을 비우는 절차(README.md 14절)를 업그레이드
+>   # 원고에도 적는다.
+>   qdrant:
+>     image: qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d
+>     environment:
+>       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?.env 에 QDRANT_API_KEY 가 없다}
+>       # 사용 정보를 밖으로 보내지 않고, 내장 관리 화면을 켜지 않는다.
+>       QDRANT__TELEMETRY_DISABLED: "true"
+>       QDRANT__SERVICE__ENABLE_STATIC_CONTENT: "false"
+>       # 루트가 읽기 전용이라 스냅숏과 임시 파일의 자리를 볼륨과 /tmp 로 옮긴다.
+>       QDRANT__STORAGE__SNAPSHOTS_PATH: /qdrant/storage/snapshots
+>       QDRANT__STORAGE__TEMP_PATH: /tmp
+>     read_only: true
+>     cap_drop: [ALL]
+>     security_opt: ["no-new-privileges:true"]
+>     tmpfs:
+>       - /tmp
+>     restart: unless-stopped
+>     volumes:
+>       - qdrant:/qdrant/storage
+>     # curl 에 기대지 않고 bash 로 /readyz 를 묻는다.
+>     healthcheck:
+>       <<: *health
+>       test:
+>         - CMD
+>         - bash
+>         - -c
+>         - 'exec 3<>/dev/tcp/127.0.0.1/6333; printf "GET /readyz HTTP/1.0\r\n\r\n" >&3; read -r line <&3; [[ $$line == *" 200 "* ]]'
+>
+144a187,191
+>       # 진단 묶음의 폴더(볼륨 diag 가 붙는 경로)와, 서버에서 관리자 페이지 컨테이너에 닿는 주소다. 서버 서비스만
+diff .env.example ../rag-engine-0.1.0-rc.8/.env.example || true
+8c8
+< RAG_ENGINE_VERSION=0.1.0-rc.3
+---
+> RAG_ENGINE_VERSION=0.1.0-rc.8
+10c10
+< # 꼭 채우는 값 둘. 비어 있으면 컨테이너를 하나도 띄우지 않고 무엇이 없는지 적고 멈춘다.
+---
+> # 꼭 채우는 값 셋. 비어 있으면 컨테이너를 하나도 띄우지 않고 무엇이 없는지 적고 멈춘다.
+14a15,17
+> # 검색 저장소(Qdrant)의 비밀 키(openssl rand -hex 32). 서버, 작업자, Qdrant 가 같은 값을 쓴다. 공백이나 한글처럼
+> # HTTP 머리에 실을 수 없는 글자를 넣지 않는다. 안쪽 네트워크는 http 라 키와 벡터가 암호화되지 않는다.
+> QDRANT_API_KEY=
+24c27,32
+< # 관리 포트(관리자 페이지)의 호스트 번호. 적지 않으면 8443. 443 과 겹치지 않는 번호를 적는다. 바꾼 뒤에는 docker compose up -d.
+---
+> # API 포트(프로그램이 부르는 포트)의 호스트 번호. 적지 않으면 443. 관리 포트(적지 않으면 8443)와 겹치지 않는 번호를 적는다. 바꾼 뒤에는 docker compose up -d.
+> # RAG_ENGINE_API_PORT=443
+> # API 포트를 여는 주소. 적지 않으면 0.0.0.0(서버 기계의 모든 주소). 127.0.0.1 을 적으면 서버 기계 자신에서만 열린다.
+> # RAG_ENGINE_API_BIND=0.0.0.0
+>
+> # 관리 포트(관리자 페이지)의 호스트 번호. 적지 않으면 8443. API 포트(적지 않으면 443)와 겹치지 않는 번호를 적는다. 바꾼 뒤에는 docker compose up -d.
+29c37,38
+< # 리랭커를 켜는 설치(docker compose --profile reranker ...)가 적는다.
+---
+> # 리랭커를 켜는 설치(docker compose --profile reranker ...)가 적는다. 서버와 작업자에 같게 준다(이 compose 는 둘이 .env 를 함께 받는다).
+> # 검색 품질 평가를 동시에 여럿 돌려 빨라지려면 리랭커도 함께 늘린다.
+47a57,72
+>
+> # 검색 품질 평가의 평가 세트 하나에 담을 수 있는 질의의 수. 적지 않으면 1000.
+> # RAG_EVALUATION_MAX_QUERIES=1000
+>
+> # 검색 품질 평가 결과의 보관 기간(일). 적지 않으면 90. 결과가 데이터베이스에서 차지하는 크기를 줄이려면 줄인다.
+> # RAG_EVALUATION_RETENTION_DAYS=90
+>
+> # 작업자의 슬롯(작업자가 동시에 처리하는 작업의 수). 적지 않으면 2. 검색 품질 평가를 쓰는 설치는 둘 이상으로 둔다. 하나인 작업자는 평가를 도는 동안 색인을 하지 못한다.
+> # RAG_WORKER_CONCURRENCY=2
+>
+> # 검색 품질 평가의 LLM 판정(선택). 셋이 모두 있고 지식베이스의 "LLM으로 내보내기 허용"이 켜져 있어야 돌고, 켜면 질의와 조각의
+> # 글이 설치 밖의 LLM으로 나간다. 서버와 작업자에 같은 값을 주고 둘 다 다시 띄운다(이 compose 는 둘이 .env 를 함께 받는다).
+> # 키를 비밀 파일로 넣는 법은 설치 안내 19절. 비밀 파일을 쓰면 RAG_JUDGE_API_KEY 줄을 두지 않는다(빈 값이 파일을 가린다).
+> # RAG_JUDGE_URL=https://api.anthropic.com
+> # RAG_JUDGE_MODEL=
+> # RAG_JUDGE_API_KEY=
+# 백업 명령이 없던 릴리스: 서비스를 모두 멈추고 볼륨 둘을 뜬다
+docker compose stop </dev/null
+ Container rag-engine-proxy-1 Stopping
+ Container rag-engine-worker-1 Stopping
+ Container rag-engine-admin-1 Stopping
+ Container rag-engine-admin-1 Stopped
+ Container rag-engine-proxy-1 Stopped
+ Container rag-engine-server-1 Stopping
+ Container rag-engine-server-1 Stopped
+ Container rag-engine-worker-1 Stopped
+ Container rag-engine-migrate-1 Stopping
+ Container rag-engine-embedding-1 Stopping
+ Container rag-engine-migrate-1 Stopped
+ Container rag-engine-postgres-1 Stopping
+ Container rag-engine-postgres-1 Stopped
+ Container rag-engine-embedding-1 Stopped
+docker compose config --images </dev/null
+njh6803/rag-engine-server:0.1.0-rc.3
+njh6803/rag-engine-admin:0.1.0-rc.3
+njh6803/rag-engine-worker:0.1.0-rc.3
+nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311
+pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2
+ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+njh6803/rag-engine-server:0.1.0-rc.3
+DBIMAGE=$(docker compose config --images </dev/null | grep pgvector)
+HOSTDIR="$HOME/volbak/$1"
+mkdir -p "$HOSTDIR"
+time docker run --rm -v rag-engine_postgres:/from:ro -v "$HOSTDIR":/to --entrypoint sh "$DBIMAGE" -c 'set -C; umask 077; tar czf - -C /from . > /to/postgres.tar.gz' </dev/null
+
+real	0m1.202s
+user	0m0.012s
+sys	0m0.009s
+time docker run --rm -v rag-engine_data:/from:ro -v "$HOSTDIR":/to --entrypoint sh "$DBIMAGE" -c 'set -C; umask 077; tar czf - -C /from . > /to/data.tar.gz' </dev/null
+
+real	0m0.224s
+user	0m0.014s
+sys	0m0.009s
+ls -ln "$HOSTDIR"
+total 7928
+-rw------- 1 0 0     100 Jan  2 15:11 data.tar.gz
+-rw------- 1 0 0 8113349 Jan  2 15:11 postgres.tar.gz
+docker run --rm -v "$HOSTDIR":/from:ro --entrypoint sh "$DBIMAGE" -c 'tar tzf /from/postgres.tar.gz > /dev/null' </dev/null
+docker run --rm -v "$HOSTDIR":/from:ro --entrypoint sh "$DBIMAGE" -c 'tar tzf /from/data.tar.gz > /dev/null' </dev/null
+# 14-4. 파일과 번호 바꾸기
+cp compose.yaml compose.yaml.old
+rm -rf proxy.old
+cp -r proxy proxy.old
+cp ../rag-engine-0.1.0-rc.8/compose.yaml compose.yaml
+find proxy -mindepth 1 -delete
+cp -r ../rag-engine-0.1.0-rc.8/proxy/. proxy/
+diff -r proxy.old proxy || true
+diff -r proxy.old/site.conf proxy/site.conf
+2c2
+< # 리스너가 둘이다. 컨테이너 안의 8443(호스트의 443)은 TLS 를 끝내고 MCP 경로, 수집 API, 관리 API 를 경로로 갈라 서버에
+---
+> # 리스너가 둘이다. 컨테이너 안의 8443(호스트의 API 포트, 기본 443)은 TLS 를 끝내고 MCP 경로, 수집 API, 관리 API 를 경로로 갈라 서버에
+16c16
+< # 않고 뜬다. 기다리면 관리자 페이지가 뜨지 못한 동안 443 의 MCP 와 수집 API 까지 열리지 않는다.
+---
+> # 않고 뜬다. 기다리면 관리자 페이지가 뜨지 못한 동안 API 포트의 MCP 와 수집 API 까지 열리지 않는다.
+50a51
+>     # 평가 세트 CSV 를 받는 두 경로만 아래에서 따로 막는다.
+60c61
+<     # 443 은 쿠키로 하는 로그인을 받지 않는다. 서버로 넘기는 모든 요청에서 Cookie 머리를 지운다. 로그인 경로
+---
+>     # API 포트는 쿠키로 하는 로그인을 받지 않는다. 서버로 넘기는 모든 요청에서 Cookie 머리를 지운다. 로그인 경로
+75a77,82
+>     # 평가 세트 CSV 를 받는 두 경로. 서버의 크기 판정은 파일을 다 받은 뒤라, 받는 동안 서버의 /tmp 를 채우지
+>     # 않게 여기서 11MiB(파일 10MiB 에 다른 칸의 몫 1MiB)로 막는다.
+>     location ~ ^/api/v1/admin/evaluation-sets(/[^/]+)?/imports$ {
+>         client_max_body_size 11m;
+>         proxy_pass http://up_server;
+>     }
+98c105
+< # 버전, HSTS 머리, X-Forwarded-For 와 X-Forwarded-Proto 는 443 과 같다. 443 과 다른 점은 아래와 같다.
+---
+> # 버전, HSTS 머리, X-Forwarded-For 와 X-Forwarded-Proto 는 API 포트와 같다. API 포트와 다른 점은 아래와 같다.
+101,102c108,109
+< # - Cookie 머리를 지우지 않는다. 로그인 쿠키가 이 포트에서 쓰인다. 443 은 그 쿠키를 지운다.
+< # - Host 머리를 포트째($http_host) 넘긴다. 443 은 포트를 뺀 이름($host)을 넘긴다. 관리자 페이지가 만드는 주소에 관리
+---
+> # - Cookie 머리를 지우지 않는다. 로그인 쿠키가 이 포트에서 쓰인다. API 포트는 그 쿠키를 지운다.
+> # - Host 머리를 포트째($http_host) 넘긴다. API 포트는 포트를 뺀 이름($host)을 넘긴다. 관리자 페이지가 만드는 주소에 관리
+105,110c112,119
+< #   경로(/api/v1/ingest/ 아래) 밖은 1MiB 까지만 받고 넘으면 413 이다. 올리는 경로는 크기를 막지 않되(상한은 관리자
+< #   페이지의 중계 한도와 서버가 판정한다) 그 리스너 전체에서 동시에 열려 있는 요청을 넷까지로 묶고, 넘는 요청에는 503
+< #   을 낸다. 묶지 않으면 관리 포트에 닿는 누구나 로그인하지 않고 큰 본문을 여러 개 보내 그 컨테이너의 메모리를 채울 수
+< #   있다. 넷을 누군가 쥐고 있는 동안에는 운영자의 올리기와 밀어 넣는 원천의 문서 지우기가 503 을 받는다. 그 밖의
+< #   경로는 연결마다 1MiB 까지 받고 연결의 수는 묶지 않으므로(상한은 worker_connections) 이 묶음이 컨테이너의 메모리
+< #   총량을 막아 주지는 않는다. 숫자(1m 과 넷)는 재지 않고 정한 값이고 운영자가 여기서 고친다.
+---
+> #   경로(/api/v1/ingest/ 아래와 평가 세트 CSV 를 받는 두 경로) 밖은 1MiB 까지만 받고 넘으면 413 이다. 문서를 올리는
+> #   경로는 크기를 막지 않고(상한은 관리자 페이지의 중계 한도와 서버가 판정한다) CSV 를 받는 두 경로는 11MiB 까지
+> #   받는다(파일 10MiB 에 다른 칸의 몫 1MiB). 올리는 경로는 모두 그 리스너 전체에서 동시에 열려 있는 요청을 넷까지로
+> #   묶고, 넘는 요청에는 503 을 낸다. 묶지 않으면 관리 포트에 닿는 누구나 로그인하지 않고 큰 본문을 여러 개 보내 그
+> #   컨테이너의 메모리를 채울 수 있다. 넷을 누군가 쥐고 있는 동안에는 운영자의 올리기(CSV 포함)와 밀어 넣는 원천의
+> #   문서 지우기가 503 을 받는다. 그 밖의 경로는 연결마다 1MiB 까지 받고 연결의 수는 묶지 않으므로(상한은
+> #   worker_connections) 이 묶음이 컨테이너의 메모리 총량을 막아 주지는 않는다. 숫자(1m, 11m, 넷)는 운영자가 여기서
+> #   고친다. 1m 과 넷은 재지 않고 정한 값이다.
+142c151
+<     # 파일을 올리는 경로. 본문의 크기를 막지 않고 동시에 열려 있는 요청을 넷으로 묶는다.
+---
+>     # 문서를 올리는 경로. 본문의 크기를 막지 않고 동시에 열려 있는 요청을 넷으로 묶는다.
+153a163,169
+>     }
+>
+>     # 평가 세트 CSV 를 받는 두 경로(새 세트로 올리기, 있는 세트에 올리기). 이 둘만 11MiB 까지 받는다.
+>     location ~ ^/api/v1/admin/evaluation-sets(/[^/]+)?/imports$ {
+>         client_max_body_size 11m;
+>         limit_conn admin_upload 4;
+>         proxy_pass http://up_admin;
+sed -i 's/^RAG_ENGINE_VERSION=.*/RAG_ENGINE_VERSION=0.1.0-rc.8/' .env
+grep -q '^QDRANT_API_KEY=' .env || echo "QDRANT_API_KEY=$(openssl rand -hex 32)" >> .env
+# 14-5. 띄우기
+time docker compose up -d --wait --wait-timeout 1800 --quiet-pull </dev/null
+ Container rag-engine-admin-1 Recreate
+ Container rag-engine-qdrant-1 Creating
+ Container rag-engine-migrate-1 Recreate
+ Container rag-engine-qdrant-1 Created
+ Container rag-engine-migrate-1 Recreated
+ Container rag-engine-server-1 Recreate
+ Container rag-engine-worker-1 Recreate
+ Container rag-engine-admin-1 Recreated
+ Container rag-engine-server-1 Recreated
+ Container rag-engine-worker-1 Recreated
+ Container rag-engine-admin-1 Starting
+ Container rag-engine-qdrant-1 Starting
+ Container rag-engine-embedding-1 Starting
+ Container rag-engine-postgres-1 Starting
+ Container rag-engine-admin-1 Started
+ Container rag-engine-qdrant-1 Started
+ Container rag-engine-embedding-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-postgres-1 Started
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-migrate-1 Starting
+ Container rag-engine-migrate-1 Started
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-server-1 Starting
+ Container rag-engine-server-1 Started
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-server-1 Healthy
+ Container rag-engine-proxy-1 Starting
+ Container rag-engine-proxy-1 Started
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-worker-1 Starting
+ Container rag-engine-worker-1 Started
+ Container rag-engine-embedding-1 Waiting
+ Container rag-engine-admin-1 Waiting
+ Container rag-engine-qdrant-1 Waiting
+ Container rag-engine-server-1 Waiting
+ Container rag-engine-migrate-1 Waiting
+ Container rag-engine-proxy-1 Waiting
+ Container rag-engine-postgres-1 Waiting
+ Container rag-engine-worker-1 Waiting
+ Container rag-engine-migrate-1 Exited
+ Container rag-engine-worker-1 Healthy
+ Container rag-engine-embedding-1 Healthy
+ Container rag-engine-qdrant-1 Healthy
+ Container rag-engine-postgres-1 Healthy
+ Container rag-engine-admin-1 Healthy
+ Container rag-engine-proxy-1 Healthy
+ Container rag-engine-server-1 Healthy
+
+real	0m18.205s
+user	0m0.142s
+sys	0m0.032s
+docker compose logs migrate </dev/null | tail -30
+migrate-1  | 색인을 그대로 씁니다: default
+docker compose exec proxy nginx -t -c /etc/rag-engine/proxy/nginx.conf </dev/null
+nginx: the configuration file /etc/rag-engine/proxy/nginx.conf syntax is ok
+nginx: configuration file /etc/rag-engine/proxy/nginx.conf test is successful
+docker compose exec proxy nginx -s reload -c /etc/rag-engine/proxy/nginx.conf </dev/null
+2027/01/02 15:11:54 [notice] 43#43: signal process started
+docker compose ps </dev/null
+NAME                     IMAGE                                                                                                                             COMMAND                  SERVICE     CREATED          STATUS                    PORTS
+rag-engine-admin-1       njh6803/rag-engine-admin:0.1.0-rc.8                                                                                               "/usr/bin/tini -- no…"   admin       19 seconds ago   Up 18 seconds (healthy)   3000/tcp
+rag-engine-embedding-1   ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d   "text-embeddings-rou…"   embedding   8 minutes ago    Up 18 seconds (healthy)
+rag-engine-postgres-1    pgvector/pgvector:0.8.7-pg18-trixie@sha256:5895949dfcdf308eb0cd31c950c93c14895c77f33fbedfecf1fa511ab1d4bcd2                       "docker-entrypoint.s…"   postgres    8 minutes ago    Up 17 seconds (healthy)   5432/tcp
+rag-engine-proxy-1       nginx@sha256:583b7f2fce1cdb8da5ad5c39ebd3c33b98b87d493190e548bdee1fa8c619c311                                                     "/docker-entrypoint.…"   proxy       7 minutes ago    Up 4 seconds (healthy)    80/tcp, 0.0.0.0:443->8443/tcp, 0.0.0.0:8443->9443/tcp
+rag-engine-qdrant-1      qdrant/qdrant:v1.20.0-unprivileged@sha256:8c215051dc7bc15221b5f89c100a84a4b04d0dd8497fb73e6fa86fc948d1a41d                        "./entrypoint.sh"        qdrant      19 seconds ago   Up 18 seconds (healthy)   6333-6334/tcp
+rag-engine-server-1      njh6803/rag-engine-server:0.1.0-rc.8                                                                                              "/usr/bin/tini -- ra…"   server      18 seconds ago   Up 11 seconds (healthy)   8000/tcp
+rag-engine-worker-1      njh6803/rag-engine-worker:0.1.0-rc.8                                                                                              "/usr/bin/tini -- ra…"   worker      18 seconds ago   Up Less than a second
+sleep 5
+curl -sS -o /dev/null -w '%{http_code}\n' --cacert tls/fullchain.pem https://rag.example.com/health
+200

@@ -1,0 +1,31 @@
++ curl -sS --max-time 10 -o /dev/null https://checkip.amazonaws.com
+curl: (28) Resolving timed out after 10000 milliseconds
++ echo 'name-https exit=28'
+name-https exit=28
++ curl -sS --max-time 10 -o /dev/null https://1.1.1.1
+curl: (28) Connection timed out after 10002 milliseconds
++ echo 'ip-https exit=28'
+ip-https exit=28
++ curl -sS --max-time 10 -o /dev/null http://93.184.215.14
+curl: (28) Connection timed out after 10002 milliseconds
++ echo 'ip-http exit=28'
+ip-http exit=28
++ getent hosts registry-1.docker.io
++ echo 'getent exit=2'
+getent exit=2
++ getent hosts huggingface.co
++ echo 'getent exit=2'
+getent exit=2
++ timeout 10 nslookup ghcr.io 169.254.169.253
+;; communications error to 169.254.169.253#53: timed out
+
++ echo 'nslookup-amazon-dns exit=124'
+nslookup-amazon-dns exit=124
++ timeout 10 nslookup ghcr.io <VPC 주소>
+;; communications error to <VPC 주소>#53: timed out
+
++ echo 'nslookup-vpc-dns exit=124'
+nslookup-vpc-dns exit=124
++ timeout 60 docker pull nginx:alpine
++ echo 'docker-pull exit=124'
+docker-pull exit=124
