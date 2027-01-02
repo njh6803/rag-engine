@@ -17,7 +17,7 @@
       "tei_version": "1.9.4"
     },
     "rerank": {
-      "count": 15476,
+      "count": 15459,
       "device": "gpu",
       "dimensions": null,
       "model": "BAAI/bge-reranker-v2-m3",
