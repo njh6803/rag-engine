@@ -44,11 +44,18 @@
 
 - CodeRabbit CLI 0.7.5, base `dd48a63e`, 커밋 전 작업까지 파일 13개. 지적 0건이었다.
 
+## PR 봇 리뷰
+
+PR 385의 `4c49605c`에서 검사는 모두 초록이었다. claude-review는 지적이 없었고, CodeRabbit은 Minor 둘을 냈다(`rerank.jsonl`은 크기 때문에 보지 못했다고 적었다). 둘 다 고쳤다.
+
+- 대기열 `measured-claim-conditions-after-guideline`의 새 회차를 63으로 적었는데 본문이 이미 63~66회차를 들고 있었다. 승인 줄의 수만 보고 이어 센 것이다. 67회차로 고쳤다.
+- 대기열 `eval-write-run-loses-all-on-failure`의 `**어디로:**` 줄이 경로와 명령을 한 코드 표시에 넣어 `tools/queue_open_rows.py`가 대상 파일을 읽지 못했다. 나눴다.
+
 ## 회고
 
 후보 아홉 개였다. 승인 3, 기각 6, 넘김 0이다.
 
-- 승인(회차로 센다): 첫 실행의 실패 원인을 남은 출력 없이 사실로 티켓에 적어 셀프 리뷰 두 축이 잡았다. `measured-claim-conditions-after-guideline`의 63회차다.
+- 승인(회차로 센다): 첫 실행의 실패 원인을 남은 출력 없이 사실로 티켓에 적어 셀프 리뷰 두 축이 잡았다. `measured-claim-conditions-after-guideline`의 67회차다.
 - 승인(대기열, 더하는 것 1회차): 평가의 기록 쓰기 실행이 실패하면 계산한 점수를 모두 잃고 진행 표시가 없다. 새 항목 `eval-write-run-loses-all-on-failure`다.
 - 승인(회차로 센다): 평가 DB의 55433이 Windows 예약 범위에 들었다. `test-db-port-excluded-by-windows`의 22회차다.
 - 기각(이미 있는 훅이 그 자리에서 알리거나 막음) 여섯: 워크트리 밖으로 `cd`, 게이트 명령의 파이프, `rev:path`의 MSYS 변환, 프로브 출력의 CRLF, 독스트링 줄 길이, 스스로 낸 세션 카드.
