@@ -8,6 +8,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 import psycopg
@@ -41,7 +42,9 @@ from tests.support.evaluation_run_world import (
     start,
     worker_deps,
 )
+from tests.support.evaluation_seed import Seeded, seed_run
 from tests.support.pipeline import Pipeline
+from tests.support.schedule_sources import SEOUL_CALCULATOR
 
 from rag_engine.adapters.postgres.document_store import PostgresDocumentStore
 from rag_engine.adapters.postgres.evaluation_run_store import PostgresEvaluationRunStore
@@ -51,12 +54,18 @@ from rag_engine.app.evaluation_runs import (
     delete_evaluation_run,
     get_evaluation_run_query,
 )
+from rag_engine.app.evaluation_schedules import EvaluationSchedules, Switch
 from rag_engine.app.evaluation_sets import delete_evaluation_set
 from rag_engine.app.index_document import index_document
+from rag_engine.app.schedule_check import check_evaluation_schedules
 from rag_engine.domain.entities import EVALUATION_JOB_KINDS, Document
 from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.domain.evaluation_runs import EvaluationRun, RunHit, RunOwner, RunStatus
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
 from rag_engine.domain.identifiers import new_id
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 EVALUATION_RETENTION = 90
 _BOTH = Query("연차 휴가는 며칠 생기나", (passage(), passage(TRAVEL, TRAVEL_KEY)))
@@ -508,3 +517,160 @@ async def test_다시_쓴_리랭크_점수의_기록은_쓰인_때가_새로_적
     counts = await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 1)
 
     assert counts.rerank_scores_deleted == 0
+
+
+def _schedules(pipeline: Pipeline) -> EvaluationSchedules:
+    return EvaluationSchedules(pipeline.unit_of_work, SEOUL_CALCULATOR)
+
+
+async def _daily(pipeline: Pipeline, set_id: UUID) -> EvaluationSchedule:
+    return await _schedules(pipeline).create(
+        set_id,
+        pipeline.knowledge_base.id,
+        schedule="0 4 * * *",
+        rerank=Rerank.OFF,
+        drop_threshold=Decimal("0.02"),
+        now=NOW,
+    )
+
+
+async def _round(pipeline: Pipeline, at: datetime) -> UUID:
+    """`at`에 때가 된 일정 하나의 회차를 넣고 그 실행의 UUID를 낸다."""
+    rounds = check_evaluation_schedules(
+        pipeline.unit_of_work, SEOUL_CALCULATOR, reranker_installed=False, now=at
+    )
+    [handled] = [item async for item in rounds]
+    return handled.run_id
+
+
+async def _completed(
+    pipeline: Pipeline, set_id: UUID, day: int, *, schedule: EvaluationSchedule | None = None
+) -> UUID:
+    """`NOW`에서 `day`일 뒤에 끝난 실행. `schedule`을 주면 그 일정으로 돈 것이다."""
+    return await seed_run(
+        pipeline,
+        set_id,
+        (Seeded("가", 1),),
+        at=_later(day),
+        schedule_id=None if schedule is None else schedule.id,
+    )
+
+
+async def test_켜진_일정의_짝에서는_표시가_근거로_삼는_실행_둘을_더_남긴다(
+    pipeline: Pipeline,
+) -> None:
+    # 질의가 없는 세트라 회차는 실패한 실행을 남긴다.
+    set_id = await make_set(pipeline)
+    schedule = await _daily(pipeline, set_id)
+    await _completed(pipeline, set_id, 0, schedule=schedule)
+    last_completed = await _completed(pipeline, set_id, 1, schedule=schedule)
+    failed = await _round(pipeline, _later(2))
+    manual = await _completed(pipeline, set_id, 3)
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 10)
+
+    assert await _run_ids(pipeline) == {last_completed, failed, manual}
+
+    await _schedules(pipeline).update(schedule.id, enabled=Switch.OFF, now=pipeline.clock[0])
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 11)
+
+    assert await _run_ids(pipeline) == {manual}
+
+
+async def test_켜진_일정의_가장_최근_회차가_끝까지_돌았으면_그것_하나가_두_근거다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    schedule = await _daily(pipeline, set_id)
+    await _completed(pipeline, set_id, 0, schedule=schedule)
+    last = await _completed(pipeline, set_id, 1, schedule=schedule)
+    manual = await _completed(pipeline, set_id, 2)
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 10)
+
+    assert await _run_ids(pipeline) == {last, manual}
+
+
+async def test_시작하지_않음의_실행은_기록한_때부터_날수를_세어_지운다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    await _daily(pipeline, set_id)
+    queued = await seed_run(pipeline, set_id, (Seeded("가", 1),), status=RunStatus.QUEUED)
+    skipped = await _round(pipeline, _later(1))
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 0.5)
+    assert await _run_ids(pipeline) == {queued, skipped}
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 1.5)
+
+    assert await _run_ids(pipeline) == {queued}
+
+
+async def test_확인에_걸려_실패한_회차의_실행도_일정이_꺼지면_날수가_지나_지워진다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    schedule = await _daily(pipeline, set_id)
+    failed = await _round(pipeline, _later(1))
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 2)
+    assert await _run_ids(pipeline) == {failed}
+
+    await _schedules(pipeline).delete(schedule.id)
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 3)
+
+    assert await _run_ids(pipeline) == set()
+
+
+@pytest.mark.parametrize("first", ["일정_삭제", "날수_정리"])
+async def test_일정의_삭제와_날수_정리가_겹쳐도_서로_기다리다_멈추지_않는다(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch, first: str
+) -> None:
+    set_id = await make_set(pipeline)
+    schedule = await _daily(pipeline, set_id)
+    runs = [await _completed(pipeline, set_id, day, schedule=schedule) for day in (0, 1, 2)]
+
+    def delete() -> Awaitable[object]:
+        return _schedules(pipeline).delete(schedule.id)
+
+    def cleanup() -> Awaitable[object]:
+        return run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 10)
+
+    if first == "일정_삭제":
+        await _overlap(_gate_method(monkeypatch, "lock_by_schedule"), delete, cleanup)
+    else:
+        await _overlap(_gate_method(monkeypatch, "delete_expired"), cleanup, delete)
+
+    # 일정이 지워진 뒤든 앞이든 남는 것은 짝의 가장 최근 끝난 실행이다.
+    remaining = await _run_ids(pipeline)
+    assert runs[-1] in remaining
+
+
+def _gate_method(monkeypatch: pytest.MonkeyPatch, name: str) -> _Gate:
+    """평가 실행 저장소의 `name`을 부른 뒤 `release`가 설 때까지 그 작업 단위를 열어 둔다."""
+    gate = _Gate()
+    original = getattr(PostgresEvaluationRunStore, name)
+
+    async def held(store: PostgresEvaluationRunStore, *args: object) -> object:
+        found = await original(store, *args)
+        await gate.wait()
+        return found
+
+    monkeypatch.setattr(PostgresEvaluationRunStore, name, held)
+    return gate
+
+
+async def test_껐다_켠_일정은_켜기_전에_끝난_실행을_근거로_남기지_않는다(
+    pipeline: Pipeline,
+) -> None:
+    set_id = await make_set(pipeline)
+    schedule = await _daily(pipeline, set_id)
+    await _completed(pipeline, set_id, 1, schedule=schedule)
+    manual = await _completed(pipeline, set_id, 2)
+    await _schedules(pipeline).update(schedule.id, enabled=Switch.OFF, now=_later(3))
+    await _schedules(pipeline).update(schedule.id, enabled=Switch.ON, now=_later(4))
+
+    await run_cleanup_at(pipeline, days_later=EVALUATION_RETENTION + 10)
+
+    assert await _run_ids(pipeline) == {manual}

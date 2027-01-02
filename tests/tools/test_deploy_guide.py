@@ -26,12 +26,16 @@ import shlex
 import tarfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import NamedTuple
+from typing import Final, NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 
+import pytest
+from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 from tools.release import build_bundle
 
 from rag_engine.adapters.settings import Settings
 from rag_engine.domain.evaluation_csv import CSV_MAX_BYTES
+from rag_engine.domain.media_types import SUPPORTED_EXTENSIONS
 
 REPO = Path(__file__).resolve().parents[2]
 STANDALONE = REPO / "deploy" / "standalone"
@@ -43,6 +47,9 @@ STANDALONE_TEST = REPO / "tests" / "standalone" / "test_standalone_compose.py"
 WEB_BACKUPS = REPO / "web" / "apps" / "admin" / "format" / "backups.ts"
 WEB_DIAGNOSTICS = REPO / "web" / "apps" / "admin" / "format" / "diagnostics.ts"
 SERVER_DOCKERFILE = REPO / "deploy" / "images" / "Dockerfile"
+LICENSE = REPO / "LICENSE"
+# 라이선스 글에 있던 사실이 아닌 문장. 이미지에 함께 든 것 가운데 라이선스 글이 없는 것이 있다.
+UNTRUE_LICENSE_SENTENCE = "그 라이선스의 글은 그것과 함께 들어 있습니다."
 
 # 명세 "설치 안내"와 03의 일지가 넘긴 문장에서 안내가 반드시 가져야 할 낱말. 낱말마다 그 낱말이
 # 지키는 항목을 적는다.
@@ -77,6 +84,11 @@ REQUIRED: dict[str, str] = {
     "--profile reranker": "리랭커를 프로필로 켜는 명령",
     "models/reranker": "리랭커의 모델 폴더",
     "RAG_DEFAULT_RERANKER_URL=http://reranker:80": "리랭커의 끝점",
+    "RAG_WORKER_CONCURRENCY": "평가를 쓰는 설치가 둘 이상으로 둘 작업자의 슬롯",
+    "서버와 작업자에 같게": "리랭커의 설정이 다르면 작업자가 평가를 실패로 끝낸다는 것",
+    "리랭커도 함께 늘": "평가를 동시에 돌려 빨라지려면 리랭커도 늘려야 한다는 것",
+    "보관 날수를 줄이": "평가 결과가 차지하는 크기를 줄이는 길",
+    "100MB 안팎": "질의 1,000건의 평가 한 번이 차지하는 크기의 어림",
     "docker compose run --rm migrate": "리랭커를 켠 뒤 마이그레이션을 다시 돌리는 명령",
     "11GiB": "리랭커를 켠 설치의 메모리",
     "RAG_SEARCH_TIMEOUT_SECONDS": "리랭커를 켠 설치의 검색 시간 제한",
@@ -93,7 +105,7 @@ REQUIRED: dict[str, str] = {
     "docker save": "인터넷이 막힌 곳의 반입",
     "docker load": "인터넷이 막힌 곳의 반입",
     "sha256sum": "인터넷이 막힌 곳의 반입의 해시 대조",
-    "docker image inspect": "대조할 해시가 이미지의 ID라는 것",
+    "docker image inspect": "옮긴 이미지를 파일 층의 목록으로 견주는 것",
     "compose.override.yaml": "반입한 이미지의 로컬 이름을 쓰게 하는 파일",
     "100회": "Docker Hub의 받는 횟수 제한(로그인하지 않은 때)",
     "200회": "Docker Hub의 받는 횟수 제한(무료 개인 계정)",
@@ -1331,6 +1343,37 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     return problems
 
 
+# 옮긴 이미지를 견주는 값. 이미지의 ID는 Docker가 이미지를 두는 방식이 다르면 같은 이미지에도
+# 다르게 보여, 파일 층의 목록을 해시 한 줄로 줄여 견준다.
+LAYERS_VALUE = (
+    "docker image inspect --format '{{json .RootFS.Layers}}' \"$image\" | sha256sum | cut -d' ' -f1"
+)
+LAYERS_FILE = "rag-engine-images.layers"
+
+
+def 옮긴_이미지_견주기_어긋남(files: 묶음_파일) -> list[str]:
+    """받는 기계가 값을 적는 명령과 싣는 기계가 견주는 명령이 같은 값을 읽지 않거나, 그 값이
+    파일 층의 목록이 아닌 곳."""
+    commands = 안내의_명령(files.guide)
+    line = f'echo "$({LAYERS_VALUE}) $image"'
+    written = f"for image in $IMAGES; do {line}; done > {LAYERS_FILE}"
+    compared = (
+        f"for image in $(cut -d' ' -f2 {LAYERS_FILE}); do {line}; done"
+        f" | diff - {LAYERS_FILE} && echo 같다"
+    )
+    problems: list[str] = []
+    if written not in commands:
+        problems.append(f"받는 기계가 파일 층의 목록을 적는 명령이 없다: {written}")
+    if compared not in commands:
+        problems.append(f"싣는 기계가 같은 값을 견주는 명령이 없다: {compared}")
+    problems.extend(
+        f"이미지의 ID를 읽는 명령이 남았다: {command}"
+        for command in commands
+        if "{{.Id}}" in command
+    )
+    return problems
+
+
 # 이름이 정합을 대는 쪽이고, 변이 시험이 같은 이름의 검사가 걸리는지 본다.
 정합_검사: dict[str, Callable[[묶음_파일], list[str]]] = {
     "인증서 이름": 인증서_이름_어긋남,
@@ -1352,6 +1395,7 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     "진단 묶음 볼륨": 진단_묶음_볼륨_어긋남,
     "진단 명령": 진단_명령_어긋남,
     "읽기 토큰 명령": 읽기_토큰_명령_어긋남,
+    "옮긴 이미지 견주기": 옮긴_이미지_견주기_어긋남,
 }
 
 # (걸려야 할 검사, 바꿀 칸, 바꿀 글, 바꾼 글). 칸마다 한 글자라도 어긋나면 그 검사가 걸린다.
@@ -1752,6 +1796,34 @@ def 읽기_토큰_명령_어긋남(files: 묶음_파일) -> list[str]:
     ("읽기 토큰 명령", "guide", "</dev/null", ""),
     ("읽기 토큰 명령", "guide", "rag-engine create-reader-token", "rag-engine read-token"),
     ("읽기 토큰 명령", "guide", "$(docker compose exec -T", "<(docker compose exec -T"),
+    # 옮긴 이미지 견주기. 받는 기계의 값만, 싣는 기계의 값만, 두 쪽의 값을 함께 어긋낸다.
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "in $IMAGES; do echo \"$(docker image inspect --format '{{json .RootFS.Layers}}'",
+        "in $IMAGES; do echo \"$(docker image inspect --format '{{json .Config}}'",
+    ),
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "images.layers); do echo \"$(docker image inspect --format '{{json .RootFS.Layers}}'",
+        "images.layers); do echo \"$(docker image inspect --format '{{json .Config}}'",
+    ),
+    (
+        "옮긴 이미지 견주기",
+        "guide",
+        "'{{json .RootFS.Layers}}' \"$image\" | sha256sum | cut -d' ' -f1",
+        "'{{.Id}}' \"$image\"",
+    ),
+    ("옮긴 이미지 견주기", "guide", "done > rag-engine-images.layers", "done > images.txt"),
+    ("옮긴 이미지 견주기", "guide", "diff - rag-engine-images.layers", "cat"),
+    (
+        # 두 명령은 그대로 두고 ID를 읽는 명령 한 줄만 더한다.
+        "옮긴 이미지 견주기",
+        "guide",
+        "docker load -i rag-engine-images.tar\n",
+        "docker load -i rag-engine-images.tar\ndocker image inspect --format '{{.Id}}' nginx\n",
+    ),
 )
 
 
@@ -1866,3 +1938,301 @@ def test_배포_파일_묶음에_안내와_두_폴더의_설명이_든다(tmp_pa
             assert member.read().decode("utf-8") == source.read_text(encoding="utf-8")
         assert f"{root}/models/embedding" not in names
         assert f"{root}/sources/regulations" not in names
+
+
+def test_라이선스_글_두_벌은_같고_사실이_아닌_문장이_없다() -> None:
+    text = LICENSE.read_text(encoding="utf-8")
+    assert (STANDALONE / "LICENSE").read_text(encoding="utf-8") == text
+    assert "저마다의 라이선스를 따릅니다." in text
+    assert UNTRUE_LICENSE_SENTENCE not in text
+
+
+# 0.1.0의 소개 글이 드는 파일 형식은 서버가 받는 것과 같아야 한다. 처음 설치하는 운영자가 되는
+# 일과 아직 되지 않는 일을 이 글에서 읽는다(release-0-1 티켓 08). "아직 되지 않는 일" 문단은 받지
+# 않는 형식을 부르므로 빼고 본다. 아래 이름에 없는 형식은 이 시험이 보지 못한다.
+INTRO = REPO / "docs" / "release-notes" / "intro" / "0.1.0.md"
+INTRO_NOT_YET: Final = "**아직 되지 않는 일"
+DOCUMENT_FORMAT_NAME: Final = re.compile(
+    r"(?<![A-Za-z])(?:PDF|DOCX|DOC|HWPX|HWP|XLSX|XLS|PPTX|PPT|TXT|HTML|ODT|RTF)(?![A-Za-z])"
+)
+
+
+def _intro_format_problems(text: str) -> list[str]:
+    paragraphs = text.split("\n\n")
+    not_yet = [one for one in paragraphs if one.startswith(INTRO_NOT_YET)]
+    if len(not_yet) != 1:
+        return [f"'{INTRO_NOT_YET}'로 시작하는 문단이 하나가 아니다: {len(not_yet)}개"]
+    named = {
+        name
+        for one in paragraphs
+        if one not in not_yet
+        for name in DOCUMENT_FORMAT_NAME.findall(one)
+    }
+    accepted = {extension.removeprefix(".").upper() for extension in SUPPORTED_EXTENSIONS}
+    return [f"서버가 받는데 소개 글에 없다: {name}" for name in sorted(accepted - named)] + [
+        f"서버가 받지 않는데 소개 글이 든다: {name}" for name in sorted(named - accepted)
+    ]
+
+
+def test_이_저장소의_소개_글이_드는_파일_형식은_서버가_받는_형식과_같다() -> None:
+    assert _intro_format_problems(INTRO.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("PDF, DOCX를 받습니다.\n\n**아직 되지 않는 일.** HWP는 안 됩니다.", "없다: HWPX"),
+        ("PDF, DOCX, HWPX, XLSX를 받습니다.\n\n**아직 되지 않는 일.** HWP.", "든다: XLSX"),
+        ("PDF, DOCX, HWPX, HWP를 받습니다.\n\n**아직 되지 않는 일.** 없습니다.", "든다: HWP"),
+        ("PDF, DOCX, HWPX를 받습니다.", "하나가 아니다"),
+    ],
+)
+def test_파일_형식이_어긋난_소개_글을_잡는다(text: str, expected: str) -> None:
+    assert any(expected in problem for problem in _intro_format_problems(text))
+
+
+def test_배포_파일_묶음의_맨_위에_저장소의_라이선스_파일이_그대로_든다(tmp_path: Path) -> None:
+    built = build_bundle(STANDALONE, tmp_path, "0.1.0-rc.1", "njh6803")
+    with tarfile.open(built) as archive:
+        name = "rag-engine-0.1.0-rc.1/LICENSE"
+        assert name in archive.getnames(), "묶음에 LICENSE 가 없다"
+        member = archive.extractfile(name)
+        assert member is not None
+        assert member.read() == LICENSE.read_bytes()
+
+
+# 안내가 보이는 `/api/v1` 요청의 이름. 서버는 받는다고 적히지 않은 이름과 본문을 422로 거절하므로
+# (release-0-1 티켓 01), 안내의 요청이 틀리면 따라 친 운영자가 오류를 받는다. 본문과 주소 뒤의
+# 이름은 계약 파일에 적힌 것만 본다. 본문의 맨 위 이름까지만 보고 안쪽 객체의 이름은 보지 않는다.
+OPENAPI = REPO / "openapi.json"
+
+
+class _Parameter(BaseModel):
+    name: str
+    location: str = Field(alias="in")
+
+
+class _ApiOperation(BaseModel):
+    parameters: list[_Parameter] = []
+    request_body: dict[str, JsonValue] | None = Field(default=None, alias="requestBody")
+
+
+class _Schema(BaseModel):
+    ref: str | None = Field(default=None, alias="$ref")
+    any_of: list[dict[str, JsonValue]] = Field(default=[], alias="anyOf")
+    one_of: list[dict[str, JsonValue]] = Field(default=[], alias="oneOf")
+    properties: dict[str, JsonValue] = {}
+
+
+class _Components(BaseModel):
+    schemas: dict[str, dict[str, JsonValue]]
+
+
+class _Contract(BaseModel):
+    paths: dict[str, dict[str, _ApiOperation]]
+    components: _Components
+
+
+def _body_names(schema: dict[str, JsonValue], contract: _Contract) -> set[str]:
+    """본문 스키마가 받는 맨 위 이름. 둘 가운데 하나를 받는 본문이면 둘의 이름을 합친다."""
+    parsed = _Schema.model_validate(schema)
+    if parsed.ref is not None:
+        return _body_names(contract.components.schemas[parsed.ref.rsplit("/", 1)[-1]], contract)
+    names = set(parsed.properties)
+    for option in (*parsed.any_of, *parsed.one_of):
+        names |= _body_names(option, contract)
+    return names
+
+
+class _ApiRequest(NamedTuple):
+    method: str
+    path: str
+    query: list[str]
+    body: list[str] | None
+
+
+_QUERY_OR_BODY_FLAGS: Final = (
+    "-d",
+    "--data",
+    "--data-raw",
+    "--data-binary",
+    "--data-urlencode",
+    "--json",
+)
+_FORM_FLAGS: Final = ("-F", "--form", "--form-string")
+_METHOD_FLAGS: Final = ("-X", "--request")
+
+
+def _data_names(item: str) -> list[str]:
+    """`-d` 따위의 값이 싣는 이름. JSON 객체면 맨 위 이름이고 아니면 `이름=값&…`의 이름이다.
+    파일에서 읽는 값(`@파일`)의 이름은 보지 못한다."""
+    if item.startswith("@"):
+        return []
+    if item.startswith("{"):
+        return list(TypeAdapter(dict[str, JsonValue]).validate_json(item))
+    return [name for name, _ in parse_qsl(item, keep_blank_values=True)]
+
+
+def _api_request(command: str) -> _ApiRequest | None:
+    """`/api/v1`을 부르는 curl 명령의 메서드, 경로, 주소 뒤의 이름, 본문의 이름. 아니면 `None`.
+
+    못 보는 것: `curl`로 시작하지 않는 명령, 산문 속의 요청, 옵션에 값을 붙여 쓴 꼴(`-d'{}'`,
+    `--json={}`), 파일에서 읽는 본문의 이름."""
+    words = shlex.split(command)
+    urls = [
+        word for word in words if word.startswith(("https://", "http://")) and "/api/v1/" in word
+    ]
+    if not words or words[0] != "curl" or not urls:
+        return None
+    url = urlsplit(urls[0])
+    pairs = list(zip(words, words[1:], strict=False))
+    data = [(flag, value) for flag, value in pairs if flag in _QUERY_OR_BODY_FLAGS]
+    form = [value for flag, value in pairs if flag in _FORM_FLAGS]
+    methods = [value for flag, value in pairs if flag in _METHOD_FLAGS]
+    query = [name for name, _ in parse_qsl(url.query, keep_blank_values=True)]
+    if "-G" in words or "--get" in words:
+        # `--data-urlencode`는 값의 `&`를 글자로 싣고, 나머지는 `&`에서 다음 이름이 시작한다.
+        for flag, value in data:
+            if flag == "--data-urlencode":
+                query.append(value.split("=", 1)[0])
+            else:
+                query += _data_names(value)
+        data = []
+    body = None
+    if data or form:
+        body = [name for _, item in data for name in _data_names(item)]
+        body += [item.split("=", 1)[0] for item in form]
+    method = methods[0] if methods else ("POST" if body is not None else "GET")
+    return _ApiRequest(method.lower(), url.path, query, body)
+
+
+def _find_operation(contract: _Contract, request: _ApiRequest) -> _ApiOperation | None:
+    """글자 그대로 맞는 경로를 먼저 찾고, 없으면 `{이름}` 자리가 있는 경로를 찾는다."""
+    for path, item in sorted(contract.paths.items(), key=lambda entry: entry[0].count("{")):
+        pattern = re.sub(r"\\\{[^/]+?\\\}", "[^/]+", re.escape(path))
+        if re.fullmatch(pattern, request.path) and request.method in item:
+            return item[request.method]
+    return None
+
+
+def 안내의_API_요청_어긋남(guide: str, contract_text: str) -> list[str]:
+    """안내의 `/api/v1` 요청 가운데 계약과 어긋난 것."""
+    contract = _Contract.model_validate_json(contract_text)
+    requests = [found for line in 안내의_명령(guide) if (found := _api_request(line))]
+    if not requests:
+        return ["안내의 bash 블록에 /api/v1 요청이 없다"]
+    problems: list[str] = []
+    for request in requests:
+        label = f"{request.method.upper()} {request.path}"
+        operation = _find_operation(contract, request)
+        if operation is None:
+            problems.append(f"계약에 없는 요청: {label}")
+            continue
+        accepted = {item.name for item in operation.parameters if item.location == "query"}
+        problems += [
+            f"{label}: 주소 뒤에서 받지 않는 이름 {name}"
+            for name in request.query
+            if name not in accepted
+        ]
+        if request.body is None:
+            continue
+        if operation.request_body is None:
+            problems.append(f"{label}: 본문을 받지 않는 요청에 본문을 싣는다")
+            continue
+        content = TypeAdapter(dict[str, dict[str, dict[str, JsonValue]]]).validate_python(
+            operation.request_body["content"]
+        )
+        names: set[str] = set()
+        for media in content.values():
+            names |= _body_names(media["schema"], contract)
+        problems += [
+            f"{label}: 본문에서 받지 않는 이름 {name}" for name in request.body if name not in names
+        ]
+    return problems
+
+
+def test_이_저장소의_설치_안내의_API_요청은_계약이_받는_이름만_쓴다() -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+
+    assert 안내의_API_요청_어긋남(guide, OPENAPI.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            'documents?source=default"',
+            'documents?sorce=default"',
+            "주소 뒤에서 받지 않는 이름 sorce",
+        ),
+        ('{"apply_empty":true}', '{"aply_empty":true}', "본문에서 받지 않는 이름 aply_empty"),
+        (
+            "sources/regulations/check \\\n",
+            "sources/regulations/check -d '{}' \\\n",
+            "본문을 받지 않는 요청에 본문을 싣는다",
+        ),
+        ("sources/regulations/restore", "sources/regulations/revive", "계약에 없는 요청"),
+    ],
+    ids=["query-name", "body-name", "body-on-bodyless", "unknown-path"],
+)
+def test_계약과_어긋난_API_요청을_적은_안내를_잡는다(old: str, new: str, expected: str) -> None:
+    guide = GUIDE.read_text(encoding="utf-8")
+    assert old in guide, old
+
+    problems = 안내의_API_요청_어긋남(
+        guide.replace(old, new, 1), OPENAPI.read_text(encoding="utf-8")
+    )
+
+    assert any(expected in problem for problem in problems), problems
+
+
+def test_API_요청이_하나도_모이지_않으면_실패한다() -> None:
+    problems = 안내의_API_요청_어긋남("```bash\nls\n```\n", OPENAPI.read_text(encoding="utf-8"))
+
+    assert problems == ["안내의 bash 블록에 /api/v1 요청이 없다"]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (
+            "curl https://h/api/v1/ingest/documents -F file=@a.pdf -F grop=x",
+            "본문에서 받지 않는 이름 grop",
+        ),
+        (
+            """curl https://h/api/v1/admin/sources --data-raw '{"nmae":"x"}'""",
+            "본문에서 받지 않는 이름 nmae",
+        ),
+        (
+            "curl -X DELETE https://h/api/v1/admin/tokens/1 --json '{}'",
+            "본문을 받지 않는 요청에 본문을 싣는다",
+        ),
+        ("curl http://127.0.0.1:8000/api/v1/admin/documents?zz=1", "주소 뒤에서 받지 않는 이름 zz"),
+        (
+            "curl -G https://h/api/v1/admin/documents -d 'source=default&zz=1'",
+            "주소 뒤에서 받지 않는 이름 zz",
+        ),
+    ],
+    ids=["form-name", "data-raw", "json-on-bodyless", "plain-http", "get-joined-data"],
+)
+def test_다른_꼴로_적은_어긋난_API_요청도_잡는다(command: str, expected: str) -> None:
+    guide = f"```bash\n{command}\n```\n"
+
+    problems = 안내의_API_요청_어긋남(guide, OPENAPI.read_text(encoding="utf-8"))
+
+    assert any(expected in problem for problem in problems), problems
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "TOKEN=$(curl https://h/api/v1/admin/documents?zz=1)",
+        "curl https://h/api/v1/admin/sources -d'{\"nmae\":1}'",
+        "curl https://h/api/v1/admin/sources --data @body.json",
+    ],
+    ids=["not-starting-with-curl", "attached-value", "body-from-file"],
+)
+def test_못_보는_API_요청의_꼴은_지나간다(command: str) -> None:
+    guide = f"```bash\ncurl https://h/api/v1/admin/documents\n{command}\n```\n"
+
+    assert 안내의_API_요청_어긋남(guide, OPENAPI.read_text(encoding="utf-8")) == []

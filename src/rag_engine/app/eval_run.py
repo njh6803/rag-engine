@@ -3,7 +3,9 @@ eval-screen 티켓 02).
 
 질의마다 실제 검색과 같은 준비를 한다. 받은 지식베이스의 현재 버전에 적힌 모델·차원으로 질의를
 임베딩하고, 같은 키워드 토크나이저로 토큰을 뽑고, 설정의 후보 수와 `CandidateScan.EXACT`로
-`diagnose_candidates`를 부른다. 단계의 순위는 한 번의 결과에서 만든다. 그 앞뒤로 기대 근거의
+`diagnose`를 부른다. `diagnose`는 검색과 같은 코드(`find_candidates.py`)로 검색 사본에 묻고 조각
+표에서 확인한다. 사본에 물을 수 없으면 `CopyUnavailable`이고, 바꾸지 않고 올린다. 단계의 순위는 한
+번의 결과에서 만든다. 그 앞뒤로 기대 근거의
 문서가 바뀌었으면 검색부터 다시 하고, 처음 것을 넣어 세 번까지만 읽는다(`_search_and_read`,
 eval-screen 티켓 11). 벡터만은
 `vector_rank` 순, 키워드만은 `keyword_rank` 순, 합친 뒤는 `fused_rank`가 후보 수 이하인 줄의 그
@@ -16,7 +18,7 @@ eval-screen 티켓 11). 벡터만은
 
 마지막 단계(빠른 실행은 합친 뒤, 전체 실행은 리랭크 뒤)의 상위 10개에 닿은 조각이 없는 질의에는
 탈락 지점과 낱말 겹침(`QueryMiss`)을 붙인다(`eval_misses`). 필터가 붙은 질의는
-`diagnose_candidates`를 `CandidateScan.INDEX`로 한 번 더 불러 HNSW 계획의 벡터 후보 수를
+`diagnose`를 `CandidateScan.INDEX`로 한 번 더 불러 색인을 쓰는 탐색의 벡터 후보 수를
 센다(`FilterScanProbe`). 정확 스캔도 후보를 채우지 못하는 경우(필터를 지나는 조각이 후보 수보다
 적다)는 모자란 것으로 세지 않는다.
 
@@ -68,6 +70,12 @@ from rag_engine.app.eval_misses import (
     word_overlap,
 )
 from rag_engine.app.eval_stages import FAST_STAGES, Stage
+from rag_engine.app.find_candidates import (
+    CopyMissing,
+    CopyUnavailable,
+    FindDeps,
+    find_candidates,
+)
 from rag_engine.domain.entities import (
     CandidateScan,
     DiagnosedHit,
@@ -92,15 +100,23 @@ from rag_engine.domain.ports import (
     EmbedderFor,
     KeywordTokenizer,
     Reranker,
+    SearchCopy,
     Transaction,
     UnitOfWork,
 )
+from rag_engine.domain.search_copy import CopyBlock
 
 type Reach = tuple[frozenset[int], ...]
 
 
 # LLM 판정이 보는 순위의 깊이(명세 "LLM 관련성 판정"). 지표의 가장 깊은 순위(@10)와 같다.
 JUDGED_TOP: Final = 10
+
+# 질의 하나의 후보를 Qdrant에 묻는 데 주는 시간(초). 평가는 검색의 시간 제한을 재지 않아, 답이
+# 없는 Qdrant에 영원히 매달리지 않을 만큼만 둔다.
+_QDRANT_LIMIT_SECONDS: Final = 60.0
+
+_VERSION_CHANGED: Final = "평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다"
 
 # 검색과 쪽 번호·조각 읽기를 한 벌로 읽는 횟수의 상한(처음 것 포함). 그 사이에 문서가 바뀌었으면
 # 처음부터 다시 읽는다.
@@ -126,6 +142,7 @@ class EvalRunDeps:
     unit_of_work: UnitOfWork
     embedder_for: EmbedderFor
     tokenize_keywords: KeywordTokenizer
+    search_copy: SearchCopy
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,8 +181,9 @@ class QueryMiss:
 @dataclass(frozen=True, slots=True)
 class FilterScanProbe:
     """필터가 붙은 질의 하나의 벡터 후보 수. `expected_vectors`는 정확 스캔이 낸 벡터 후보 수와 후보
-    수 가운데 작은 값이고, `index_vectors`는 HNSW 색인 계획이 낸 벡터 후보 수다. 정확 스캔도 필터를
-    지나는 조각이 후보 수보다 적어 후보를 채우지 못한 몫은 `expected_vectors`가 이미 덜어 낸다."""
+    수 가운데 작은 값이고, `index_vectors`는 색인을 쓰는 탐색이 낸 벡터 후보 수다. 정확 스캔도
+    필터를 지나는 조각이 후보 수보다 적어 후보를 채우지 못한 몫은 `expected_vectors`가 이미 덜어
+    낸다."""
 
     expected_vectors: int
     index_vectors: int
@@ -458,8 +476,8 @@ class Evaluator:
             for expectation in item.evidence
             if isinstance(expectation, PageEvidence)
         )
-        # 리랭크는 오래 걸릴 수 있어, 색인을 읽는 일(HNSW 비교 검색, 쪽 번호, 조각)을 그 앞에서
-        # 한다.
+        # 리랭크는 오래 걸릴 수 있어, 색인을 읽는 일(색인을 쓰는 비교 검색, 쪽 번호, 조각)을
+        # 그 앞에서 한다.
         read = await self._search_and_read(prepared, expected, paged)
         ranked = await self._rank(prepared, read.hits)
         chunks = {ref: document.chunks for ref, document in read.documents.items()}
@@ -691,22 +709,33 @@ async def diagnose(
     candidates: int,
     scan: CandidateScan,
 ) -> tuple[DiagnosedHit, ...]:
-    """진단용 검색을 한 번 부른다. 버전이 그사이 전환되었으면 `IndexVersionChanged`다."""
-    async with deps.unit_of_work.begin() as transaction:
-        diagnosis = await transaction.index.diagnose_candidates(
+    """진단용 검색을 한 번 부른다. 버전이 그사이 전환되었으면 `IndexVersionChanged`, 검색 사본에
+    물을 수 없으면 `CopyUnavailable`이다. Qdrant가 `_QDRANT_LIMIT_SECONDS` 안에 답하지 않은 것도
+    닿지 못한 것으로 친다."""
+    try:
+        diagnosis = await find_candidates(
+            FindDeps(deps.unit_of_work, deps.search_copy),
             SearchQuery(
                 knowledge_base_id=index.knowledge_base.id,
                 index_version_id=index.version.id,
-                dimensions=index.version.embedding_dimensions,
                 vector=prepared.vector,
                 keywords=prepared.keywords,
                 candidates=candidates,
                 filter=_search_filter(prepared.query.filter),
             ),
             scan=scan,
+            deadline=asyncio.get_running_loop().time() + _QDRANT_LIMIT_SECONDS,
         )
+    except CopyMissing:
+        # 버전이 바뀌면 물러난 버전의 컬렉션을 지운다. 그 때문에 없는 것이면 버전이 바뀐 것이다.
+        now = await read_evaluation_index(deps, index.knowledge_base.id)
+        if now.version.id == index.version.id:
+            raise
+        raise IndexVersionChanged(_VERSION_CHANGED) from None
+    except TimeoutError:
+        raise CopyUnavailable(CopyBlock.UNREACHABLE) from None
     if not diagnosis.is_current:
-        raise IndexVersionChanged("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")
+        raise IndexVersionChanged(_VERSION_CHANGED)
     return diagnosis.hits
 
 

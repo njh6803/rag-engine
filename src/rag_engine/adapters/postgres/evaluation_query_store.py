@@ -5,7 +5,7 @@
 글에 뒤 질의의 근거가 붙을 수 있다.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Final
 from uuid import UUID
 
@@ -54,6 +54,10 @@ class PostgresEvaluationQueryStore:
         )
         return (await self._connection.execute(statement)).scalar_one()
 
+    async def list_fingerprints(self, set_id: UUID) -> list[str]:
+        statement = sa.select(_QUERIES.fingerprint).where(_QUERIES.eval_set_id == set_id)
+        return list((await self._connection.execute(statement)).scalars())
+
     async def add(self, query: EvaluationQuery) -> None:
         await self.add_many([query])
 
@@ -96,6 +100,19 @@ class PostgresEvaluationQueryStore:
         )
         if after is not None:
             page = page.where(_after(set_id, after))
+        return await self._read(page)
+
+    async def list_matching(
+        self, set_id: UUID, query_ids: Collection[UUID], texts: Collection[str]
+    ) -> list[EvaluationQuery]:
+        page = (
+            sa.select(tables.eval_queries)
+            .where(
+                _QUERIES.eval_set_id == set_id,
+                sa.or_(_QUERIES.id.in_(query_ids), _QUERIES.query.in_(texts)),
+            )
+            .order_by(_QUERIES.position, _QUERIES.id)
+        )
         return await self._read(page)
 
     async def replace(self, query: EvaluationQuery) -> None:

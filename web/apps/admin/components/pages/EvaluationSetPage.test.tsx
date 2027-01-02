@@ -9,9 +9,12 @@ import type { Cache } from "swr";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { EvaluationQuery } from "../../api/evaluations";
 import { SLOW_INTERVAL_MS } from "../../hooks/usePolledRead";
+import { FAST_INTERVAL_MS } from "../../hooks/usePolledRead";
+import { serveEvaluationRuns } from "../../testing/evaluationRunServer";
+import { aLatestRun, aPair, atLocal } from "../../testing/evaluationRuns";
 import { serveEvaluations, type EvaluationScene } from "../../testing/evaluationServer";
 import { anEvidence, aQuery, aSetDetail, coverageOf } from "../../testing/evaluations";
-import { anEvaluationId } from "../../testing/ids";
+import { aKnowledgeBaseId, anEvaluationId } from "../../testing/ids";
 import { api, network, problem } from "../../testing/network";
 import { renderPage } from "../../testing/render";
 import { signedIn, visited } from "../../testing/session";
@@ -78,6 +81,8 @@ function open(
   scene: EvaluationScene = SCENE,
   address = `/evaluations/sets/${SET_ID}`,
   cache?: Cache,
+  /** 화면을 그리기 전에 서버의 응답을 갈아 끼운다. */
+  before: () => void = () => undefined,
 ) {
   signedIn();
   history.replaceState(null, "", address);
@@ -91,6 +96,7 @@ function open(
       }),
     ),
   );
+  before();
   renderPage(<EvaluationSetPage id={SET_ID} />, cache);
   return server;
 }
@@ -108,7 +114,7 @@ function sent(server: { readonly calls: readonly { readonly body: unknown }[] })
 }
 
 describe("화면의 머리와 알림", () => {
-  test("경로, 이름, 설명과 수정한 때를 보이고 CSV 와 평가 시작 단추는 없다", async () => {
+  test("경로, 이름, 설명과 수정한 때와 평가 시작 단추를 보인다", async () => {
     open();
 
     expect(await screen.findByRole("heading", { level: 1, name: "사내 규정 질의" })).toBeTruthy();
@@ -121,7 +127,7 @@ describe("화면의 머리와 알림", () => {
     );
     expect(screen.getByText("인사팀이 모은 규정 질의입니다.", { exact: false })).toBeTruthy();
     expect(screen.getByText(/12-09 17:32에 수정했습니다\./u)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /CSV|평가 시작/u })).toBeNull();
+    expect(screen.getByRole("button", { name: "평가 시작" })).toBeTruthy();
   });
 
   test("확인 필요한 질의의 수와 까닭마다의 수를 지식베이스 이름과 함께 알린다", async () => {
@@ -170,13 +176,13 @@ describe("화면의 머리와 알림", () => {
 });
 
 describe("문서가 든 지식베이스", () => {
-  test("세트의 문서 가운데 지식베이스마다 든 수를 보이고 최근 평가 칸은 없다", async () => {
+  test("세트의 문서 가운데 지식베이스마다 든 수와 최근 평가 칸을 보인다", async () => {
     open();
 
     const table = await screen.findByRole("table", { name: "세트의 문서가 든 지식베이스" });
     const row = within(table).getByRole("row", { name: /전사 지식/u });
     expect(row.textContent).toContain("41건 중 39건");
-    expect(within(table).queryByRole("columnheader", { name: "최근 평가" })).toBeNull();
+    expect(within(table).getByRole("columnheader", { name: "최근 평가" })).toBeTruthy();
     expect(screen.getByText(/가리키는 문서 41건이 어디에/u)).toBeTruthy();
   });
 });
@@ -918,7 +924,12 @@ describe("세트의 수정과 삭제", () => {
     await pick(user, "평가 세트 삭제");
     const dialog = screen.getByRole("dialog", { name: "사내 규정 질의 평가 세트를 삭제합니다" });
     expect(within(dialog).getByText("5건")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "평가 세트 삭제" }));
+    const remove = within(dialog).getByRole("button", { name: "평가 세트 삭제" });
+    // 함께 삭제되는 것을 읽어야 누를 수 있다.
+    await waitFor(() => {
+      expect(remove).toHaveProperty("disabled", false);
+    });
+    await user.click(remove);
 
     await waitFor(() => {
       expect(visited()).toEqual(["/evaluations?tab=sets"]);
@@ -947,5 +958,168 @@ describe("없는 평가 세트", () => {
     expect(screen.getByRole("link", { name: "평가 세트 목록으로" }).getAttribute("href")).toBe(
       "/evaluations?tab=sets",
     );
+  });
+});
+
+test("주소의 질의를 읽는 동안 표에서 고쳐 저장하면, 늦게 온 옛 값의 수정 창을 열지 않는다", async () => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let answered = false;
+  open(SCENE, `/evaluations/sets/${SET_ID}?query=${TRAVEL.id}`, undefined, () => {
+    network.use(
+      http.get(
+        api("/admin/evaluation-sets/:set_id/queries/:query_id"),
+        async () => {
+          await held;
+          answered = true;
+          return HttpResponse.json(TRAVEL);
+        },
+        { once: true },
+      ),
+    );
+  });
+  const user = userEvent.setup();
+  await user.click(within(await queries()).getByRole("button", { name: TRAVEL.query }));
+  const dialog = screen.getByRole("dialog", { name: "질의 수정" });
+  await sourcesLoaded(dialog);
+  await user.click(within(dialog).getByRole("button", { name: "저장" }));
+  await waitFor(() => {
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  release();
+  await waitFor(() => {
+    expect(answered).toBe(true);
+  });
+
+  await expect(screen.findByRole("dialog", {}, { timeout: 300 })).rejects.toThrow();
+  expect(new URL(location.href).searchParams.has("query")).toBe(false);
+});
+
+test("주소의 질의를 읽다 실패하면 다시 읽어 수정 창을 연다", async () => {
+  open(SCENE, `/evaluations/sets/${SET_ID}?query=${TRAVEL.id}`, undefined, () => {
+    network.use(
+      http.get(
+        api("/admin/evaluation-sets/:set_id/queries/:query_id"),
+        () =>
+          HttpResponse.json(problem("internal_error", "서버에서 오류가 났습니다", 500), {
+            status: 500,
+          }),
+        { once: true },
+      ),
+    );
+  });
+  expect(await screen.findByText("그 질의를 읽지 못했습니다")).toBeTruthy();
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "다시 읽기" }));
+
+  const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+  expect(within(dialog).getByDisplayValue(TRAVEL.query)).toBeTruthy();
+});
+
+describe("주소가 가리키는 질의", () => {
+  const openAt = (query: string) => {
+    open(SCENE, `/evaluations/sets/${SET_ID}?query=${query}`);
+  };
+
+  test("그 질의의 수정 창을 열고, 닫으면 주소에서 지운다", async () => {
+    openAt(GONE.id);
+
+    const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+    expect(within(dialog).getByDisplayValue(GONE.query)).toBeTruthy();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "취소" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(new URL(location.href).searchParams.has("query")).toBe(false);
+  });
+
+  test("그 질의가 세트에 없으면 알린다", async () => {
+    openAt(anEvaluationId("query", "없는 질의"));
+
+    expect(await screen.findByText("그 질의를 평가 세트에서 찾지 못했습니다")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+test("주소로 다시 연 질의의 수정 창은 앞서 읽어 둔 옛 값이 아니라 새로 읽은 값으로 채운다", async () => {
+  const address = `/evaluations/sets/${SET_ID}?query=${GONE.id}`;
+  const cache: Cache = new Map();
+  open(SCENE, address, cache);
+  await screen.findByRole("dialog", { name: "질의 수정" });
+  cleanup();
+
+  const changed = { ...GONE, query: "다른 운영자가 고친 질의" };
+  open({ ...SCENE, queries: [changed] }, address, cache);
+
+  const dialog = await screen.findByRole("dialog", { name: "질의 수정" });
+  expect(within(dialog).getByDisplayValue("다른 운영자가 고친 질의")).toBeTruthy();
+});
+
+describe("최근 평가", () => {
+  test("지식베이스마다 최근에 끝난 평가를 짝의 화면으로 잇고, 돌린 적이 없으면 그렇게 적는다", async () => {
+    const detail = aSetDetail("사내 규정 질의", {
+      document_count: 41,
+      knowledge_bases: [
+        coverageOf("전사 지식", 39),
+        coverageOf("영업 지원", 6),
+        coverageOf("개발 문서", 0),
+      ],
+    });
+    signedIn();
+    serveEvaluations([{ detail }]);
+    serveEvaluationRuns({
+      pairs: [
+        aPair(
+          { latest_run: aLatestRun("전사", { started_at: atLocal(12, 21, 3, 0) }) },
+          { set: "사내 규정 질의", knowledgeBase: "전사 지식" },
+        ),
+        aPair({ latest_run: null }, { set: "사내 규정 질의", knowledgeBase: "영업 지원" }),
+      ],
+    });
+    renderPage(<EvaluationSetPage id={detail.id} />);
+
+    const table = await screen.findByRole("table", { name: "세트의 문서가 든 지식베이스" });
+    const link = await within(table).findByRole("link", { name: "12-21 03:00" });
+    expect(link.getAttribute("href")).toBe(
+      `/evaluations/pairs/${detail.id}/${aKnowledgeBaseId("전사 지식")}`,
+    );
+    expect(within(table).getByRole("link", { name: "끝난 평가 없음" }).getAttribute("href")).toBe(
+      `/evaluations/pairs/${detail.id}/${aKnowledgeBaseId("영업 지원")}`,
+    );
+    expect(within(table).getByText("돌린 적 없음")).toBeTruthy();
+  });
+
+  test("짝의 평가가 돌아도 이 화면은 5초마다 읽지 않는다", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const detail = aSetDetail("사내 규정 질의", {
+      document_count: 41,
+      knowledge_bases: [coverageOf("전사 지식", 39)],
+    });
+    signedIn();
+    serveEvaluations([{ detail }]);
+    const server = serveEvaluationRuns({
+      pairs: [
+        aPair(
+          {
+            latest_run: aLatestRun("전사", { started_at: atLocal(12, 21, 3, 0) }),
+            active_run: {
+              run_id: aKnowledgeBaseId("도는 것"),
+              status: "running",
+              progress: { measured: 1, total: 3 },
+            },
+          },
+          { set: "사내 규정 질의", knowledgeBase: "전사 지식" },
+        ),
+      ],
+    });
+    renderPage(<EvaluationSetPage id={detail.id} />);
+    await screen.findByRole("link", { name: "12-21 03:00" });
+    const first = server.pairReads();
+
+    await act(() => vi.advanceTimersByTimeAsync(FAST_INTERVAL_MS * 2));
+
+    expect(server.pairReads()).toBe(first);
   });
 });

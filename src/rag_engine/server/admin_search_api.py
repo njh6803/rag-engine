@@ -19,7 +19,7 @@ from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
 from rag_engine.domain.entities import SearchHit
 from rag_engine.domain.errors import InvalidArgument, InvalidInput
 from rag_engine.server.api_version import API_VERSION
-from rag_engine.server.problems import ProblemDetails
+from rag_engine.server.problems import ProblemDetails, SearchUnavailableProblem
 from rag_engine.server.request_context import request_id_of
 from rag_engine.server.search_tool import search_result_of
 from rag_engine.server.tool_models import SearchResult
@@ -33,10 +33,11 @@ _RESPONSES: dict[int | str, dict[str, object]] = {
         "description": "그 UUID의 지식베이스가 없다(`knowledge_base_not_found`)",
     },
     503: {
-        "model": ProblemDetails,
+        "model": SearchUnavailableProblem,
         "description": (
-            "임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다"
-            "(`search_unavailable`)"
+            "지금은 검색을 마치지 못했다(`search_unavailable`). 임베딩 서버, 리랭커,"
+            " 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다. 까닭을 가를 수"
+            " 있으면 `cause`를 싣는다"
         ),
     },
 }
@@ -49,7 +50,7 @@ class SearchTestRequest(BaseModel):
     시각으로 보낸다. 결과 수 `top_k`를 비우면 서버의 기본값을 쓴다. `min_score`를 비우면
     지식베이스의 기본값을 따른다."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(min_length=1, description="찾을 질문. 저장하지도 로그에 남기지도 않는다")
     knowledge_base: UUID = Field(description="찾을 지식베이스의 UUID")

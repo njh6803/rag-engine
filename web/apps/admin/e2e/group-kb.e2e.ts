@@ -10,7 +10,9 @@
 // 3. 지식베이스 이름을 수정해도 같은 UUID 로 같은 조각을 받고, 화면의 주소는 그대로다.
 // 4. 기본 지식베이스의 청킹과 최소 점수를 화면에서 고치고, 준비 명령을 다시 돌려도 그 값이 남는다.
 // 5. 최소 점수가 있는 채 리랭커 사용을 끄는 저장은 화면이 거부하고, 직접 보낸 요청도 422 다.
-// 6. 문서가 든 그룹, 기본 그룹, 기본 지식베이스는 삭제할 수 없고, 직접 보낸 요청도 409 다.
+// 6. 문서가 든 그룹, 기본 그룹, 기본 지식베이스는 삭제할 수 없고, 직접 보낸 요청도 409 다. 그룹 화면과 거부 창의 "문서
+//    목록에서 보기"를 눌러 넘어가면 그 그룹으로 거른 문서 목록이다. 화면 단위 시험은 주소를 먼저 바꾸고 화면을 그려, 링크를
+//    눌러 넘어가는 이 길을 지나지 않는다.
 //
 // 뒤의 장면이 같은 서버를 쓰므로 끝에(실패해도) 기본 지식베이스의 설정을 되돌리고 이 장면이 만든 지식베이스를 삭제한다.
 
@@ -127,6 +129,15 @@ async function sendAsOperator(
   return { status: answered.status, code: isRecord(parsed) ? parsed.code : undefined };
 }
 
+/** 문서 화면이 그 그룹으로 걸러졌는지 본다. 거르기 칸이 그 그룹을 고른 채이고, 표에는 그 그룹에 올린 문서 하나만 있다. */
+async function expectDocumentsOf(page: Page, groupId: string): Promise<void> {
+  await expect(page).toHaveURL(`${ADMIN_URL}/documents?group=${groupId}`);
+  await expect(page.getByRole("combobox", { name: "그룹", exact: true })).toHaveValue(groupId);
+  const rows = page.getByRole("table", { name: "문서" }).locator("tbody").getByRole("row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(TITLE);
+}
+
 /** 지식베이스 하나 화면의 설정 절. */
 function settingsOf(page: Page): Locator {
   return page.getByRole("region", { name: "설정", exact: true });
@@ -241,15 +252,13 @@ test("그룹과 지식베이스를 화면에서 생성해 검색하고, 고친 �
       .filter({ hasText: TITLE });
     await expect(row.getByText("성공", { exact: true })).toBeVisible({ timeout: INGEST_MS });
 
-    await expect
-      .poll(
-        async () => {
-          found = await searchHits(token, SAMPLE_QUERY, LOCAL_MCP, knowledgeBaseId);
-          return found.length;
-        },
-        { timeout: INGEST_MS },
-      )
-      .toBeGreaterThan(0);
+    // 새 지식베이스의 검색은 첫 문서의 조각이 표에 든 뒤 검색 사본을 다 채우기 전에는 `search_unavailable` 로 답한다
+    // (ADR 0046). `expect.poll` 은 던진 예외를 다시 시도하지 않으므로 `toPass` 로 기다린다(Playwright 1.63.0 의
+    // `lib/matchers/expect.js`). 한도까지 오류가 이어지면 마지막 오류를 보이며 실패한다.
+    await expect(async () => {
+      found = await searchHits(token, SAMPLE_QUERY, LOCAL_MCP, knowledgeBaseId);
+      expect(found.length).toBeGreaterThan(0);
+    }).toPass({ timeout: INGEST_MS });
     // 새 지식베이스에는 새 그룹만 들었고 새 그룹에는 이 문서만 있다.
     expect(new Set(found.map((hit) => hit.key))).toEqual(new Set([FILE]));
     const elsewhere = await searchHits(token, SAMPLE_QUERY);
@@ -326,7 +335,7 @@ test("그룹과 지식베이스를 화면에서 생성해 검색하고, 고친 �
     expect(refused).toEqual({ status: 422, code: "min_score_requires_reranker" });
   });
 
-  await test.step("문서가 든 그룹, 기본 그룹, 기본 지식베이스는 삭제할 수 없다", async () => {
+  await test.step("문서가 든 그룹, 기본 그룹, 기본 지식베이스는 삭제할 수 없고, 남은 문서는 링크로 찾아간다", async () => {
     await page.goto(`/groups/${groupId}`);
     await page.getByRole("button", { name: "그룹 삭제", exact: true }).click();
     const denied = page.getByRole("dialog", { name: `${GROUP} 그룹을 삭제할 수 없습니다` });
@@ -358,6 +367,15 @@ test("그룹과 지식베이스를 화면에서 생성해 검색하고, 고친 �
         `/api/v1/admin/knowledge-bases/${defaultKnowledgeBaseId}`,
       ),
     ).toEqual({ status: 409, code: "knowledge_base_protected" });
+
+    // 삭제할 수 없는 그룹에 남은 문서는 그룹 화면과 거부 창의 링크로 찾아간다. 링크를 눌러 넘어가야 하므로 주소로 바로 열지 않는다.
+    await page.goto(`/groups/${groupId}`);
+    await page.getByRole("link", { name: "문서 목록에서 보기", exact: true }).click();
+    await expectDocumentsOf(page, groupId);
+    await page.goto(`/groups/${groupId}`);
+    await page.getByRole("button", { name: "그룹 삭제", exact: true }).click();
+    await denied.getByRole("link", { name: "문서 목록에서 보기", exact: true }).click();
+    await expectDocumentsOf(page, groupId);
   });
 
   expect(crashes).toEqual([]);

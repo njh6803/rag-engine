@@ -94,7 +94,7 @@ export async function searchHits(
   const message = messageOf(called, 2);
   const result = isRecord(message) ? message.result : undefined;
   if (!isRecord(result) || result.isError === true || !isRecord(result.structuredContent)) {
-    throw new Error("MCP search 가 결과를 내지 않았다");
+    throw new Error(`MCP search 가 결과를 내지 않았다(${errorCodeOf(result)})`);
   }
   const results = result.structuredContent.results;
   if (!Array.isArray(results)) {
@@ -112,6 +112,24 @@ export async function searchHits(
     }
     return { key: item.key, documentId: item.document_id, rank: item.rank, score: item.score };
   });
+}
+
+/** 도구 오류 결과의 글(서버의 `ToolError` JSON)에서 오류 코드만 꺼낸다. 읽지 못하면 "오류 코드 없음"이다. */
+function errorCodeOf(result: unknown): string {
+  const missing = "오류 코드 없음";
+  const content = isRecord(result) && Array.isArray(result.content) ? result.content : [];
+  const first: unknown = content[0];
+  if (!isRecord(first) || typeof first.text !== "string") {
+    return missing;
+  }
+  let problem: unknown;
+  try {
+    problem = JSON.parse(first.text);
+  } catch {
+    // 서버의 `ToolError` 가 아닌 오류 글(MCP SDK 가 낸 것 따위)은 JSON 이 아닐 수 있다.
+    return missing;
+  }
+  return isRecord(problem) && typeof problem.code === "string" ? problem.code : missing;
 }
 
 function post(target: McpTarget, headers: Record<string, string>, body: object): Promise<Answer> {

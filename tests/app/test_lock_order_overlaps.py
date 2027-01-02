@@ -19,6 +19,7 @@ import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.gates import Gate, GatedUnitOfWork, Point
 from tests.support.interleaving import rejecting_embedder_for
@@ -58,6 +59,9 @@ from rag_engine.domain.errors import ErrorCode
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 RETENTION_DAYS = 30
 LATER = NOW + timedelta(days=1)
@@ -180,6 +184,7 @@ async def _about_to_switch(pipeline: Pipeline, *, other_source: Source | None = 
     last = await _ingest(pipeline, "규정.docx")
     await _work(pipeline)
     started = await start(pipeline)
+    await reflect(pipeline)
     last_job = await _claimed(pipeline, last)
     if await _has_queued_job(pipeline, other):
         await index_document(pipeline.deps(), await pipeline.claim())
@@ -218,6 +223,7 @@ async def test_문서_삭제와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     else:
         gate = Gate("after_archive")
         await _overlap(pipeline, gate, delete(gate), _switch(pipeline, world))
+    await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
 
@@ -241,6 +247,7 @@ async def test_원천_삭제와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     else:
         gate = Gate("after_archive")
         await _overlap(pipeline, gate, delete(gate), _switch(pipeline, world))
+    await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
 
@@ -270,6 +277,7 @@ async def test_원천_복구와_버전_전환이_겹쳐도_둘_다_끝난다(pip
     await _work(pipeline)
     await _delete_source_now(pipeline, source)
     started = await start(pipeline)
+    await reflect(pipeline)
     world = _Switching(started.index_version_id, await _claimed(pipeline, last), removed)
     job = await _restoration_job(pipeline, source)
 
@@ -308,6 +316,7 @@ async def test_남은_대기를_지우는_색인_작업과_원천_삭제가_겹�
     building = await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -357,6 +366,7 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
     await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -365,6 +375,7 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
     # 작업자(`_work`)는 작업을 마친 뒤 물러난 버전의 조각을 지운다. 그 조각이 남은 때를 보려고 색인
     # 작업만 부른다.
     await index_document(pipeline.deps(), await pipeline.claim())
+    await reflect(pipeline)
     assert await pipeline.chunk_texts(document_id, first_version)
     await remove_knowledge_base_group(
         pipeline.unit_of_work, joining.id, other.id, request_id=new_id(), now=NOW
@@ -384,8 +395,8 @@ async def test_지식베이스_삭제와_물러난_버전에도_조각이_남은
 async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제가_겹쳐도_둘_다_끝난다(
     pipeline: Pipeline,
 ) -> None:
-    # 원천 삭제는 첫 문서의 조각을 옮긴 뒤 둘째 문서의 조각이 남은 "인사"의 버전 행을 잡게 된다.
-    # "인사"의 재색인 시작은 그 버전 행을 쥔 채 색인을 만들려고 조각 표를 기다린다.
+    # 원천 삭제는 둘째 문서의 조각이 남은 "인사"의 버전 행을 잡아야 하고, "인사"의 재색인 시작은 그
+    # 버전 행을 쥔 채 작업을 넣고 커밋 전에 멈춘다.
     source = await _source(pipeline, "지울 원천")
     other = await pipeline.add_group("영업")
     joining, _ = await pipeline.add_knowledge_base("인사", other)
@@ -397,7 +408,7 @@ async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제�
     await remove_knowledge_base_group(
         pipeline.unit_of_work, joining.id, other.id, request_id=new_id(), now=NOW
     )
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,
@@ -405,6 +416,7 @@ async def test_남은_조각의_버전을_쥔_재색인_시작과_원천_삭제�
         start_reindex(
             GatedUnitOfWork(pipeline.engine, gate),
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             joining.id,
             request_id=new_id(),
@@ -473,6 +485,7 @@ async def test_삭제_도중에_그룹을_넣고_재색인해도_맡은_작업_�
         started = await start_reindex(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             joining.id,
             request_id=new_id(),
@@ -594,13 +607,20 @@ async def test_갱신일만_바뀐_수집과_버전_전환이_겹쳐도_물러�
     if first == "전환":
         gate = Gate("after_switch")
         await _overlap(pipeline, gate, _switch(pipeline, world, gate), touch())
+        # 먼저 끝난 전환 뒤에 온 수집은 새 현재 버전에 표시를 남긴다.
+        assert (world.other_id, world.building_id) in await marked(pipeline.engine)
     else:
         gate = Gate("after_chunk_copies")
         await _overlap(pipeline, gate, touch(gate), _switch(pipeline, world))
+        # 먼저 끝난 수집이 새 버전에 표시를 남겨, 그것을 반영할 때까지 바뀌지 않는다.
+        async with pipeline.unit_of_work.begin() as transaction:
+            waiting = await transaction.catalog.get_index_version(world.building_id)
+        assert waiting is not None and waiting.status is IndexVersionStatus.BUILDING
+        assert (world.other_id, world.building_id) in await marked(pipeline.engine)
+        await reflect(pipeline)
 
     await _assert_switched(pipeline, world.building_id)
     assert await marks_on_retired(pipeline.engine) == set()
-    assert (world.other_id, world.building_id) in await marked(pipeline.engine)
 
 
 @pytest.mark.parametrize("first", ["삭제", "갱신일만 바뀐 수집"])
@@ -616,6 +636,7 @@ async def test_갱신일만_바뀐_수집과_재색인_중인_지식베이스의
     started = await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         joining.id,
         request_id=new_id(),
@@ -727,6 +748,7 @@ def _reindexing(
     return start_reindex(
         _overlapped(pipeline, gate),
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id,
         request_id=new_id(),
@@ -738,11 +760,10 @@ def _reindexing(
 async def test_갱신일만_바뀐_수집과_재색인_시작이_겹쳐도_둘_다_끝난다(
     pipeline: Pipeline, first: str
 ) -> None:
-    # 재색인 시작은 버전 행을 잡은 채 조각 표에 색인을 만든다. 수집이 조각을 먼저 고치고 버전 행을
-    # 기다리면 둘이 서로를 기다린다.
+    # 재색인 시작과 갱신일만 바뀐 수집은 같은 버전 행을 잡는다. 어느 쪽이 먼저여도 둘 다 끝난다.
     await _ingest(pipeline, "휴가.docx")
     await _work(pipeline)
-    gate = Gate("before_version_index" if first == "재색인 시작" else "after_chunk_copies")
+    gate = Gate("after_enqueue_missing" if first == "재색인 시작" else "after_chunk_copies")
 
     def touching(at: Gate | None) -> Coroutine[object, object, object]:
         unit_of_work = _overlapped(pipeline, at)
@@ -770,7 +791,7 @@ async def test_그룹을_바꾸는_수집과_남은_조각이_있는_지식베�
     await remove_knowledge_base_group(
         pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
     )
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,
@@ -784,8 +805,10 @@ async def test_원천_정리와_남은_조각이_있는_지식베이스의_재�
     pipeline: Pipeline,
 ) -> None:
     # 원천 삭제 작업이 돌기 전에 보관 기간이 지나면 정리 작업이 살아 있는 문서째 지운다. 둘째
-    # 문서의 그룹 "영업"은 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 첫
-    # 문서의 조각을 지운 뒤에 "인사"의 버전 행을 새로 기다리면 재색인 시작과 서로를 기다린다.
+    # 문서의 그룹 "영업"은 "인사"에서 빠졌고 맞추기가 아직 돌지 않아 "인사"에 조각이 남았다. 재색인
+    # 시작과 정리가 겹쳐도 둘 다 끝나는지 본다. 재색인 시작이 조각 표를 잠그지 않게 된 뒤
+    # (qdrant-search 19)로는, 정리가 "인사"의 버전 행을 뒤늦게 새로 기다리게 고쳐도 이 장면은
+    # 통과한다.
     source = await _source(pipeline, "인사 서버")
     other = await pipeline.add_group("영업")
     leftover, _ = await pipeline.add_knowledge_base("인사", other)
@@ -796,7 +819,7 @@ async def test_원천_정리와_남은_조각이_있는_지식베이스의_재�
         pipeline.unit_of_work, leftover.id, other.id, request_id=new_id(), now=NOW
     )
     await request_source_deletion(pipeline.unit_of_work, source.name, request_id=new_id(), now=NOW)
-    gate = Gate("before_version_index")
+    gate = Gate("after_enqueue_missing")
 
     await _overlap(
         pipeline,

@@ -1,7 +1,7 @@
 "use client";
 
 // 지식베이스 하나의 본문(group-kb 명세 "화면", 그려 둔 보드 kb-page, kb-reindex, kb-default). 경로 줄, 제목과 "기본" 표지와 설명과
-// UUID, 색인(진행 줄이나 알림 하나, 현재 색인 버전과 문서와 조각의 수와 마지막 재색인, 재색인 기록), 든 그룹, 설정, 설치가 정하는 것,
+// UUID, 색인(진행 줄이나 알림 하나(검색 사본을 채우는 동안에는 "검색을 준비하는 중입니다"가 먼저다), 현재 색인 버전과 문서와 조각의 수와 마지막 재색인, 재색인 기록), 든 그룹, 설정, 설치가 정하는 것,
 // 삭제가 위에서 아래로 한 열로 선다. 설정 절은 이름, 설명, 청킹(전략, 조각 최대 크기, 겹침), 리랭커 사용, 최소 점수 기본값, LLM 으로
 // 내보내기 허용(eval-screen 보드 kb-export)을 고치는 칸과 "저장", "되돌리기"를 둔다(화면 20, 21, 31). 든 그룹 절의 "그룹 넣기"
 // 단추(티켓 08)와 그룹마다의 "빼기" 단추(티켓 09), 삭제 절의 "지식베이스 삭제"
@@ -31,6 +31,7 @@ import {
 } from "../../format/knowledgeBases";
 import { lastReindexFact, reindexHistoryOf } from "../../format/reindexHistory";
 import { keptReindexOf, keptTitle, remainingMissesOf } from "../../format/reindexNotice";
+import { chunkProgressText, preparingCopyOf, PREPARING_TITLE } from "../../format/searchCopy";
 import { count, monthDayTime } from "../../format/time";
 import { DefaultBadge } from "../atoms/DefaultBadge";
 import { CopyUuid } from "../molecules/CopyUuid";
@@ -189,6 +190,39 @@ function IndexNotice({
       <Mono>{monthDayTime(misses.finishedAt)}</Mono>
       {`에 끝났습니다. ${misses.body}`}
     </Notice>
+  );
+}
+
+/** 검색 사본을 채우는 동안의 알림(보드 kb-preparing). 색인 절의 다른 알림보다 먼저 선다. */
+function PreparingNotice({
+  copy,
+}: {
+  readonly copy: NonNullable<KnowledgeBaseDetail["search_copy"]>;
+}) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-l border border-info/45 bg-bg-raised px-4 py-3"
+    >
+      <span className="mt-1 inline-flex text-info">
+        <Icon name="info" size="16" label="알림" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-body font-semibold">{PREPARING_TITLE}</span>
+        <span className="text-small text-text-muted">
+          검색 사본을 조각에서 다시 채우고 있습니다. 다 채우면 저절로 검색되고, 문서와 조각은 그대로
+          있습니다.
+        </span>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <div className="max-w-wide min-w-0 grow basis-cell-max">
+            <Progress value={copy.filled_chunks} max={copy.total_chunks} label="검색 준비" />
+          </div>
+          <span className="font-mono text-mono whitespace-nowrap text-text-muted">
+            {chunkProgressText(copy)}
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -461,6 +495,7 @@ export function KnowledgeBaseDetailView({
 }: KnowledgeBaseDetailViewProps) {
   const { installation } = knowledgeBase;
   const building = knowledgeBase.building !== null;
+  const preparing = preparingCopyOf(knowledgeBase);
   // 재색인이 돌기 시작했으면(다른 곳에서 먼저 눌러 409 로 거절된 뒤 다음 읽기가 진행 줄을 세운 때처럼) 옛 실패는 맞지 않는다.
   const failure = building || reindexFailure === null ? null : describeFailure(reindexFailure);
   return (
@@ -498,7 +533,9 @@ export function KnowledgeBaseDetailView({
             requestId={failure.requestId}
           />
         )}
-        {building ? (
+        {preparing !== null ? (
+          <PreparingNotice copy={preparing} />
+        ) : building ? (
           <ReindexProgress knowledgeBase={knowledgeBase} />
         ) : (
           <IndexNotice

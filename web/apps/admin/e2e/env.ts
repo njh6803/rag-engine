@@ -23,6 +23,15 @@ export const RERANKER_URL = `http://127.0.0.1:${String(RERANKER_PORT)}`;
 export const RERANKER_MODEL = "BAAI/bge-reranker-v2-m3";
 
 /**
+ * LLM 관련성 판정의 끝점 자리에 세우는 가짜(`tests/support/claude_stub_main.py`)의 포트. 판정 요청은 이 가짜만 받고 진짜
+ * LLM 에는 나가지 않는다. 받은 요청의 수는 `JUDGE_URL` 아래 `/requests/count` 가 낸다. 모델과 키는 가짜 값이다.
+ */
+export const JUDGE_PORT = 8112;
+export const JUDGE_URL = `http://127.0.0.1:${String(JUDGE_PORT)}`;
+export const JUDGE_MODEL = "claude-e2e";
+export const JUDGE_API_KEY = "e2e-judge-key";
+
+/**
  * 스텁이 임베딩 요청마다 기다리는 시간(초). 올린 문서가 "대기"나 "수집 중"으로 보이는 시간을 만들어, 시험이 상태가 성공으로
  * 바뀌는 것을 놓치지 않고 보게 한다. 환경 변수로 스텁에 넘긴다.
  */
@@ -41,6 +50,16 @@ export const DEFAULT_TEST_DATABASE_URL = "postgresql://rag_test:rag_test@127.0.0
 // 시험용 Qdrant(compose.test.yml). 서버의 필수 설정이라 넘긴다. CI 는 서비스 컨테이너의 주소를 환경 변수로 준다.
 export const QDRANT_URL = process.env["RAG_TEST_QDRANT_URL"] ?? "http://127.0.0.1:56333";
 export const QDRANT_API_KEY = process.env["RAG_TEST_QDRANT_API_KEY"] ?? "rag-test-qdrant-key";
+
+/**
+ * Qdrant 앞의 켜고 끌 수 있는 중계(`qdrant-relay.ts`). 서버와 작업자는 Qdrant 가 아니라 이 중계에 붙는다. 함께 쓰는 Qdrant
+ * 컨테이너를 멈추면 나란히 도는 다른 시험이 깨지므로, 닿지 못하게 하는 일은 중계를 끄는 것으로 한다. 조종 포트의
+ * `PUT /state?up=false` 가 끄고 `up=true` 가 켠다.
+ */
+export const QDRANT_RELAY_PORT = 8120;
+export const QDRANT_RELAY_CONTROL_PORT = 8121;
+export const QDRANT_RELAY_URL = `http://127.0.0.1:${String(QDRANT_RELAY_PORT)}`;
+export const QDRANT_RELAY_CONTROL_URL = `http://127.0.0.1:${String(QDRANT_RELAY_CONTROL_PORT)}`;
 
 /** 관리자(데이터베이스를 만들고 지우는) 접속 주소와 이 e2e 만의 데이터베이스 주소. 준비(stack.ts)와 장면(database.ts)이 같이 쓴다. */
 export function databaseAddresses(): { readonly admin: string; readonly e2e: string } {

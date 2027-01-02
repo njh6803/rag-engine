@@ -132,12 +132,23 @@ export const SetCreate: Story = {
   },
 };
 
-/** 평가 세트 삭제 창. */
+const RUNS = {
+  count: 5,
+  baseline_count: 1,
+  baseline_started_at: new Date(2026, 11, 2, 14, 10).toISOString(),
+};
+
+/** 평가 세트 삭제 창(그려 둔 보드 set-delete). 함께 삭제되는 평가 실행의 수를 보인다. */
 export const SetDelete: Story = {
   render: () => (
     <EvaluationSetDeleteDialog
+      id="0190f2c1-0000-7000-8000-000000000001"
       name="사내 규정 질의"
       queryCount={310}
+      runs={RUNS}
+      schedules={{ count: 1, schedule: "0 3 * * 1" }}
+      blocked={null}
+      readFailure={null}
       pending={false}
       failure={null}
       onConfirm={fn()}
@@ -146,6 +157,37 @@ export const SetDelete: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("310건")).toBeTruthy();
+  },
+};
+
+/** 도는 평가가 있어 삭제할 수 없다(그려 둔 보드 set-delete-busy). */
+export const SetDeleteBusy: Story = {
+  render: () => (
+    <EvaluationSetDeleteDialog
+      id="0190f2c1-0000-7000-8000-000000000001"
+      name="사내 규정 질의"
+      queryCount={310}
+      runs={{ ...RUNS, count: 6 }}
+      schedules={{ count: 1, schedule: "0 3 * * 1" }}
+      blocked={{
+        title: "도는 평가가 있어 삭제할 수 없습니다",
+        body: "12-23 09:52에 시작한 평가가 310건 중 124건까지 돌았습니다. 먼저 취소한 뒤 삭제하세요.",
+        action: "평가 취소",
+        onCancel: fn(),
+      }}
+      readFailure={null}
+      pending={false}
+      failure={null}
+      onConfirm={fn()}
+      onClose={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const dialog = within(canvasElement);
+    await expect(dialog.getByRole("button", { name: "평가 취소" })).toBeTruthy();
+    await expect(
+      dialog.getByRole("button", { name: "평가 세트 삭제" }).hasAttribute("disabled"),
+    ).toBe(true);
   },
 };
 

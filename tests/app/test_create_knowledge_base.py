@@ -11,7 +11,7 @@ from uuid import UUID
 import pytest
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
-from tests.support.reconcile_world import claim_reconcile, has_index, reconcile_deps
+from tests.support.reconcile_world import claim_reconcile, reconcile_deps
 
 from rag_engine.adapters.index_elements import compute_index_elements
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
@@ -253,21 +253,6 @@ async def test_없는_그룹을_적으면_group_not_found이고_지식베이스�
         assert await transaction.catalog.get_knowledge_base("인사") is None
 
 
-async def test_그룹을_안_적어도_맞추기_작업이_벡터_색인을_만든다(pipeline: Pipeline) -> None:
-    created = await _create(pipeline, _request())
-    assert created.current_index_version_id is not None
-    async with pipeline.unit_of_work.begin() as transaction:
-        version = await transaction.catalog.get_index_version(created.current_index_version_id)
-    assert version is not None
-    assert not await has_index(pipeline, version)
-
-    job = await claim_reconcile(pipeline, created.id)
-    counts = await run_reconcile(reconcile_deps(pipeline), job)
-
-    assert counts.vector_indexes_created == 1
-    assert await has_index(pipeline, version)
-
-
 async def test_그룹을_지우는_작업이_그룹_행을_쥐고_있으면_끝나기를_기다렸다가_없는_그룹을_받는다(
     pipeline: Pipeline,
 ) -> None:
@@ -373,6 +358,7 @@ async def test_기본_지식베이스의_재색인_시작이_그_행을_쥐고_�
         start_reindex(
             reindexing,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             pipeline.knowledge_base.id,
             request_id=new_id(),

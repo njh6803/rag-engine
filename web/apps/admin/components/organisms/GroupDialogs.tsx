@@ -6,7 +6,6 @@
 // 규칙, 이름 겹침)은 그 칸 아래에, 그 밖의 거절은 창 위쪽의 위험 알림으로 보인다. 삭제 거부 창의 본문은 그려 둔 보드와 다르다. 보드는
 // 문서를 다른 그룹으로 옮기는 길을 안내하는데, 화면에 문서를 골라 옮기는 단추는 없어 원천의 그룹 바꾸기와 삭제를 안내한다(티켓 11).
 import { Button, TextField } from "@rag-engine/ui";
-import Link from "next/link";
 import { type ReactNode, useId } from "react";
 import { describeFailure, type RequestFailure } from "../../api/failure";
 import type { GroupRemaining } from "../../api/groups";
@@ -223,9 +222,11 @@ export function GroupDeniedDialog({
           unit="건"
           note={
             remaining.documentCount === 0 ? undefined : (
-              <Link href={documentsHref} className="text-body text-accent hover:text-text">
+              // 문서 화면이 첫 그림에서 주소의 `group` 을 읽게 전체를 새로 불러온다(`Link` 를 쓰지 않는 까닭은
+              // `.scratch/eval-screen/probes/link-address/`).
+              <a href={documentsHref} className="text-body text-accent hover:text-text">
                 문서 목록에서 보기
-              </Link>
+              </a>
             )
           }
         />

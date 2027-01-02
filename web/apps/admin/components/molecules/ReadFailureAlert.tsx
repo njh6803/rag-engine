@@ -6,7 +6,7 @@ import { Alert } from "@rag-engine/ui";
 import { describeFailure } from "../../api/failure";
 import { clockOf } from "../../hooks/usePolledRead";
 
-interface ReadFailureAlertProps {
+export interface ReadFailureAlertProps {
   /** 실패가 시작된 때. */
   readonly since: Date;
   /** 마지막으로 읽은 때. 한 번도 읽지 못했으면 null 이다. */

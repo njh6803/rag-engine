@@ -2,7 +2,8 @@
 판정).
 
 읽어 낸 값 위의 순수한 판정이다. 보고서 파일을 읽고 종료 코드를 내는 일은 `adapters`와 명령줄 도구가
-맡는다. 이 유스케이스를 admin이 평가를 화면으로 열 때 함께 쓴다(명세 "자리와 층").
+맡는다. 이 유스케이스는 명령줄 도구만 쓴다. 관리자 페이지의 두 실행 비교는 따로 지었다
+(`evaluation_comparison`, eval-screen 명세 "비교").
 
 게이트는 둘이다. 빠른 게이트(`Gate.FAST`)는 합친 뒤 줄을, 전체 게이트(`Gate.FULL`)는 리랭크 뒤 줄을
 본다. 질의 목록마다 상위 5 적중률이 2%p, MRR이 0.02를 넘어 떨어지면 실패다. 경계는 넘을 때만
@@ -28,13 +29,13 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
+from rag_engine.app.eval_metrics import metric_drop
 from rag_engine.app.eval_stages import Stage
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.eval_set import JUDGE_CONFIG_KEYS
 
 HIT_AT_5_DROP: Final = Decimal("0.02")
 MRR_DROP: Final = Decimal("0.02")
-_GAP_PRECISION: Final = Decimal("1e-9")
 _RECORDS_FOLDER: Final = "records"
 _EMBEDDING_FILES: Final = tuple(
     f"{_RECORDS_FOLDER}/{kind}.{extension}"
@@ -102,7 +103,7 @@ class MetricChange:
 
     @property
     def difference(self) -> float:
-        return float(_gap(self.baseline, self.new))
+        return float(metric_drop(self.baseline, self.new))
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,20 +140,12 @@ def compare_reports(baseline: ComparableReport, new: ComparableReport, gate: Gat
             ("mrr", MRR_DROP, row.mrr, current.mrr),
         ):
             change = MetricChange(row.query_list, row.stage, metric, before, after)
-            gap = _gap(before, after)
+            gap = metric_drop(before, after)
             if gap > threshold:
                 drops.append(change)
             elif -gap > threshold:
                 rises.append(change)
     return CompareResult((), tuple(drops), tuple(rises))
-
-
-def _gap(baseline: float, new: float) -> Decimal:
-    """기준값에서 새 값을 뺀 차(떨어지면 양수). 보고서에 적힌 소수 글자 그대로 `Decimal`로 빼고
-    소수 아홉째 자리로 반올림한다. 글자 그대로만으로는 `정수/질의 수`로 나온 값끼리의 차가 하락폭
-    언저리에서 1e-16쯤 어긋나, 정확히 2%p 떨어진 값이 하락폭을 넘는 것으로 읽힌다."""
-    exact = Decimal(repr(baseline)) - Decimal(repr(new))
-    return exact.quantize(_GAP_PRECISION)
 
 
 def _incomparable(baseline: ComparableReport, new: ComparableReport, gate: Gate) -> list[str]:

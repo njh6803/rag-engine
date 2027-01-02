@@ -112,6 +112,7 @@ def test_평가를_시작하면_202이고_대기_중인_실행과_앞선_수를_
     assert first["requested_at"] == "2026-12-09T08:32:00Z"
     assert (first["started_at"], first["settings"], first["metrics"]) == (None, None, None)
     assert first["has_document_only_evidence"] is True
+    assert first["document_only_evidence_count"] == 2
     assert first["queue"] == {"waiting_ahead": 0, "running": []}
     assert second["queue"] == {"waiting_ahead": 1, "running": []}
     assert _body(_call(world, "GET", f"{RUNS}/{first['id']}")) == first
@@ -190,7 +191,10 @@ def test_시작_요청의_거절과_없는_실행(world: World) -> None:
         "evaluation_set_not_found",
     )
     assert _code(_start(world, set_id, str(new_id()))) == (404, "knowledge_base_not_found")
-    assert _code(_start(world, set_id, knowledge_base_id, judge=True)) == (422, "validation_error")
+    assert _code(_start(world, set_id, knowledge_base_id, judge="yes")) == (
+        422,
+        "validation_error",
+    )
     assert _code(_call(world, "GET", f"{RUNS}/{new_id()}")) == (404, "evaluation_run_not_found")
 
 
@@ -235,6 +239,7 @@ def test_대기_중인_평가가_있으면_삭제를_거절하고_삭제_확인_
             {
                 "run_id": run_id,
                 "kind": "evaluation",
+                "evaluation_set_name": set_body["name"],
                 "status": "queued",
                 "started_at": None,
                 "progress": {"measured": 0, "total": 3},
@@ -375,6 +380,24 @@ def _completed_run(world: World, name: str = "끝난 세트") -> str:
     return run_id
 
 
+def _seed_candidate(world: World, run_id: str) -> str:
+    """그 실행을 판정 끝남으로 적고 둘째 질의에 빠진 정답 후보를 하나 넣어 그 ID를 낸다."""
+    hit_id = new_id()
+    with psycopg.connect(world.server.settings.database_url) as connection:
+        connection.execute(
+            "UPDATE eval_runs SET judgment_status = 'completed', rerank = false WHERE id = %s",
+            (UUID(run_id),),
+        )
+        connection.execute(
+            "INSERT INTO eval_run_hits (id, run_query_id, document_id, source_name, document_key,"
+            " document_name, section_path, content, fused_rank, fused_score, relevant)"
+            " SELECT %s, id, %s, 'docs', 'a.md', '안내', ARRAY['1장'], '조각의 글', 1, 0.5, true"
+            " FROM eval_run_queries WHERE run_id = %s AND position = 1",
+            (hit_id, new_id(), UUID(run_id)),
+        )
+    return str(hit_id)
+
+
 def _queries(world: World, run_id: str, query: str = "") -> list[dict[str, object]]:
     response = _call(world, "GET", f"{RUNS}/{run_id}/queries{query}")
     assert response.status_code == 200, response.text
@@ -465,7 +488,7 @@ def test_끝까지_돌지_않은_실행의_질의는_읽을_수_없고_없는_�
     )
 
 
-def test_실행의_질의를_읽고_틀린_글귀와_CSV를_보내도_그_글은_서버_로그에_남지_않는다(
+def test_실행의_질의를_읽고_거절되는_글귀와_CSV를_보내도_그_글은_서버_로그에_남지_않는다(
     log_capture: LogCapture, world: World
 ) -> None:
     run_id = _completed_run(world)
@@ -493,7 +516,14 @@ def test_실행의_질의를_읽고_틀린_글귀와_CSV를_보내도_그_글은
         data={"name": "거절 CSV"},
     )
     assert _code(refused_csv) == (422, "csv_invalid")
-    log_capture.events("http_request", count=16)  # 호출 여덟, 호출마다 로그인까지 둘이다.
+    hit_id = _seed_candidate(world, run_id)
+    add = f"{RUNS}/{run_id}/candidates/{hit_id}/evidence"
+    # 조각의 글에 없는 글귀와, 조각에는 있고 지금의 문서에는 없는 글귀다.
+    unread = _call(world, "POST", add, {"kind": "passage", "passage": "표식글귀나"})
+    gone = _call(world, "POST", add, {"kind": "passage", "passage": "조각의 글"})
+    assert _code(unread) == (422, "validation_error")
+    assert _code(gone) == (422, "passage_not_in_document")
+    log_capture.events("http_request", count=20)  # 호출 열, 호출마다 로그인까지 둘이다.
     assert "조각의 글" in str(detail)
     for mark in ("조각의 글", "표식질의가", "표식글귀나"):
         assert mark not in log_capture.text()

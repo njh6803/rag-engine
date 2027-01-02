@@ -25,7 +25,7 @@ CONTRACT_FILE = ROOT / "openapi.json"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch"}
 # 지금 서버가 여는 REST 오퍼레이션의 수다. 경로를 더하거나 지우면 이 수와 웹의
 # `contract.test-d.ts`를 함께 고친다.
-OPERATION_COUNT = 95
+OPERATION_COUNT = 108
 # 동사와 대상의 소문자 밑줄 꼴이다(`list_tokens`, `create_source`).
 NAME_SHAPE = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
@@ -196,6 +196,13 @@ QUERY_REFUSALS_422: dict[tuple[str, str], list[str]] = {
         "EvidenceRefusedProblem",
         "ValidationProblem",
     ],
+    # 빠진 정답 후보를 더하는 경로도 문서와 맞지 않는 기대 근거를 거절하고, 상한
+    # 거절(`too_many_evidence`)을 더 낸다.
+    ("post", "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence"): [
+        "EvidenceRefusedProblem",
+        "ValidationProblem",
+        "ProblemDetails",
+    ],
 }
 # CSV를 올리는 경로. 틀린 줄은 틀린 곳의 목록을 싣고, 상한 거절은 상한과 넘은 수를 싣는다. 글자를
 # 읽지 못한 것은 `ProblemDetails`다.
@@ -273,6 +280,7 @@ def test_CSV를_올리는_둘은_multipart이고_내려받기는_text_csv다() -
 # 코드에 따라 본문이 다른 오류 응답. 그 밖의 오류 응답은 모두 `ProblemDetails`다. 그룹 삭제의 409는
 # 남은 것이 있으면(`group_not_empty`) 수를 더 싣고 기본 그룹이면(`group_protected`) 싣지 않는다.
 # 지식베이스와 평가 세트의 삭제는 평가가 남았으면(`evaluation_in_progress`) 실행의 UUID를 싣는다.
+# 검색 시험의 503은 코드가 하나지만 까닭을 가를 수 있으면 `cause`를 더 싣는다.
 EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/groups/{group_id}", "409"): {
         "anyOf": [_ref("GroupNotEmptyProblem"), _ref("ProblemDetails")]
@@ -286,6 +294,7 @@ EXTENDED_PROBLEMS: dict[tuple[str, str, str], dict[str, object]] = {
     ("delete", "/api/v1/admin/evaluation-sets/{set_id}", "409"): _ref(
         "EvaluationInProgressProblem"
     ),
+    ("post", "/api/v1/admin/search", "503"): _ref("SearchUnavailableProblem"),
 }
 
 
@@ -336,3 +345,121 @@ def test_경로_수준의_키는_오퍼레이션으로_읽지_않고_그대로_�
     assert item["parameters"] == path_parameters
     operation = TypeAdapter(dict[str, dict[str, dict[str, object]]]).validate_python(item["get"])
     assert set(_content(operation["responses"]["404"])) == {PROBLEM_MEDIA_TYPE}
+
+
+def test_api_v1의_모든_오퍼레이션은_422를_적는다() -> None:
+    missing = [
+        f"{method} {path}"
+        for path, method, operation in _operations(contract_document())
+        if path.startswith("/api/v1/")
+        and "422" not in _OBJECT.validate_python(operation["responses"])
+    ]
+
+    assert missing == []
+
+
+def _referenced(value: object) -> list[str]:
+    """값 안의 `$ref`가 가리키는 스키마 이름."""
+    if isinstance(value, dict):
+        found: list[str] = []
+        for key, inner in _OBJECT.validate_python(value).items():
+            if key == "$ref":
+                found.append(str(inner).rsplit("/", 1)[-1])
+            else:
+                found.extend(_referenced(inner))
+        return found
+    if isinstance(value, list):
+        items = TypeAdapter(list[object]).validate_python(value)
+        return [name for inner in items for name in _referenced(inner)]
+    return []
+
+
+def _request_schemas(document: dict[str, object]) -> dict[str, dict[str, object]]:
+    """요청 본문에서 참조를 따라 닿는 스키마."""
+    schemas = _schemas(document)
+    waiting = [
+        name
+        for _, _, operation in _operations(document)
+        for name in _referenced(operation.get("requestBody"))
+    ]
+    reached: dict[str, dict[str, object]] = {}
+    while waiting:
+        name = waiting.pop()
+        if name not in reached:
+            reached[name] = schemas[name]
+            waiting.extend(_referenced(schemas[name]))
+    return reached
+
+
+def _takes_any_name(
+    schema: object,
+    schemas: dict[str, dict[str, object]],
+    seen: frozenset[str] = frozenset(),
+) -> bool:
+    """이 칸의 값에 문서에 적지 않은 이름을 실을 수 있는가. `$ref`는 가리키는 스키마로 판정하고,
+    따라오던 스키마로 되돌아오면 그 갈래에서는 더 찾지 않는다."""
+    fields = _OBJECT.validate_python(schema)
+    if "$ref" in fields:
+        name = str(fields["$ref"]).rsplit("/", 1)[-1]
+        return name not in seen and _takes_any_name(schemas[name], schemas, seen | {name})
+    if "const" in fields or "enum" in fields:
+        return False
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key in fields:
+            options = TypeAdapter(list[object]).validate_python(fields[key])
+            return any(_takes_any_name(option, schemas, seen) for option in options)
+    if fields.get("type") == "object":
+        return fields.get("additionalProperties") is not False
+    if fields.get("type") == "array":
+        return _takes_any_name(fields.get("items"), schemas, seen)
+    return "type" not in fields
+
+
+def test_모든_요청_본문은_모르는_칸을_거절한다고_적는다() -> None:
+    bodies = _request_schemas(contract_document())
+    assert len(bodies) > 20, len(bodies)
+
+    open_models = sorted(
+        name
+        for name, schema in bodies.items()
+        if "properties" in schema and schema.get("additionalProperties") is not False
+    )
+
+    assert open_models == []
+
+
+def test_아무_이름이나_받는_칸은_셋뿐이다() -> None:
+    schemas = _schemas(contract_document())
+    open_fields = sorted(
+        f"{name}.{field}"
+        for name, schema in _request_schemas(contract_document()).items()
+        for field, value in _OBJECT.validate_python(schema.get("properties", {})).items()
+        if _takes_any_name(value, schemas)
+    )
+
+    assert open_fields == [
+        "Body_ingest_document.metadata",
+        "CreatePullSourceRequest.config",
+        "UpdateSourceRequest.config",
+    ]
+
+
+def test_참조로_적은_칸은_가리키는_스키마로_판정한다() -> None:
+    schemas: dict[str, dict[str, object]] = {
+        "AnyValue": {},
+        "Color": {"type": "string", "enum": ["red"]},
+        "Nested": {"type": "array", "items": _ref("Nested")},
+    }
+
+    assert _takes_any_name(_ref("AnyValue"), schemas)
+    assert not _takes_any_name(_ref("Color"), schemas)
+    assert not _takes_any_name(_ref("Nested"), schemas)
+
+
+def test_계약의_설명은_응답의_낱말이_늘_수_있다고_말한다() -> None:
+    info = _OBJECT.validate_python(contract_document()["info"])
+
+    description = info.get("description")
+    assert isinstance(description, str)
+    assert "낱말도 늘 수 있다" in description
+    assert "errors[].loc" in description

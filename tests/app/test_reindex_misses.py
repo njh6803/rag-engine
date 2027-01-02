@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import (
     RETENTION_DAYS,
@@ -19,6 +20,7 @@ from tests.app.test_cleanup import (
     run_cleanup_at,
 )
 from tests.records import NOW
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import FailingRunner
 from tests.support.pipeline import BACKOFF_BASE_SECONDS, DIMENSIONS, Pipeline, stub_client_for
@@ -45,6 +47,9 @@ from rag_engine.domain.errors import ErrorCode, PermanentFailure
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import Embedder, EmbedderFor
 from rag_engine.worker.processing import process_job
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 EMBEDDINGS = "/v1/embeddings"
 NEW_MODEL = "org/other-model"
@@ -93,6 +98,7 @@ async def _run_queued(pipeline: Pipeline, *rejected_words: str) -> None:
     embedder_for = _rejecting(pipeline, *rejected_words)
     for _ in range(queued):
         await process_job(pipeline.deps(embedder_for=embedder_for), await pipeline.claim())
+    await reflect(pipeline)
 
 
 async def _change_model(pipeline: Pipeline) -> None:
@@ -279,6 +285,7 @@ async def test_지웠다가_복구해_또_실패한_문서는_다시_센다(pipe
     # 파일을 읽지 못한 문서는 복구하면 작업이 들어가 다시 읽는다.
     unreadable = pipeline.deps(parse_runner=FailingRunner(ErrorCode.PARSE_FAILED))
     await process_job(unreadable, await pipeline.claim())
+    await reflect(pipeline)
     assert await _misses(pipeline) == (1, 0, 0)
 
     await pipeline.delete("출장.docx")
@@ -430,6 +437,7 @@ async def start_at(
     return await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id or pipeline.knowledge_base.id,
         request_id=new_id(),

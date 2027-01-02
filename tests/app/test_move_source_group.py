@@ -13,6 +13,7 @@ import pytest
 import sqlalchemy as sa
 from tests.app.test_cleanup import run_cleanup_at
 from tests.records import NOW
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import LEASE_SECONDS, MAX_UPLOAD_BYTES, Pipeline
@@ -62,6 +63,9 @@ from rag_engine.domain.errors import (
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.ports import JobOutcome, UnitOfWork
 from rag_engine.worker.processing import process_job, run_once
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 
 def _docx(title: str, text: str = "본문이다.") -> bytes:
@@ -255,7 +259,7 @@ async def _make_shared_world(
 
 
 async def test_새_그룹만_든_지식베이스가_없으면_색인_작업_없이_조각이_그대로고_검색된다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     source, folder, new, shared, version = await _make_shared_world(pipeline, "a.docx")
     document = await _document(pipeline, source, "a.docx")
@@ -269,11 +273,13 @@ async def test_새_그룹만_든_지식베이스가_없으면_색인_작업_없�
     assert chunks
     assert await _chunk_ids(pipeline, document.id, version) == chunks
     assert await _chunk_groups(pipeline, document.id) == {version.id: {new.id}}
+    await reflect(pipeline)
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=pipeline.deps().embedder_for,
         reranker_for=lambda _knowledge_base: None,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=20,
         timeout_seconds=30.0,
@@ -475,6 +481,7 @@ async def test_새_그룹만_든_지식베이스가_재색인_중이면_두_판�
     await start_reindex(
         pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base.id,
         request_id=new_id(),
@@ -493,6 +500,7 @@ async def test_새_그룹만_든_지식베이스가_재색인_중이면_두_판�
 
     await index_document(deps, first)
     await index_document(deps, second)
+    await reflect(pipeline)
 
     async with pipeline.unit_of_work.begin() as transaction:
         versions = await transaction.catalog.list_index_versions(knowledge_base.id)
@@ -538,6 +546,7 @@ async def _reindex(
     started = await start_reindex(
         unit_of_work or pipeline.unit_of_work,
         PostgresIndexMaintenance(pipeline.engine),
+        pipeline.search_copy,
         compute_index_elements,
         knowledge_base_id,
         request_id=new_id(),
@@ -567,12 +576,9 @@ async def test_옮기는_중에_이전_그룹을_넣고_재색인해도_옮겨�
 
     # 옮기는 쪽은 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 옛 그룹으로 읽는다.
     await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
-    starting = asyncio.create_task(_reindex(pipeline, joining.id))
-    # 재색인 시작은 `pending`을 쓴 뒤 색인을 만들면서 옮기는 쪽의 커밋을 기다린다.
-    await wait_for_lock_waiter(pipeline, starting)
+    building_id = await asyncio.wait_for(_reindex(pipeline, joining.id), timeout=MOMENT_SECONDS)
     pausing.release.set()
     await asyncio.wait_for(moving, timeout=MOMENT_SECONDS)
-    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
     assert await _status_and_state(pipeline, joining.id, building_id, document.id) == (
         IndexVersionStatus.BUILDING,
         IndexStateStatus.PENDING,
@@ -678,7 +684,7 @@ async def test_커밋_전의_재색인이_쓴_대기는_삭제가_남긴_색인_
     document_id, _, joining_id, starting = await _reupload_while_reindexing(pipeline, pausing)
     await asyncio.wait_for(pausing.paused.wait(), timeout=MOMENT_SECONDS)
 
-    # 삭제는 커밋 전의 `pending`을 보지 못하고, 조각을 지우면서 재색인의 커밋을 기다린다.
+    # 삭제는 커밋 전의 `pending`을 보지 못하고, 대기 작업을 지우면서 재색인의 커밋을 기다린다.
     deleting = asyncio.create_task(pipeline.delete("휴가.docx"))
     await wait_for_lock_waiter(pipeline, deleting)
     pausing.release.set()
@@ -705,11 +711,9 @@ async def test_삭제가_커밋하기_전에_재색인이_쓴_대기를_색인_�
 
     # 삭제는 "인사"를 잠그지 않았고, 재색인은 커밋 전의 문서를 살아 있는 것으로 읽는다.
     await _join(pipeline.unit_of_work, joining.id, pipeline.group.id)
-    starting = asyncio.create_task(_reindex(pipeline, joining.id))
-    await wait_for_lock_waiter(pipeline, starting)
+    building_id = await asyncio.wait_for(_reindex(pipeline, joining.id), timeout=MOMENT_SECONDS)
     pausing.release.set()
     await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
-    building_id = await asyncio.wait_for(starting, timeout=MOMENT_SECONDS)
     assert await _status_and_state(pipeline, joining.id, building_id, document_id) == (
         IndexVersionStatus.BUILDING,
         IndexStateStatus.PENDING,

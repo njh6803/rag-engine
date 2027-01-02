@@ -9,9 +9,11 @@
 
 core 다음은 release-image와 search-eval이다. 릴리스 번호를 고정한 이미지가 있어야 클라이언트가 실제 서버로 시험할 수 있기 때문이다. 이 차례를 정할 때는 공개 시연을 동기화와 관리자 페이지보다 먼저 열려는 까닭도 있었다. 2026-12-23에 공개 시연이 0.1 뒤로 가서 그 까닭은 없어졌지만(ADR 0020 이력 2026-12-23), search-eval, release-image, source-sync, admin이 이미 끝나 차례는 바뀌지 않는다. source-sync는 release-image 뒤에 서고, 뒤에 오는 행은 release-image가 정한 버전 태그와 단독 compose의 규칙으로 자기 몫(source-sync는 원천 폴더의 볼륨, admin은 관리자 페이지의 이미지)을 더한다. backup-upgrade와 diag-bundle은 원천 설정과 동기화 기록을 다루므로 source-sync 뒤에 선다. diag-bundle은 admin이 짓는 검색에 걸린 시간의 표도 읽으므로 admin 뒤에도 선다(ADR 0024). backup-upgrade도 관리자 페이지에 백업 화면을 더하므로 admin 뒤에 선다(ADR 0028).
 
-release-image가 끝난 뒤로는 main이 움직일 때 지난 릴리스 뒤로 제품 변경이 있으면 CI가 릴리스를 내고, 정식 릴리스 0.1.0 전에는 출시 후보(`0.1.0-rc.N`)만 난다(ADR 0020). 첫 정식 릴리스는 release-0-1이 낸다. release-0-1은 release-image와 admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token이 모두 끝나야 열리고, 슬라이스 3의 기능은 release-0-1을 기다린다. 0.1.0에 실리는 것이 슬라이스 2까지와 맞게 하기 위해서다. group-kb(그룹과 지식베이스 관리)와 eval-screen(검색 평가 화면)은 admin 설계가 admin에서 갈라 낸 기능이고, admin, group-kb, eval-screen의 차례로 선다(ADR 0024). qdrant-search(검색을 Qdrant로 옮기는 기능. ADR 0046)는 2026-12-24에 더했고, 지식베이스를 여럿 두고 지우는 코드 위에 짓는 것이라 group-kb 뒤에 선다. api-port-and-reader-token(프로그램이 부르는 포트의 번호와 여는 주소를 설정으로 받고, 검색만 할 수 있는 토큰을 만드는 관리 명령을 더하는 기능. ADR 0014와 0020의 이력 2026-12-28)은 2026-12-28에 더했다. 다른 제품과 한 기계에 함께 띄우는 배포가 이 둘을 기다린다.
+release-image가 끝난 뒤로는 main이 움직일 때 지난 릴리스 뒤로 제품 변경이 있으면 CI가 릴리스를 내고, 정식 릴리스 0.1.0 전에는 출시 후보(`0.1.0-rc.N`)만 난다(ADR 0020). 첫 정식 릴리스는 release-0-1이 사용자의 승인을 받아 낸다. release-0-1이 서버에서 확인하고 내는 일은 release-image와 admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token이 모두 끝나야 시작하고, 슬라이스 3의 기능은 release-0-1을 기다린다. 다만 release-0-1에는 이 기능들을 기다리지 않고 먼저 할 수 있는 티켓이 있다(연동 형식을 고치는 것, 작은 문제 셋, 백업 시험, 절차 문서). 프론티어의 표는 막는 기능이 모두 끝난 기능만 적어 이 티켓들이 나오지 않으므로 `.scratch/release-0-1/plan.md`에서 본다. 0.1.0에 실리는 것이 슬라이스 2까지와 맞게 하기 위해서다. group-kb(그룹과 지식베이스 관리)와 eval-screen(검색 평가 화면)은 admin 설계가 admin에서 갈라 낸 기능이고, admin, group-kb, eval-screen의 차례로 선다(ADR 0024). qdrant-search(검색을 Qdrant로 옮기는 기능. ADR 0046)는 2026-12-24에 더했고, 지식베이스를 여럿 두고 지우는 코드 위에 짓는 것이라 group-kb 뒤에 선다. api-port-and-reader-token(프로그램이 부르는 포트의 번호와 여는 주소를 설정으로 받고, 검색만 할 수 있는 토큰을 만드는 관리 명령을 더하는 기능. ADR 0014와 0020의 이력 2026-12-28)은 2026-12-28에 더했다. 다른 제품과 한 기계에 함께 띄우는 배포가 이 둘을 기다린다. qdrant-search도 기다리는 곳이 있다. agent-os의 제품 0.1(기한 2027-01-29)이 qdrant-search가 끝난 뒤에 나온 출시 후보를 담는다(`.scratch/qdrant-search/plan.md`의 "이 기능을 기다리는 곳").
 
 데이터 조회(조직의 데이터베이스에 읽기 전용으로 물어 표의 값을 그대로 돌려주는 일)의 기능 셋은 2026-12-24에 더했다(ADR 0047, 0048, 0049). query-server(시스템 관리자가 미리 적어 둔 조회를 MCP 조회 도구로 여는 기능)는 연결을 짓는 db-source와 요청자를 짓는 doc-permission 뒤에 서고, text-to-sql(클라이언트의 모델이 쓴 조회문을 받아 실행하는 기능)은 query-server 뒤에 선다. system-lookup(사내 시스템 조회의 본보기 서버)은 조회 주소와 연결에 기대지 않아 release-0-1만 기다린다. 셋 다 슬라이스 3이다.
+
+맡을 기능을 아직 정하지 않은 일이 하나 있다. 이미지에 든 오픈소스의 라이선스 글을 모아 싣는 일이고, 0.1.0 뒤에 한다(`.scratch/release-0-1/spec.md`의 Out of Scope).
 
 이정표는 `docs/PRD.md`의 성공의 정의가 원천이다. 0.1(2027-03 초 무렵)은 슬라이스 2까지이고 release-0-1이 정식 릴리스로 낸다. 공개 시연은 0.1을 낸 뒤에 정식 릴리스로 열고, 날짜도 그 뒤에 정한다. 공개 시연은 0.1의 조건이 아니고, 이 저장소에 공개 시연만을 위해 짓는 기능은 없다. 1.0(2027년 상반기, 어림)은 슬라이스 3까지다.
 
@@ -53,10 +55,10 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 | 2 | [api-port-and-reader-token](api-port-and-reader-token/plan.md) | 프로그램이 부르는 포트의 번호와 여는 주소를 `.env`로 바꾸고, 검색만 할 수 있는 읽기 토큰을 만드는 관리 명령을 더한다 | release-image, admin | done |
 | 2 | [backup-upgrade](backup-upgrade/plan.md) | 색인, 원본 문서, 데이터베이스를 화면의 백업 예약이나 명령으로 백업하고 명령으로 복원하며, 업그레이드 때 다시 색인해야 하는지 알린다 | source-sync, admin | done |
 | 2 | [diag-bundle](diag-bundle/plan.md) | 진단 묶음을 관리 명령과 관리자 페이지의 시스템 화면에서 만든다. 점검 결과, 릴리스 번호와 계약 버전, 색인 상태, 원천의 동기화 기록, 검색 지연을 비밀 없이 JSON 파일 하나로 묶는다 | source-sync, admin | done |
-| 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | in-progress |
+| 2 | [eval-screen](eval-screen/plan.md) | 검색 평가를 관리자 페이지에서 등록하고 돌리고 결과를 본다 | group-kb | done |
 | 2 | [group-kb](group-kb/plan.md) | 그룹과 지식베이스를 관리자 페이지에서 만들고 고치고 지운다 | admin | done |
-| 2 | [qdrant-search](qdrant-search/plan.md) | 검색을 Qdrant에서 하도록 옮긴다. 조각은 PostgreSQL에 그대로 두고 Qdrant에는 언제든 다시 채울 수 있는 검색 사본만 둔다 | group-kb | in-progress |
-| 2 | [release-0-1](release-0-1/plan.md) | 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다 | release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token | todo |
+| 2 | [qdrant-search](qdrant-search/plan.md) | 검색을 Qdrant에서 하도록 옮긴다. 조각은 PostgreSQL에 그대로 두고 Qdrant에는 언제든 다시 채울 수 있는 검색 사본만 둔다 | group-kb | done |
+| 2 | [release-0-1](release-0-1/plan.md) | 첫 정식 릴리스 0.1.0을 낸다. 마지막 출시 후보로 0.1의 성공의 정의를 확인한 뒤 출시 후보 단계를 끝낸다 | release-image, admin, group-kb, eval-screen, backup-upgrade, diag-bundle, qdrant-search, api-port-and-reader-token | in-progress |
 | 2 | [release-image](release-image/plan.md) | 릴리스마다 검색 서버와 수집 작업자의 이미지를 내고, 자기 PostgreSQL을 띄우는 단독 compose로 깨끗한 VM에 설치된다 | core | done |
 | 2 | [search-eval](search-eval/plan.md) | 평가 세트로 검색의 상위 k개 적중률을 재고, 기준 보고서보다 떨어지면 CI가 실패한다 | core | done |
 | 2 | [source-sync](source-sync/plan.md) | 원천(업로드, 서버 경로, 수집 API)과 동기화. 원천에서 더하고 고치고 지운 문서가 다음 동기화 뒤 검색에 반영된다 | core, release-image | done |
@@ -74,4 +76,4 @@ web/                       슬라이스 2. 관리자 페이지의 pnpm 워크스
 
 ## 프론티어
 
-done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `eval-screen`, `qdrant-search`
+done 이 아니고, Blocked by 가 비었거나 막는 기능이 모두 done 인 기능이다. `release-0-1`

@@ -133,8 +133,6 @@ async def ensure_default_records(
             )
             await catalog.add_index_version(version)
             await catalog.switch_current_version(default.id, version.id)
-            # 버전 행을 만드는 작업 단위가 조각 표에 쓸 것을 다 쓴 뒤 커밋 직전에 만든다.
-            await transaction.index.create_version_index(version)
 
 
 async def _ensure_default_group(catalog: Catalog) -> tuple[Group, bool]:

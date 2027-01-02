@@ -84,7 +84,7 @@ SEARCH_COPY_TABLES = {"search_copies", "search_copy_marks"}
 # (`test_migrations_default_marks.py`).
 
 # 마이그레이션 버전을 더하면 이 값이 마지막 버전을 따라간다.
-HEAD_REVISION = "0016"
+HEAD_REVISION = "0018"
 
 NOW = datetime(2026, 11, 10, 9, 30, tzinfo=UTC)
 
@@ -520,9 +520,7 @@ def test_색인_버전의_지식베이스_칸은_비울_수_있고_0009로_내�
             )
 
 
-def test_키워드의_GIN_색인은_조각_표_전체에_하나이고_HNSW_색인은_만들지_않는다(
-    migrated_url: str,
-) -> None:
+def test_조각_표에는_GIN_색인도_HNSW_색인도_없다(migrated_url: str) -> None:
     with _connect(migrated_url) as connection:
         definitions = {
             (table, name): definition
@@ -531,13 +529,60 @@ def test_키워드의_GIN_색인은_조각_표_전체에_하나이고_HNSW_색�
             ).fetchall()
         }
 
-    gin = [key for key, definition in definitions.items() if "USING gin" in definition]
-    assert gin == [("chunks", "ix_chunks_keywords")]
+    assert [key for key, definition in definitions.items() if "USING gin" in definition] == []
     assert [key for key, definition in definitions.items() if "hnsw" in definition] == []
     assert sorted(key for key in definitions if key[0] == "archived_chunks") == [
         ("archived_chunks", "ix_archived_chunks_document_id"),
         ("archived_chunks", "pk_archived_chunks"),
     ]
+
+
+def test_0018은_GIN_색인과_HNSW_색인을_모두_지우고_조각과_스키마_버전은_그대로_둔다(
+    empty_database_url: str,
+) -> None:
+    _alembic(empty_database_url, "upgrade", "0017")
+    with _connect(empty_database_url) as connection:
+        source_id = _source(connection)
+        group_id = _group(connection)
+        # 0017까지의 서버는 색인 버전마다 이 꼴의 부분 색인을 만들었다.
+        for number, is_default in enumerate((True, False)):
+            knowledge_base_id = _knowledge_base(connection, f"kb{number}", is_default=is_default)
+            version_id = _index_version(connection, knowledge_base_id)
+            document_id = _document(connection, source_id, group_id, key=f"{number}.pdf")
+            _chunk(connection, document_id, version_id, group_id, ordinal=0, embedding="[1,0,0]")
+            connection.execute(
+                sql.SQL(
+                    "CREATE INDEX {} ON chunks USING hnsw"
+                    " ((embedding::vector(3)) vector_cosine_ops) WHERE index_version_id = {}"
+                ).format(
+                    sql.Identifier(f"ix_chunks_hnsw_{version_id.hex}"), sql.Literal(version_id)
+                )
+            )
+        assert len(_search_indexes(connection)) == 3
+
+    _alembic(empty_database_url, "upgrade", "0018")
+
+    with _connect(empty_database_url) as connection:
+        assert _search_indexes(connection) == []
+        assert connection.execute("SELECT count(*) FROM chunks").fetchall() == [(2,)]
+        schemas = connection.execute("SELECT schema_version FROM index_versions").fetchall()
+        assert schemas == [(1,), (1,)]
+
+    _alembic(empty_database_url, "downgrade", "0017")
+
+    # HNSW 색인은 0017의 서버가 맞추기 작업에서 다시 만든다. 마이그레이션은 GIN 색인만 되살린다.
+    with _connect(empty_database_url) as connection:
+        assert _search_indexes(connection) == ["ix_chunks_keywords"]
+        assert "USING gin (keywords)" in _index_definition(connection, "ix_chunks_keywords")
+
+
+def _search_indexes(connection: psycopg.Connection) -> list[str]:
+    """조각 표에 걸린 GIN 색인과 HNSW 색인의 이름."""
+    rows = connection.execute(
+        "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'chunks'"
+        " AND (indexdef LIKE '%USING gin%' OR indexdef LIKE '%USING hnsw%') ORDER BY indexname"
+    ).fetchall()
+    return [name for (name,) in rows]
 
 
 def test_이름_규칙이_제약과_색인_이름을_정한다(migrated_url: str) -> None:

@@ -772,7 +772,7 @@ async function facts(dialog: HTMLElement): Promise<readonly (readonly (string | 
 
 const SALES_TO_DELETE = { ...SALES, chunk_count: 6210, reader_token_count: 1 };
 const BOUND_GROUPS_TEXT =
-  "문서와 원본 파일, 그룹(법무, 영업 자료)은 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.";
+  "문서와 원본 파일, 그룹(법무, 영업 자료), 평가 세트는 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.";
 
 /** 영업 지원 지식베이스(조각 6,210개, reader 토큰 1개)의 화면을 연다. */
 function openToDelete(target: KnowledgeBaseDetail = SALES_TO_DELETE) {
@@ -833,10 +833,14 @@ describe("지식베이스 삭제", () => {
     expect(await facts(dialog)).toEqual([
       ["지워지는 조각", "6,210개"],
       ["이 지식베이스를 가리키는 reader 토큰", "1개"],
+      ["함께 삭제되는 평가 실행", "0건"],
+      ["함께 삭제되는 평가 일정", "0건"],
       ["현재 색인 버전", "3"],
     ]);
     expect(
-      within(dialog).getByText("지식베이스와 그 조각을 바로 지웁니다. 되돌릴 수 없습니다."),
+      within(dialog).getByText(
+        "지식베이스와 그 조각, 이 지식베이스로 돌린 평가 실행과 일정을 바로 삭제합니다. 되돌릴 수 없습니다.",
+      ),
     ).toBeTruthy();
     expect(
       within(dialog)
@@ -862,6 +866,7 @@ describe("지식베이스 삭제", () => {
       reader_token_count: 4,
       current_index_version: null,
       groups: [],
+      evaluation_schedules_to_delete: { count: 1, schedule: "0 4 * * *" },
     });
 
     const dialog = await openDeleteDialog(user);
@@ -869,11 +874,13 @@ describe("지식베이스 삭제", () => {
     expect(await facts(dialog)).toEqual([
       ["지워지는 조각", "7,001개"],
       ["이 지식베이스를 가리키는 reader 토큰", "4개"],
+      ["함께 삭제되는 평가 실행", "0건"],
+      ["함께 삭제되는 평가 일정", "1건, 매일 04:00"],
       ["현재 색인 버전", "아직 없음"],
     ]);
     // 든 그룹이 없으면 괄호 없이 적는다.
     expect(within(dialog).getAllByRole("listitem")[0]?.textContent).toBe(
-      "문서와 원본 파일, 그룹은 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.",
+      "문서와 원본 파일, 그룹, 평가 세트는 남습니다. 같은 설정으로 다시 생성하고 그룹을 넣으면 색인을 다시 만듭니다.",
     );
   });
 

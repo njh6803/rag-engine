@@ -1,0 +1,195 @@
+# qdrant-search 23(진단 묶음의 Qdrant 점검)의 시험이 재는 것을 본다. 구현 뒤에 쓴 시험과 첫 실행부터
+# 초록인 시험이 대상이다.
+# 돌리기: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/qdrant-search/probes/diag_qdrant_mutations.toml
+# `tests/adapters/`의 시험은 `RAG_TEST_DATABASE_URL`, `RAG_TEST_QDRANT_URL`, `RAG_TEST_QDRANT_API_KEY`가
+# 있어야 돈다(`compose.test.yml` 머리 주석).
+
+[[mutation]]
+name = "물어서 안 것을 버리고 적힌 까닭만 본다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["ResultCode.QDRANT_NO_SPACE: 'qdrant_no_space'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_qdrant.py"
+old = '''
+    block = choose_copy_block(probe.failure, ())
+    if block not in _DECIDED_BY_ASKING:
+        block = choose_copy_block(probe.failure, await _recorded(knowledge_bases))
+'''
+new = '''
+    block = choose_copy_block(None, await _recorded(knowledge_bases))
+'''
+
+[[mutation]]
+name = "보고를 읽지 못한 오류를 삼키지 않는다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["ResultCode.INTERNAL_ERROR: 'internal_error'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_qdrant.py"
+old = '''
+    except Exception:
+        return ()
+'''
+new = '''
+    except KeyError:
+        return ()
+'''
+
+[[mutation]]
+name = "만드는 중인 버전의 까닭을 보지 않는다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["CheckStatus.OK: 'ok'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_qdrant.py"
+old = '''
+        for version in report.search_copy.versions:
+'''
+new = '''
+        for version in report.search_copy.versions[:1]:
+'''
+
+[[mutation]]
+name = "조각이 없어도 사본이 덜 찼다고 한다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["ResultCode.SEARCH_COPY_NOT_READY: 'search_copy_not_ready'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_index.py"
+old = '''
+    if current is None or report.chunk_count == 0:
+'''
+new = '''
+    if current is None:
+'''
+
+[[mutation]]
+name = "재색인 필요를 사본보다 앞에 고른다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["ResultCode.REINDEX_NEEDED: 'reindex_needed'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_index.py"
+old = '''
+    ResultCode.NO_CURRENT_VERSION,
+    ResultCode.SEARCH_COPY_NOT_READY,
+    ResultCode.REINDEX_NEEDED,
+)
+'''
+new = '''
+    ResultCode.NO_CURRENT_VERSION,
+    ResultCode.REINDEX_NEEDED,
+    ResultCode.SEARCH_COPY_NOT_READY,
+)
+'''
+
+[[mutation]]
+name = "채우기가 남기지 않은 표시의 조각도 남은 것으로 센다"
+tests = ["tests/adapters/test_diag_search_copy_facts.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+            unreflected = unreflected.where(marks.c.left_by_filling)
+'''
+new = '''
+            pass
+'''
+
+[[mutation]]
+name = "남은 조각을 0으로 센다"
+tests = ["tests/adapters/test_diag_search_copy_facts.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+            unfilled_chunk_count=counted.unfilled,
+'''
+new = '''
+            unfilled_chunk_count=0,
+'''
+
+[[mutation]]
+name = "200이 아닌 답을 닿지 못함으로 본다"
+tests = ["tests/adapters/test_qdrant_probe.py"]
+expect = "red"
+expect_output = ["CopyFailureReason.UNREACHABLE: 'unreachable'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''
+        if reached.reason not in (None, UnreachableReason.BAD_STATUS):
+'''
+new = '''
+        if reached.reason is not None:
+'''
+
+[[mutation]]
+name = "시간 초과를 그 밖의 오류로 적는다"
+tests = ["tests/adapters/test_qdrant_probe.py"]
+expect = "red"
+expect_output = ["UnreachableReason.OTHER: 'other'"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/qdrant.py"
+old = '''
+        reason = UnreachableReason.TIMEOUT if timed_out else UnreachableReason.OTHER
+'''
+new = '''
+        reason = UnreachableReason.OTHER
+'''
+
+[[mutation]]
+name = "명령이 설정의 Qdrant 주소 대신 고정 주소에 묻는다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["'port': 2"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''
+        return QdrantSearchCopy(settings.qdrant_url, settings.qdrant_api_key, name)
+'''
+new = '''
+        return QdrantSearchCopy("http://127.0.0.1:2", settings.qdrant_api_key, name)
+'''
+
+[[mutation]]
+name = "읽지 못하는 Qdrant 주소의 예외를 잡지 않는다"
+tests = ["tests/test_diag_create_command.py"]
+expect = "red"
+expect_output = ["InvalidURL"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/diag_create_command.py"
+old = '''
+    except (httpx.InvalidURL, OSError):
+'''
+new = '''
+    except OSError:
+'''
+
+[[mutation]]
+name = "보고를 읽는 태스크를 shield 없이 기다린다"
+tests = ["tests/app/test_diag_qdrant_check.py"]
+expect = "red"
+expect_output = ["built-in method cancelled of"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/diag_qdrant.py"
+old = '''
+        outcome = await asyncio.shield(knowledge_bases)
+'''
+new = '''
+        outcome = await knowledge_bases
+'''

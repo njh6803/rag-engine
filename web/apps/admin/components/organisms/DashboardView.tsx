@@ -1,4 +1,4 @@
-// 대시보드의 본문(admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-m). 확인 필요 상자(백업 경고나 다시 색인할 지식베이스가 있을 때만),
+// 대시보드의 본문(admin 명세 "화면", 그려 둔 보드 dash, dash-empty, dash-m). 확인 필요 상자(백업 경고, 다시 색인할 지식베이스, 실패한 문서, 떨어지거나 실패한 평가가 있을 때만),
 // 숫자 카드, 원천 표, 색인 칸이 위에서 아래로 선다. 문서가 하나도 없는 첫 설치에서는 숫자와 표 대신 시작 안내 한 장만 서고, 확인
 // 필요 상자는 그 위에 그대로 선다. 집계를 아직 읽지 못했으면(`dashboard` 가 null) 읽는
 // 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면(pages)이 그리므로 이 부품은 읽는 중 표시만 그린다. 원천 표와 색인
@@ -112,6 +112,8 @@ export function DashboardView({
         failure={reindex.failure}
         onStart={reindex.onStart}
         failedDocuments={dashboard.failed_documents}
+        searchCopy={dashboard.search_copy}
+        evaluationAttention={dashboard.evaluation_attention}
         reingest={{
           pending: reingest.pending,
           failure: reingest.failure,

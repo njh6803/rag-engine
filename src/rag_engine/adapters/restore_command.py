@@ -2,7 +2,7 @@
 
 백업 폴더의 다 된 백업 파일로 서버 기계의 데이터베이스와 파일 저장소를 되돌린다. 차례는 읽기만
 하는 확인 여덟(`prepare_restore`), 덮어쓸 것을 보이고 `y`를 받는 일, 데이터베이스와 원본을 바꾸는
-일(`apply_restore`), 끝에 "확인할 것" 다섯을 찍는 일이다. 종료 코드는 0(복원함), 1(거절, 실패,
+일(`apply_restore`), 끝에 "확인할 것" 여섯을 찍는 일이다. 종료 코드는 0(복원함), 1(거절, 실패,
 취소)이고 인자가 틀린 2는 인자 해석이 낸다.
 
 진행과 까닭과 덮어쓸 것은 표준 오류로 간다. 끝에 찍는 "확인할 것"만 표준 출력으로 간다. 복원이 일시
@@ -132,7 +132,8 @@ def _schedules_lines(touched: RestoreTouched | None) -> list[str]:
     if touched is None:
         return [
             "2. 복원이 꺼 둔 백업 예약을 읽지 못했습니다. 백업 화면에서 예약이 모두 꺼져 있는지"
-            " 확인하세요."
+            " 확인하세요.",
+            "   평가 일정도 모두 꺼져 있는지 확인하세요.",
         ]
     lines: list[str] = []
     if touched.disabled_schedules:
@@ -147,11 +148,16 @@ def _schedules_lines(touched: RestoreTouched | None) -> list[str]:
             f"   전부터 꺼져 있던 백업 예약: {_names(touched.already_disabled_schedules)}."
             " 복원이 바꾸지 않았습니다."
         )
+    if touched.disabled_evaluation_schedules:
+        lines.append(
+            "   복원이 꺼 둔 평가 일정(평가 세트 / 지식베이스):"
+            f" {_names(touched.disabled_evaluation_schedules)}. 살펴본 뒤 켜세요."
+        )
     return lines
 
 
 def checklist_lines(touched: RestoreTouched | None) -> list[str]:
-    """복원을 끝낸 운영자가 확인할 것 다섯."""
+    """복원을 끝낸 운영자가 확인할 것 여섯."""
     return [
         "확인할 것:",
         *_sources_lines(touched),
@@ -163,6 +169,10 @@ def checklist_lines(touched: RestoreTouched | None) -> list[str]:
         " 지식베이스 범위나 만료를 정했던 토큰은 이 명령 대신 관리자 페이지에서 다시 발급하세요.",
         # 복원 명령이 이 글을 찍을 때 서버는 멈춰 있어, `exec`로 치는 명령은 띄운 뒤에야 통한다.
         f"5. 백업이 새었다고 보면 서버를 띄운 뒤 서명 키를 바꾸세요: `{_ROTATE_COMMAND}`",
+        # 백업에 Qdrant의 컬렉션이 없어 복원한 서버가 사본을 새로 채운다. 말해 두지 않으면 검색이
+        # 안 되는 동안 복원이 잘못된 줄 안다(qdrant-search 명세 "백업, 복원, 업그레이드").
+        "6. 검색 사본을 다시 채우는 동안에는 검색이 되지 않습니다. 작업자가 뜨면 저절로 채우고,"
+        " 진행은 대시보드에서 봅니다.",
     ]
 
 

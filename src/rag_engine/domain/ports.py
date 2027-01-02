@@ -64,12 +64,13 @@ from rag_engine.domain.diag_bundles import (
 from rag_engine.domain.diag_sources import SourceSnapshot
 from rag_engine.domain.entities import (
     Block,
-    CandidateScan,
     Chunk,
+    ChunkCheck,
     ChunkDraft,
     ChunkingConfig,
     ChunkListing,
     ChunkSummary,
+    ConfirmedChunks,
     Document,
     DocumentContent,
     DocumentCounts,
@@ -91,32 +92,44 @@ from rag_engine.domain.entities import (
     OverallStatus,
     ReindexMisses,
     ReindexOutcome,
-    SearchCandidates,
-    SearchDiagnosis,
     SearchLatency,
-    SearchQuery,
     SearchTiming,
     Source,
     StoredChunk,
     SyncRecord,
     Token,
 )
-from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.errors import CopyFailureReason, ErrorCode, JudgeFailureCategory
+from rag_engine.domain.evaluation_judgments import (
+    JudgeIdentity,
+    JudgmentCandidate,
+    JudgmentStatus,
+    JudgmentTally,
+)
 from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter, QueryStyle
 from rag_engine.domain.evaluation_runs import (
     DeletionImpact,
     EvaluationRun,
+    EvidenceAddition,
+    MissingCandidate,
     QueryResult,
     QueueCounts,
+    RerankScope,
     RunFilter,
     RunHit,
     RunMetrics,
     RunOwner,
+    RunPair,
     RunQuery,
     RunQueryFilter,
     RunSettings,
+    RunStatus,
+    ScoredQuery,
     Starter,
+    TrendRun,
 )
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
+from rag_engine.domain.evaluation_scores import MissCause
 from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.evidence_check import (
     DocumentText,
@@ -137,7 +150,13 @@ from rag_engine.domain.search_copy import (
     CopyCandidates,
     CopyChunk,
     CopyChunkValues,
+    CopyMark,
     CopyQuery,
+    CopyStoreProbe,
+    CopyTarget,
+    CopyVersionReport,
+    DocumentCopyMark,
+    FillChunks,
 )
 from rag_engine.domain.service_reach import REACH_LIMIT_SECONDS, ReachResult
 
@@ -449,7 +468,7 @@ class Catalog(Protocol):
         `chunks_of`는 그 문서들의 조각이 가리키는 버전 행(물러난 것과 잠그지 않은 지식베이스의
         것까지)도 함께 잡는다. 문서를 지우는 작업 단위가 조각 표를 쓰기 전에 준다. 두 묶음을 한
         문장에서 ID 순으로 잡아야 한다. 나눠 잡으면 상대의 조각이 남은 두 삭제가 서로를 기다리고,
-        문서마다 잡으면 조각 표를 쓴 채 버전 행을 기다려 재색인 시작과 서로를 기다린다."""
+        문서마다 잡아도 두 삭제의 잠금 차례가 어긋날 수 있다."""
         ...
 
     async def lock_all_index_versions(self, knowledge_base_id: UUID) -> None:
@@ -566,7 +585,7 @@ class DocumentStore(Protocol):
     ) -> list[UUID]:
         """`list_live_document_ids`가 고르는 문서(그 지식베이스에 든 그룹의 지워지지 않은 문서)
         가운데 그 지식베이스의 살아 있는 버전(현재 버전과 만드는 중인 버전) 어디에든 색인 상태가
-        없는 문서의 ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 둘째 일). 색인
+        없는 문서의 ID를 `after`보다 큰 것부터 ID 순으로 `limit`개 낸다(맞추기 작업의 첫째 일). 색인
         상태가 실패로 적힌 문서는 상태가 있어 든다."""
         ...
 
@@ -682,22 +701,13 @@ class DocumentStore(Protocol):
 
 
 class VectorIndex(Protocol):
-    """조각, 보관 조각, 색인 상태. 색인 버전마다의 HNSW 부분 색인을 맡는다. 작업 단위 안에서
-    얻는다.
+    """조각, 보관 조각, 색인 상태. 작업 단위 안에서 얻는다.
 
     살아 있는 버전의 조각을 고치는 메서드(`replace_chunks`, `update_chunk_copies`, `delete_chunks`,
     `archive_chunks`, `restore_archived_chunks`, `delete_chunks_outside_groups`,
     `copy_chunks_as_old_settings`, `delete_stale_chunks`)는 고친 (문서, 버전)에 반영 대기 표시를
     함께 남긴다. 고친 조각이 없거나 버전이 물러났으면 남기지 않는다(qdrant-search 명세 "반영 대기
     표시")."""
-
-    async def create_version_index(self, version: IndexVersion) -> None:
-        """버전의 HNSW 부분 색인을 만든다(버전 행을 만드는 작업 단위의 커밋 직전)."""
-        ...
-
-    async def has_version_index(self, index_version_id: UUID) -> bool:
-        """버전의 HNSW 부분 색인이 있는지 본다(맞추기 작업의 첫째 일)."""
-        ...
 
     async def replace_chunks(
         self, document_id: UUID, index_version_id: UUID, chunks: Sequence[Chunk]
@@ -709,7 +719,7 @@ class VectorIndex(Protocol):
         self, knowledge_base_id: UUID, index_version_ids: Sequence[UUID], limit: int
     ) -> int:
         """`index_version_ids`의 버전에서 조각의 그룹이 그 지식베이스에 들어 있지 않은 조각을 최대
-        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 셋째 일). 다른 작업 단위가 잠근 조각은
+        `limit`개 지우고 지운 수를 낸다(맞추기 작업의 둘째 일). 다른 작업 단위가 잠근 조각은
         건너뛴다 (`FOR UPDATE SKIP LOCKED`). 소속은 이 문장이 도는 때에 읽는다."""
         ...
 
@@ -832,6 +842,146 @@ class VectorIndex(Protocol):
         담긴 것을 읽는다."""
         ...
 
+    async def list_copy_targets(self) -> list[CopyTarget]:
+        """살아 있는 색인 버전 모두와 그 사본의 상태를 버전 UUID 차례로 낸다."""
+        ...
+
+    async def count_fill_chunks(
+        self, index_version_ids: Collection[UUID]
+    ) -> dict[UUID, FillChunks]:
+        """버전마다의 조각 수와, 반영 대기 표시가 있는 문서의 조각 수. 채우기가 남긴 표시인지
+        가리지 않는다. 조각이 없는 버전은 결과에 없다."""
+        ...
+
+    async def list_copy_ids(self) -> frozenset[UUID]:
+        """사본의 상태 줄에 적힌 사본의 UUID 모두. 물러난 버전의 것도 든다."""
+        ...
+
+    async def list_chunk_values(
+        self, index_version_id: UUID, after: UUID | None, limit: int
+    ) -> list[CopyChunkValues]:
+        """그 버전의 조각마다의 문서, 그룹, 갱신일을 조각 UUID 차례로 `limit`개까지 낸다.
+        `after`를 주면 그 UUID보다 뒤의 것부터다."""
+        ...
+
+    async def leave_drift_marks(
+        self, index_version_id: UUID, document_ids: Collection[UUID]
+    ) -> int:
+        """사본과 견줘 어긋난 문서에 조각이 바뀌어 남은 표시를 남긴다. 이미 표시가 있는 문서는
+        번호를 새로 매긴다. 물러난 버전에는 남기지 않는다. 부르기 전에 표시가 없던 문서의 수를
+        낸다."""
+        ...
+
+    async def leave_marks_before_copy_insert(
+        self, document_id: UUID, index_version_ids: Sequence[UUID]
+    ) -> dict[UUID, int]:
+        """색인 작업이 사본에 새 조각을 넣기 전에 (문서, 버전)마다 반영 대기 표시를 남기고
+        버전마다의 표시 번호를 낸다. 조각 표를 고치기 전이라 새로 남기는 표시에는 조각이 바뀌어
+        남은 것이 아니라고 적고, 이미 있는 표시는 번호만 새로 매긴다. 물러난 버전에는 남기지 않고
+        결과에도 없다(qdrant-search 명세 "색인 작업이 사본에 반영하는 차례" ③)."""
+        ...
+
+    async def count_words(self, keyword_texts: Sequence[str]) -> list[dict[str, int]]:
+        """키워드 글마다 조각 표의 키워드 칸에 담길 낱말과 나온 횟수를 준 차례대로 낸다. 조각 표에
+        쓰기 전의 조각을 검색 사본에 넣을 때 쓴다."""
+        ...
+
+    async def get_mark_number(self, document_id: UUID, index_version_id: UUID) -> int | None:
+        """그 (문서, 버전)의 반영 대기 표시의 번호. 표시가 없으면 `None`이다."""
+        ...
+
+    async def read_copy_report(self, index_version_id: UUID) -> CopyVersionReport:
+        """그 버전의 사본의 모습과 남은 반영 대기 표시를 읽는다. 사본의 줄이 없어도 조각과
+        표시는 센다(qdrant-search 명세 "진단 묶음과 로그")."""
+        ...
+
+    async def count_copy_marks(self, index_version_id: UUID) -> dict[CopyFailureReason | None, int]:
+        """그 버전에 남은 반영 대기 표시를 적힌 까닭마다 센다. 까닭이 없는 표시는 `None`으로
+        센다. 남은 표시가 없으면 비어 있다."""
+        ...
+
+    async def try_start_copy_fill(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime, *, replaces: UUID | None
+    ) -> int | None:
+        """그 버전의 사본을 `copy_id`로 새로 채우기 시작한다. 줄을 새로 적고(앞 사본의 때와 거절
+        까닭은 비운다) 조각이 있는 문서 모두에 채우기가 남긴 표시를 남기고, 그 문서의 수를 낸다.
+        줄의 사본 UUID가 `replaces`(줄이 없어야 하면 `None`)가 아니면 아무것도 하지 않고 `None`이다.
+        부르는 쪽은 지식베이스 행과 버전 행을 먼저 잠근다(qdrant-search 명세 "사본 채우기")."""
+        ...
+
+    async def record_collection_created(
+        self, index_version_id: UUID, copy_id: UUID, now: datetime
+    ) -> bool:
+        """컬렉션과 찾기 색인을 만든 때를 적고 줄의 거절 까닭을 비운다. 그 버전의 사본이 `copy_id`가
+        아니면 적지 않고 거짓이다."""
+        ...
+
+    async def record_collection_failure(
+        self, index_version_id: UUID, copy_id: UUID, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        """컬렉션을 만들지 못한 까닭과 때를 사본의 줄에 적는다. 그 버전의 사본이 `copy_id`가 아니면
+        적지 않고 거짓이다."""
+        ...
+
+    async def list_marked_documents(self, retry_before: datetime, limit: int) -> list[UUID]:
+        """반영할 수 있는 표시가 있는 문서를 가장 작은 표시 번호가 앞인 차례로 `limit`개까지 낸다.
+        반영할 수 있는 표시는 쓸 수 있는 사본(형식 버전이 맞고 컬렉션을 만듦)이 있는 버전의
+        것이다. 그 문서에만 적는 거절(값이 잘못됨, 그 밖의 거절)은 `retry_before` 뒤에 적혔으면
+        뺀다."""
+        ...
+
+    async def list_reflectable_marks(
+        self, document_id: UUID, retry_before: datetime
+    ) -> list[CopyMark]:
+        """그 문서의 반영할 수 있는 표시를 버전 UUID 차례로 낸다. 거르는 조건은
+        `list_marked_documents`와 같다."""
+        ...
+
+    async def list_document_marks(
+        self, document_ids: Collection[UUID]
+    ) -> dict[UUID, list[DocumentCopyMark]]:
+        """그 문서들의 반영 대기 표시를 문서마다 모두 낸다. 표시가 없는 문서는 키가 없다. 사본을 쓸
+        수 있는지와 버전이 살아 있는지는 보지 않는다(화면의 문서 상태와 `ingest --wait`)."""
+        ...
+
+    async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
+        """반영을 마친 표시를 지운다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고, 사본이 그대로이고
+        표시의 번호가 그대로이며 조각 표의 (그룹, 갱신일)이 모두 `written`에 들 때만 지운다.
+        지웠으면 참이다."""
+        ...
+
+    async def record_mark_failure(
+        self, mark: CopyMark, reason: CopyFailureReason, now: datetime
+    ) -> bool:
+        """그 표시에 반영하지 못한 까닭과 때를 적는다. 사본의 상태 줄을 먼저 고치는 잠금으로 잡고,
+        사본이 그 표시를 읽은 때의 것이 아니면 적지 않고 거짓이다. 그 문서만의 거절인데 표시의
+        번호가 읽은 때와 다르면, 그사이에 조각이 바뀐 것이라 까닭만 적고 적은 때는 비운다."""
+        ...
+
+    async def record_failure_on_all_marks(self, reason: CopyFailureReason, now: datetime) -> None:
+        """남은 표시 모두에 까닭과 때를 적는다. 문서와 상관없는 까닭(닿지 못함, 키가 다름, 자리가
+        없음)에 쓴다. 같은 까닭이 이미 적힌 표시, 그 문서만의 거절(값이 잘못됨, 그 밖의 거절)이 적힌
+        표시, 다른 작업 단위가 잠근 표시는 건드리지 않는다."""
+        ...
+
+    async def clear_mark_failures(self, reasons: Collection[CopyFailureReason]) -> None:
+        """남은 표시에 적힌 까닭 가운데 `reasons`를 지운다. 다른 작업 단위가 잠근 표시는
+        건너뛴다."""
+        ...
+
+    async def try_mark_copy_filled(self, index_version_id: UUID, now: datetime) -> datetime | None:
+        """그 버전의 사본을 다 채웠으면 다 채운 때를 적고 채우기를 시작한 때를 낸다. 이미 적혔거나
+        다 채우지 못했으면 `None`이다. 다 채운 것은 컬렉션을 만들었고 채우기가 남긴 표시가 없는
+        것이다. '값이 잘못됨'이 적힌 표시는 빼고 세되, 뺀 것이 있으면 조각이 있는 문서 가운데 표시가
+        없는 것이 하나는 있어야 한다. 사본의 상태 줄은 스스로 고치는 잠금으로 잡는다."""
+        ...
+
+    async def is_copy_ready_to_switch(self, index_version_id: UUID) -> bool:
+        """전환 검사의 ③. 그 버전에 조각이 하나도 없거나, 지금 형식의 사본을 다 채웠고 반영을
+        기다리는 표시가 없으면 참이다. 표시는 `try_mark_copy_filled`와 같은 기준으로 '값이 잘못됨'을
+        빼고 센다. 채우기가 남긴 것만이 아니라 그 버전의 표시를 모두 센다."""
+        ...
+
     async def list_chunk_page(
         self, document_id: UUID, index_version_id: UUID, after: int | None, limit: int
     ) -> list[ChunkListing]:
@@ -842,6 +992,11 @@ class VectorIndex(Protocol):
     async def count_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
         """그 버전의 색인 상태를 상태마다 센다. 행이 없는 상태는 키로 들지 않는다(재색인의 진행과
         전환 검사)."""
+        ...
+
+    async def count_progress_states(self, index_version_id: UUID) -> dict[IndexStateStatus, int]:
+        """`count_states`와 같되, 반영 대기 표시가 남은 `indexed`는 `pending`으로 센다(재색인의
+        진행)."""
         ...
 
     async def create_pending_states(
@@ -887,20 +1042,26 @@ class VectorIndex(Protocol):
         않는다. 조각이 차지한 자리는 맞추기 작업이 뒤에서 묶음으로 비운다."""
         ...
 
-    async def search_candidates(self, query: SearchQuery) -> SearchCandidates:
-        """벡터와 키워드 후보를 SQL 하나로 모아 RRF로 합친다. 같은 문장에서 질의한 버전이 아직
-        현재 버전인지도 읽는다. 벡터 질의는 버전의 HNSW 부분 색인을 탄다."""
+    async def list_confirmed_chunks(self, check: ChunkCheck) -> ConfirmedChunks:
+        """검색 저장소에서 받은 조각 가운데 지금도 내도 되는 것을 글까지 읽어 낸다. SQL 하나로
+        조각이 조각 표에 있는지, 그 조각의 색인 버전이 `check.index_version_id`인지, 조각의 그룹이
+        그 지식베이스에 지금 들어 있는지, 원천이 지워지지 않았는지, `check.filter`의 그룹과 갱신일
+        기간에 드는지를 보고, 같은 문장에서 그 버전이 지금도 현재 버전인지 읽는다. 받은 조각만
+        열쇠로 하나씩 찾으므로 그 버전의 조각을 모두 읽지 않는다(qdrant-search 명세 "검색 한 번의
+        차례")."""
         ...
 
-    async def diagnose_candidates(
-        self, query: SearchQuery, *, scan: CandidateScan
-    ) -> SearchDiagnosis:
-        """`search_candidates`와 같은 SQL 뼈대로 벡터 후보와 키워드 후보의 합집합 전부를 낸다.
-        줄마다 벡터·키워드·합친 순위와 벡터·키워드 점수가 붙고, 합친 순위가 후보 수 이하인 줄이
-        `search_candidates`의 후보와 같다. `scan`이 `EXACT`이면 같은 트랜잭션에서 HNSW 색인을 쓰지
-        않는 계획으로 돌고, 그 계획 설정은 호출이 성공하면 끝에 되돌려져 밖으로 새지
-        않는다(데이터베이스 오류로 끝나면 트랜잭션이 되돌려진다). 평가가 단계의 순위를 재는 데만
-        쓰고 MCP로는 열지 않는다 (원칙 IV, ADR 0018)."""
+    async def split_query_words(self, keywords: Sequence[str]) -> list[str]:
+        """토크나이저가 뽑은 질의의 토큰을 조각의 키워드 칸과 같은 데이터베이스 함수로 한 번 더
+        쪼갠다. 같은 낱말은 한 번만 낸다. `2026-12-24`는 조각에 `2026`, `-12`, `-24`로 담겨
+        있다."""
+        ...
+
+    async def list_copy_failure_reasons(
+        self, index_version_id: UUID | None
+    ) -> list[CopyFailureReason]:
+        """그 버전(`None`이면 모든 버전)의 사본의 줄과 반영 대기 표시에 적힌 까닭을 겹치지 않게
+        낸다. 살아 있는 버전(현재, 만드는 중)의 것만 읽는다."""
         ...
 
 
@@ -1059,12 +1220,22 @@ class JobQueue(Protocol):
         UUID는 옵션의 `run_id`에 담는다."""
         ...
 
+    async def enqueue_judgment(self, run_id: UUID, request_id: UUID, now: datetime) -> UUID:
+        """평가 실행 하나의 판정 작업(`judge_evaluation`)을 대기열에 넣고 작업자를 깨운 뒤 작업의
+        UUID를 낸다. 실행의 UUID는 옵션의 `run_id`에 담는다."""
+        ...
+
     async def fail_queued_evaluation_job(
-        self, run_id: UUID, code: ErrorCode, now: datetime
+        self,
+        run_id: UUID,
+        code: ErrorCode,
+        now: datetime,
+        *,
+        kind: JobKind = JobKind.RUN_EVALUATION,
     ) -> None:
-        """그 실행의 대기 중인 평가 작업을 `failed`와 그 오류 코드로 닫는다. 대기 작업이
-        없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가를 취소할 때
-        부른다."""
+        """그 실행의 대기 중인 평가 작업(`kind`가 판정이면 판정 작업)을 `failed`와 그 오류 코드로
+        닫는다. 대기 작업이 없으면(도는 중이면) 아무것도 쓰지 않는다. 실행 행을 잠근 뒤 평가나
+        판정을 취소할 때 부른다."""
         ...
 
     async def claim(
@@ -1215,21 +1386,24 @@ class JobQueue(Protocol):
 
 
 class IndexMaintenance(Protocol):
-    """물러난 버전의 정리. 작업 단위 밖에서 부른다. `DROP INDEX CONCURRENTLY`는 트랜잭션 안에서 부를
-    수 없고(`25001`), 조각은 묶음마다 별도 트랜잭션에서 지워 큰 지식베이스에서도 한 트랜잭션을 길게
-    하지 않는다(명세 "수집 파이프라인과 작업"의 버전 전환 항목). 정리는 여러 작업자가 겹쳐 돌아도
-    안전하다."""
+    """물러난 버전의 정리. 작업 단위 밖에서 부른다. 조각은 묶음마다 별도 트랜잭션에서 지워 큰
+    지식베이스에서도 한 트랜잭션을 길게 하지 않는다(명세 "수집 파이프라인과 작업"의 버전 전환
+    항목). 정리는 여러 작업자가 겹쳐 돌아도 안전하다."""
 
     async def list_versions_to_clean(
         self, knowledge_base_id: UUID | None = None
     ) -> list[IndexVersion]:
-        """물러난 버전 가운데 HNSW 색인이나 조각이 남은 것. 지식베이스를 주면 그 지식베이스의
-        것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘 낸다(조각과
-        벡터 색인을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
+        """물러난 버전 가운데 조각이나 검색 사본의 상태 줄이 남은 것. 지식베이스를 주면 그
+        지식베이스의 것만이다. 주지 않으면 주인 없는 버전은 남은 것이 없어도 행이 있는 동안 늘
+        낸다(조각을 비운 뒤 행을 지우기 전에 멈춘 작업을 다음 정리가 끝까지 하게 한다)."""
         ...
 
-    async def drop_version_index(self, index_version_id: UUID) -> None:
-        """버전의 HNSW 부분 색인을 `DROP INDEX CONCURRENTLY IF EXISTS`로 지운다."""
+    async def get_version_copy(self, index_version_id: UUID) -> UUID | None:
+        """버전의 검색 사본 상태 줄에 적힌 사본의 UUID. 줄이 없으면 `None`이다."""
+        ...
+
+    async def delete_version_copy(self, index_version_id: UUID) -> None:
+        """버전의 검색 사본 상태 줄을 지운다. 컬렉션과 조각을 지운 뒤에 부른다."""
         ...
 
     async def delete_version_chunks(self, index_version_id: UUID, limit: int) -> int:
@@ -1741,6 +1915,10 @@ class EvaluationQueryStore(Protocol):
         """세트의 맨 뒤에 붙일 차례."""
         ...
 
+    async def list_fingerprints(self, set_id: UUID) -> list[str]:
+        """세트의 질의마다의 지문. 차례는 정하지 않는다."""
+        ...
+
     async def add(self, query: EvaluationQuery) -> None:
         """질의와 그 기대 근거를 넣는다."""
         ...
@@ -1763,6 +1941,13 @@ class EvaluationQueryStore(Protocol):
         """조건에 맞는 질의를 세트 안의 차례로 `limit`건까지 낸다. `after`를 주면 그 ID의 질의보다
         뒤의 것부터다. 그 ID의 질의가 삭제됐어도 이어 읽는다. 질의마다 기대 근거는 모두 싣는다.
         `limit`이 `None`이면 끝까지 낸다."""
+        ...
+
+    async def list_matching(
+        self, set_id: UUID, query_ids: Collection[UUID], texts: Collection[str]
+    ) -> list[EvaluationQuery]:
+        """그 세트의 질의 가운데 ID가 `query_ids`에 들거나 글이 `texts`에 드는 것을 차례대로
+        낸다. 기대 근거는 모두 싣는다."""
         ...
 
     async def replace(self, query: EvaluationQuery) -> None:
@@ -1794,12 +1979,53 @@ class EvaluationQueryStore(Protocol):
         ...
 
 
+class EvaluationScheduleStore(Protocol):
+    """평가 일정의 표(`eval_schedules`, eval-screen 명세 "일정과 알림"). 일정 행은 잠금 순서에서
+    지식베이스와 세트 행 뒤, 실행 행 앞이다."""
+
+    async def add(self, schedule: EvaluationSchedule) -> None:
+        """일정을 넣는다. 그 짝에 일정이 이미 있으면 `EvaluationScheduleExistsError`다."""
+        ...
+
+    async def lock(self, schedule_id: UUID) -> EvaluationSchedule | None:
+        """일정 행을 `FOR UPDATE`로 잠그고 낸다. 없으면 `None`이다."""
+        ...
+
+    async def update(self, schedule: EvaluationSchedule) -> None:
+        """그 ID의 일정의 때, 잴 곳, 켜짐, 다음 실행 시각, 켠 때, 폭, 고친 때를 바꾼다."""
+        ...
+
+    async def set_next_run_at(self, schedule_id: UUID, next_run_at: datetime) -> None:
+        """잠근 일정의 다음 실행 시각을 옮긴다. 고친 때는 바꾸지 않는다."""
+        ...
+
+    async def delete(self, schedule_id: UUID) -> None:
+        """일정을 삭제한다. 그 일정으로 돈 실행의 일정 칸은 데이터베이스가 비운다."""
+        ...
+
+    async def list_due(self, now: datetime) -> list[EvaluationSchedule]:
+        """켜져 있고 다음 실행 시각이 `now` 이전인 일정을 오래된 순서로 낸다. 잠그지 않는다."""
+        ...
+
+    async def list_for_pairs(
+        self, pairs: Collection[tuple[UUID, UUID]]
+    ) -> list[EvaluationSchedule]:
+        """(평가 세트, 지식베이스) 짝들의 일정을 낸다."""
+        ...
+
+
 class EvaluationRunStore(Protocol):
     """평가 실행과 그 질의의 사본(eval-screen 명세 "평가 실행"). 실행의 행은 잠금 순서에서 세트와
     일정 행 뒤, 작업 행 앞이다."""
 
     async def add(self, run: EvaluationRun, queries: Sequence[RunQuery]) -> None:
-        """대기 중인 실행 하나와 시작할 때 뜬 질의의 사본을 넣는다."""
+        """실행 하나와 시작할 때 뜬 질의의 사본을 넣는다. 일정의 회차가 시작하지 못하고 남기는
+        실행은 끝난 때와 까닭을 담은 채 사본 없이 넣는다."""
+        ...
+
+    async def lock_by_schedule(self, schedule_id: UUID) -> None:
+        """그 일정으로 돈 실행 행을 ID 순으로 잠근다. 일정을 삭제하기 전에 부른다. 삭제가
+        데이터베이스에 그 행들의 일정 칸을 비우게 하기 때문이다."""
         ...
 
     async def get(self, run_id: UUID) -> EvaluationRun | None: ...
@@ -1832,8 +2058,17 @@ class EvaluationRunStore(Protocol):
         적는다."""
         ...
 
-    async def has_document_only_evidence(self, run_id: UUID) -> bool:
-        """질의 사본에 문서만 가리키는 기대 근거가 하나라도 있는지 본다."""
+    async def count_document_only_evidence(self, run_id: UUID) -> int:
+        """질의 사본에 든 기대 근거 가운데 문서만 가리키는 것의 수. 평가할 수 없음으로 남은 질의의
+        것은 지표에 들지 않아 세지 않는다. 아직 재지 않은 질의의 것은 센다."""
+        ...
+
+    async def list_query_tags(self, run_id: UUID) -> Sequence[str]:
+        """질의 사본에 쓰인 꼬리표를 겹침 없이 이름 순으로 낸다."""
+        ...
+
+    async def count_missed_by_cause(self, run_id: UUID) -> Mapping[MissCause, int]:
+        """놓친 질의를 떨어진 곳마다 센다. 놓친 질의가 없는 곳은 들지 않는다."""
         ...
 
     async def save_results(self, results: Mapping[UUID, QueryResult]) -> None:
@@ -1871,8 +2106,11 @@ class EvaluationRunStore(Protocol):
 
     async def delete_expired(self, finished_before: datetime, limit: int) -> int:
         """끝난 때가 `finished_before` 이전이거나 같은 실행을 `limit`개까지 지우고 수를 낸다. 끝남,
-        실패, 취소 가운데 기준 실행이 아니고 그 짝(평가 세트와 지식베이스)의 가장 최근에 끝까지 돈
-        실행도 아닌 것만 지운다. 고른 행을 ID 순으로 잠근 뒤 조건을 다시 보고 지운다."""
+        실패, 취소, 시작하지 않음 가운데 기준 실행이 아니고, 그 짝(평가 세트와 지식베이스)의 가장
+        최근에 끝까지 돈 실행이 아니며, 켜진 일정의 표시가 근거로 삼는 실행(그 일정으로 돈 끝까지
+        돈 가장 최근 것과, 끝까지 돌았거나 실패한 가장 최근 것. 둘 다 마지막으로 켠 뒤에 끝난 것
+        가운데서다)도 아닌 것만 지운다. 고른 행을 ID
+        순으로 잠근 뒤 조건을 다시 보고 지운다."""
         ...
 
     async def complete(self, run_id: UUID, metrics: RunMetrics, now: datetime) -> None:
@@ -1900,6 +2138,53 @@ class EvaluationRunStore(Protocol):
         """실행과 그 질의의 사본을 지운다. 실행 행을 잠근 뒤 끝난 실행에 부른다."""
         ...
 
+    async def lock_pair(self, eval_set_id: UUID, knowledge_base_id: UUID) -> None:
+        """그 짝의 실행 행을 ID 순으로 `FOR UPDATE`로 잠근다. 기준 표시를 옮기기 전에 부른다."""
+        ...
+
+    async def set_baseline(self, run: EvaluationRun, now: datetime) -> None:
+        """그 실행을 짝의 기준 실행으로 적고 정한 때를 남긴다. 앞의 기준 실행은 표시와 때를
+        비운다. `lock_pair`를 부른 작업 단위에서 부른다."""
+        ...
+
+    async def list_pairs(self) -> list[RunPair]:
+        """실행이나 일정이 하나라도 있는 짝을 낸다. 가장 최근에 요청한 실행(실행이 없으면 일정을
+        만든 때)이 있는 짝이 앞이다."""
+        ...
+
+    async def list_baselines(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        """(평가 세트, 지식베이스) 짝들의 기준 실행. 기준이 없는 짝은 결과에 없다."""
+        ...
+
+    async def list_latest_completed(
+        self, pairs: Collection[tuple[UUID, UUID]], *, scope: RerankScope = RerankScope.ANY
+    ) -> list[EvaluationRun]:
+        """짝마다 가장 최근에 끝까지 돈 실행. `scope`가 좁힌 실행 가운데 고른다. 그런 실행이 없는
+        짝은 결과에 없다."""
+        ...
+
+    async def list_trend_runs(
+        self, pairs: Collection[tuple[UUID, UUID]], limit: int
+    ) -> list[TrendRun]:
+        """짝마다 대기 중이거나 도는 것을 뺀, 가장 최근에 요청한 실행 `limit`건을 요청한 차례로
+        낸다. 지표의 흐름 그래프에 드는 것이고 질의 수는 세지 않는다."""
+        ...
+
+    async def list_active(self, pairs: Collection[tuple[UUID, UUID]]) -> list[EvaluationRun]:
+        """그 짝들의 대기 중이거나 도는 실행을 요청한 차례로 낸다."""
+        ...
+
+    async def list_latest_scheduled(self, statuses: Collection[RunStatus]) -> list[EvaluationRun]:
+        """켜진 일정마다, 마지막으로 켠 뒤에 끝난 그 일정의 실행 가운데 상태가 `statuses`인
+        가장 최근 것. 그런 실행이 없는 일정은 결과에 없다. `delete_expired`가 남기는 실행과 같은
+        규칙이다."""
+        ...
+
+    async def list_scored_queries(self, run_ids: Collection[UUID]) -> dict[UUID, list[ScoredQuery]]:
+        """실행의 UUID마다 질의 사본의 지문과 결과를 세트 안의 차례로 낸다. 사본이 없는 실행은
+        결과에 없다."""
+        ...
+
     async def count_waiting_ahead(self, run: EvaluationRun) -> int:
         """이 실행보다 먼저 요청했고 아직 대기 중인 실행의 수."""
         ...
@@ -1908,7 +2193,91 @@ class EvaluationRunStore(Protocol):
         """지금 도는 실행을 요청한 차례로 낸다."""
         ...
 
-    async def count_queue(self) -> QueueCounts: ...
+    async def count_queue(self) -> QueueCounts:
+        """설치 전체에서 지금 도는 평가와 판정의 수와 기다리는 수."""
+        ...
+
+    async def queue_judgment(self, run_id: UUID, job_id: UUID, identity: JudgeIdentity) -> None:
+        """판정을 대기로 적고 판정 작업의 UUID와 모델과 지시문의 버전을 적는다. 앞 판정의 까닭과
+        끝난 때는 비운다. 실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def clear_verdicts(self, run_id: UUID) -> None:
+        """조각의 줄에 적힌 판정값과 판정에서 뺀 표시를 모두 비운다. 실행 행을 잠근 뒤
+        부른다."""
+        ...
+
+    async def count_verdicts(self, run_id: UUID) -> int:
+        """판정값이 선 줄의 수. 판정에서 뺀 줄도 센다. 한 판정 작업이 도는 동안에는 줄지 않아, 그
+        시도가 새로 저장한 것이 있는지를 본다."""
+        ...
+
+    async def skip_judgment(self, run_id: UUID, reason: ErrorCode) -> None:
+        """걸어 둔 판정을 건너뜀으로 적고 까닭을 남긴다."""
+        ...
+
+    async def start_judgment(self, run_id: UUID) -> None:
+        """대기 중인 판정을 판정 중으로 바꾼다."""
+        ...
+
+    async def finish_judgment(
+        self,
+        run_id: UUID,
+        status: JudgmentStatus,
+        now: datetime,
+        *,
+        code: ErrorCode | None = None,
+        category: JudgeFailureCategory | None = None,
+    ) -> None:
+        """판정을 끝남, 실패, 멈춤 가운데 하나로 닫고 끝난 때와 까닭(`code`)과 갈래를 적는다.
+        실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def cancel_judgment(self, run_id: UUID, now: datetime) -> None:
+        """판정을 판정 취소됨으로 적고 작업의 UUID를 비운다. 실행 행을 잠근 뒤 부른다."""
+        ...
+
+    async def list_judgment_candidates(self, run_id: UUID) -> list[JudgmentCandidate]:
+        """평가할 수 있는 질의마다 마지막 단계의 위쪽 `JUDGED_RANKS`개 조각의 줄을 세트 안의 차례,
+        순위의 차례로 낸다. 조각의 글과 그 문서의 지금 모습을 담는다."""
+        ...
+
+    async def read_judgment_candidates(self, hit_ids: Collection[UUID]) -> list[JudgmentCandidate]:
+        """그 줄들을 지금 다시 읽는다. 요청을 보내기 바로 전에 글과 문서를 다시 보는 데 쓴다.
+        지워진 줄은 결과에 없다."""
+        ...
+
+    async def set_verdicts(self, verdicts: Mapping[UUID, bool]) -> None:
+        """조각의 줄마다 판정값을 적는다."""
+        ...
+
+    async def mark_judgment_exclusions(
+        self, excluded: Collection[UUID], included: Collection[UUID] = ()
+    ) -> None:
+        """`excluded`의 줄은 판정에서 뺀 것으로, `included`의 줄은 빼지 않은 것으로 적는다."""
+        ...
+
+    async def judgment_tallies(self, run_ids: Collection[UUID]) -> dict[UUID, JudgmentTally]:
+        """실행마다 판정의 진행과 참고 숫자의 재료. 판정 대상 줄이 없는 실행은 결과에 없다."""
+        ...
+
+    async def list_candidates(
+        self, run_id: UUID, query_filter: RunQueryFilter, limit: int, after: UUID | None
+    ) -> list[MissingCandidate]:
+        """그 실행의 빠진 정답 후보를 마지막 단계의 순위가 위인 것부터, 순위가 같으면 질의가 세트에
+        놓인 차례로 `limit`건 낸다. `after`는 앞 쪽의 마지막 조각 줄이고, 그 실행에 그런 줄이 없으면
+        아무것도 내지 않는다. 부르는 쪽은 거르는 조건 가운데
+        문체와 꼬리표의 칸만 채운다. 판정이 끝남이 아닌 실행의 줄은 내지 않는다.
+        """
+        ...
+
+    async def get_candidate(self, run_id: UUID, hit_id: UUID) -> MissingCandidate | None:
+        """그 실행의 빠진 정답 후보 하나. 후보가 아닌 줄이거나 다른 실행의 줄이면 `None`이다."""
+        ...
+
+    async def mark_evidence_added(self, hit_id: UUID, addition: EvidenceAddition) -> None:
+        """조각의 줄에 기대 근거에 추가한 때와 사람을 적는다. 실행 행을 잠근 뒤 부른다."""
+        ...
 
     async def lock_for_deletion(self, owner: RunOwner) -> list[EvaluationRun]:
         """세트나 지식베이스를 삭제하기 전에 딸린 일정 행과 실행 행을 각각 ID 순으로 `FOR UPDATE`로
@@ -1943,8 +2312,31 @@ class RerankScoreStore(Protocol):
         ...
 
 
+class JudgmentRecordStore(Protocol):
+    """판정의 기록(eval-screen 명세 "LLM 관련성 판정"). 질의의 글과 조각의 글은 sha256 지문으로만
+    가리키고 글은 담지 않는다. 모델과 지시문의 버전이 다르면 다른 기록이다. 잠금 순서 밖의 행이라,
+    열쇠의 순서로 고치고 지운 뒤에는 순서가 있는 행을 새로 잠그지 않는다."""
+
+    async def find(
+        self, identity: JudgeIdentity, keys: Collection[tuple[str, str]]
+    ) -> dict[tuple[str, str], bool]:
+        """(질의 지문, 조각 글 지문)마다 기록된 판정값을 낸다. 기록이 없는 열쇠는 결과에 없다."""
+        ...
+
+    async def save(
+        self, identity: JudgeIdentity, verdicts: Mapping[tuple[str, str], bool], used_at: datetime
+    ) -> None:
+        """열쇠마다 판정값을 적고 마지막으로 쓰인 때를 고친다. 열쇠의 순서로 쓴다."""
+        ...
+
+    async def delete_unused(self, used_before: datetime, limit: int) -> int:
+        """마지막으로 쓰인 때가 `used_before` 이전이거나 같은 기록을 `limit`개까지 지우고 수를
+        낸다."""
+        ...
+
+
 class Transaction(Protocol):
-    """작업 단위 안에서 얻는 열한 포트. 한 연결의 한 트랜잭션을 공유한다."""
+    """작업 단위 안에서 얻는 열셋의 포트. 한 연결의 한 트랜잭션을 공유한다."""
 
     @property
     def catalog(self) -> Catalog: ...
@@ -1977,7 +2369,13 @@ class Transaction(Protocol):
     def evaluation_runs(self) -> EvaluationRunStore: ...
 
     @property
+    def evaluation_schedules(self) -> EvaluationScheduleStore: ...
+
+    @property
     def rerank_scores(self) -> RerankScoreStore: ...
+
+    @property
+    def judgment_records(self) -> JudgmentRecordStore: ...
 
 
 class UnitOfWork(Protocol):
@@ -2205,7 +2603,17 @@ class RestoreProbe(Protocol):
         ...
 
 
-class SearchCopy(Protocol):
+class SearchCopyProbe(Protocol):
+    """검색 사본의 저장소에 물어 보는 일만 하는 포트. 진단 묶음이 받는다."""
+
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        """저장소에 `limit_seconds` 안에 닿는지(이름 풀기, 연결, 응답), 비밀 키가 맞는지, 버전이
+        무엇인지 묻는다. 실패해도 예외를 올리지 않고 결과로 알린다. 진단 묶음의 점검이
+        쓴다."""
+        ...
+
+
+class SearchCopy(SearchCopyProbe, Protocol):
     """검색 사본의 저장소(qdrant-search 명세 "따르는 것과 범위"). 색인 버전마다의 사본을 사본의
     UUID로 가리킨다. 데이터베이스의 작업 단위 밖에서 부른다. 요청을 마치지 못하면 까닭을 실은
     `SearchCopyError`를 올린다. 넣기와 지우기는 저장소가 마쳤다고 답한 뒤에 돌아온다."""
@@ -2249,6 +2657,20 @@ class SearchCopy(Protocol):
 
     async def check_access(self) -> None:
         """저장소에 닿고 비밀 키가 맞는지 짧게 묻는다. 아니면 `SearchCopyError`를 올린다."""
+        ...
+
+
+class CopyLocks(Protocol):
+    """문서마다의 사본 잠금(qdrant-search 명세 "사본 잠금"). 한 문서의 사본은 한 번에 작업자 하나만
+    고친다. 잠금을 쥔 작업자가 죽으면 저절로 풀린다. 행 잠금을 쥔 작업 단위 안에서 부르지 않는다."""
+
+    def hold(self, document_id: UUID) -> AbstractAsyncContextManager[None]:
+        """잡을 때까지 한도 없이 기다리고 블록을 나가면 푼다. 색인 작업이 쓴다."""
+        ...
+
+    def try_hold(self, document_id: UUID) -> AbstractAsyncContextManager[bool]:
+        """기다리지 않고 잡아 본다. 잡았으면 참이고 블록을 나가면 푼다. 다른 쪽이 쥐고 있으면
+        거짓이다."""
         ...
 
 

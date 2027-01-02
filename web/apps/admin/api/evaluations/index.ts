@@ -23,6 +23,12 @@ export type EvidenceProblem = components["schemas"]["EvidenceProblem"];
 export type QueryStyle = components["schemas"]["QueryStyle"];
 export type QueryBody = components["schemas"]["EvaluationQueryRequest"];
 export type EvidenceBody = QueryBody["evidence"][number];
+/** CSV 를 올린 결과. 수는 올린 파일의 것이다. */
+export type ImportResult = components["schemas"]["EvaluationSetImportResponse"];
+/** 있는 세트에 올리는 방식. */
+export type ImportMode = components["schemas"]["ImportMode"];
+/** CSV 의 틀린 곳 하나. */
+export type CsvLine = components["schemas"]["CsvLineProblem"];
 
 /** 평가 세트의 이름과 설명. 생성과 수정의 칸이다. */
 export interface SetFields {
@@ -58,6 +64,163 @@ export class EvidenceRefusedFailure extends RequestFailure {
     this.name = "EvidenceRefusedFailure";
     this.evidenceIndex = evidenceIndex;
   }
+}
+
+/** CSV 에 틀린 줄이 있어 저장하지 않았다(422 `csv_invalid`). 틀린 곳의 목록은 처음 100곳까지다. */
+export class CsvInvalidFailure extends RequestFailure {
+  readonly lineErrors: readonly CsvLine[];
+  readonly errorCount: number;
+  readonly badLineCount: number;
+
+  constructor(
+    failure: RequestFailure,
+    lineErrors: readonly CsvLine[],
+    errorCount: number,
+    badLineCount: number,
+  ) {
+    super(failure.status, failure.problem);
+    this.name = "CsvInvalidFailure";
+    this.lineErrors = lineErrors;
+    this.errorCount = errorCount;
+    this.badLineCount = badLineCount;
+  }
+}
+
+/** 올리면 질의 수의 상한을 넘어 저장하지 않았다(422 `too_many_queries`). */
+export class TooManyQueriesFailure extends RequestFailure {
+  readonly maxQueries: number;
+  readonly excess: number;
+
+  constructor(failure: RequestFailure, maxQueries: number, excess: number) {
+    super(failure.status, failure.problem);
+    this.name = "TooManyQueriesFailure";
+    this.maxQueries = maxQueries;
+    this.excess = excess;
+  }
+}
+
+/**
+ * 고른 파일을 브라우저가 읽지 못해 보내지 않았다. 고른 뒤에(화면이 크기를 읽은 뒤에) 파일에 새 내용을 쓰면 Chromium 은 그
+ * `File` 을 읽지도 보내지도 못한다(프로브 `.scratch/eval-screen/probes/csv-file-changed/`). 서버에 닿지 못한 것으로 보이면
+ * 안 되므로 따로 든다.
+ */
+export class FileUnreadableFailure extends RequestFailure {
+  constructor(cause: unknown) {
+    super(null, null, { cause });
+    this.name = "FileUnreadableFailure";
+  }
+}
+
+/** 올리기가 거절된 응답. 틀린 줄과 상한은 화면이 따로 그리는 것을 든 실패다. */
+function importRefused(status: number, body: unknown): RequestFailure {
+  const failure = failureOf(status, body);
+  if (typeof body !== "object" || body === null) {
+    return failure;
+  }
+  if (failure.problem?.code === "csv_invalid") {
+    const lines: unknown = Reflect.get(body, "line_errors");
+    const errors: unknown = Reflect.get(body, "error_count");
+    const badLines: unknown = Reflect.get(body, "bad_line_count");
+    if (Array.isArray(lines) && typeof errors === "number" && typeof badLines === "number") {
+      return new CsvInvalidFailure(failure, lines.filter(isCsvLine), errors, badLines);
+    }
+  }
+  if (failure.problem?.code === "too_many_queries") {
+    const max: unknown = Reflect.get(body, "max_queries");
+    const excess: unknown = Reflect.get(body, "excess");
+    if (typeof max === "number" && typeof excess === "number") {
+      return new TooManyQueriesFailure(failure, max, excess);
+    }
+  }
+  return failure;
+}
+
+function isCsvLine(value: unknown): value is CsvLine {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "line" in value &&
+    typeof value.line === "number" &&
+    "reason" in value &&
+    typeof value.reason === "string"
+  );
+}
+
+/** 고른 파일을 읽을 수 있는지 첫 바이트로 본다. 읽지 못하면 `FileUnreadableFailure` 를 던진다. */
+async function ensureReadable(file: File): Promise<void> {
+  try {
+    await file.slice(0, 1).arrayBuffer();
+  } catch (cause: unknown) {
+    throw new FileUnreadableFailure(cause);
+  }
+}
+
+/** 올리기 요청의 몸. 파일과 글자 칸을 멀티파트 폼으로 보낸다. */
+function importForm(file: File, fields: Readonly<Record<string, string>>): FormData {
+  const form = new FormData();
+  form.append("file", file, file.name);
+  for (const [name, value] of Object.entries(fields)) {
+    form.append(name, value);
+  }
+  return form;
+}
+
+/** CSV 의 질의를 담은 새 평가 세트를 만든다(201). 이름이 겹치면 409, 틀린 줄이 있으면 422 다. */
+export async function importEvaluationSet(fields: SetFields, file: File): Promise<ImportResult> {
+  await ensureReadable(file);
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/evaluation-sets/imports", {
+      body: { file, name: fields.name, description: fields.description },
+      bodySerializer: () =>
+        importForm(file, { name: fields.name, description: fields.description }),
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw importRefused(response.status, error);
+  }
+  return data;
+}
+
+/** 있는 평가 세트에 CSV 를 올린다. `replace` 면 지금 질의를 모두 삭제하고 넣고, `append` 면 뒤에 더한다. */
+export async function importEvaluationQueries(
+  setId: string,
+  mode: ImportMode,
+  file: File,
+): Promise<ImportResult> {
+  await ensureReadable(file);
+  const { data, error, response } = await adminClient()
+    .POST("/api/v1/admin/evaluation-sets/{set_id}/imports", {
+      params: { path: { set_id: setId } },
+      body: { file, mode },
+      bodySerializer: () => importForm(file, { mode }),
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw importRefused(response.status, error);
+  }
+  return data;
+}
+
+/** 평가 세트를 CSV 로 내려받는 주소. 링크(`<a download>`)가 연다. */
+export function exportPath(setId: string): string {
+  return `/api/v1/admin/evaluation-sets/${encodeURIComponent(setId)}/export`;
+}
+
+/** 평가 세트 하나의 질의 수 상한. 올리는 창이 적는다. */
+export async function readMaxQueries(): Promise<number> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-options")
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data.max_queries;
 }
 
 /** 질의의 저장이 거절된 응답. 본문에 기대 근거의 자리가 있으면 그것을 든 실패다. */
@@ -210,6 +373,24 @@ export async function readEvaluationQueries(
   }
 }
 
+/** 질의 하나. 없으면 404 `evaluation_query_not_found` 다. */
+export async function readEvaluationQuery(
+  setId: string,
+  queryId: string,
+): Promise<EvaluationQuery> {
+  const { data, error, response } = await adminClient()
+    .GET("/api/v1/admin/evaluation-sets/{set_id}/queries/{query_id}", {
+      params: { path: { set_id: setId, query_id: queryId } },
+    })
+    .catch((cause: unknown) => {
+      throw unreachable(cause);
+    });
+  if (data === undefined) {
+    throw failureOf(response.status, error);
+  }
+  return data;
+}
+
 /** 질의를 추가한다(201). */
 export async function createEvaluationQuery(
   setId: string,
@@ -274,4 +455,12 @@ export async function previewQueryStyle(query: string): Promise<QueryStyle> {
     throw failureOf(response.status, error);
   }
   return data.style;
+}
+
+/**
+ * 올린 파일이 저장됐는지 모르는 실패다. 답을 받지 못했거나(프록시의 답을 포함해 Problem Details 가 아닌 것) 서버의 5xx 다.
+ * 서버는 저장을 마친 뒤에도 답을 잃거나 500 을 낼 수 있어, 그대로 덧붙이기를 되풀이하면 질의가 두 번 들어간다.
+ */
+export function mayHaveSaved(failure: RequestFailure): boolean {
+  return failure.problem === null || (failure.status !== null && failure.status >= 500);
 }

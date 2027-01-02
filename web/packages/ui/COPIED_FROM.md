@@ -22,6 +22,10 @@
 
 4. 아이콘 둘을 더했다(group-kb 02, 2026-12-17). `src/components/atoms/Icon.tsx`의 이름에 `chevron-down`(여러 개 고르기 칸을 여는 화살표)과 `circle-off`(삭제된 지식베이스 표지)를 더하고 `Icon.md`와 `Icon.stories.tsx`의 이름 개수를 스물넷에서 스물여섯으로 고쳤다. 모양과 선은 그려 둔 보드(`.scratch/group-kb/design/cmp-multi`, `tok-list`)를 따른다.
 
+5. 그래프 라이브러리의 class 를 판정에서 빼는 예외를 더했다(eval-screen 21, ADR 0036). `src/storybook/preview.tsx`의
+   `judgeClasses`는 `data-chart-library="recharts"` 안에서만 Recharts 가 붙이는 class 를 지나가게 한다. 그 판정은
+   `web/apps/admin/.storybook/Preview.stories.tsx`가 본다.
+
 복사하지 않고 이 저장소 쪽에서 맞춘 곳도 있다.
 
 - 아이콘(`src/components/atoms/Icon.tsx`)이 쓰는 경로 참조(`/// <reference path>`)를 린트가 막는다. 파일을 고치지 않고 `web/eslint.config.mjs`에 이 파일 한 곳만 그 규칙을 푸는 예외를 뒀다. 원본도 같은 예외를 두었다.

@@ -145,6 +145,8 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_evaluation_query": _OPERATE_BY_ANY,
     "preview_evaluation_query_style": _OPERATE_BY_ANY,
     "get_evaluation_options": _OPERATE_BY_ANY,
+    "start_evaluation_judgment": _OPERATE_BY_ANY,
+    "cancel_evaluation_judgment": _OPERATE_BY_ANY,
     "list_evaluation_sets": _OPERATE_BY_ANY,
     "create_evaluation_set": _OPERATE_BY_ANY,
     "get_evaluation_set": _OPERATE_BY_ANY,
@@ -160,6 +162,17 @@ PERMISSIONS: Final[dict[str, Permission]] = {
     "delete_evaluation_run": _OPERATE_BY_ANY,
     "list_evaluation_run_queries": _OPERATE_BY_ANY,
     "get_evaluation_run_query": _OPERATE_BY_ANY,
+    "list_evaluation_candidates": _OPERATE_BY_ANY,
+    "add_evaluation_candidate_evidence": _OPERATE_BY_ANY,
+    "set_evaluation_baseline": _OPERATE_BY_ANY,
+    "list_evaluation_pairs": _OPERATE_BY_ANY,
+    "get_evaluation_pair": _OPERATE_BY_ANY,
+    "compare_evaluations": _OPERATE_BY_ANY,
+    "create_evaluation_schedule": _OPERATE_BY_ANY,
+    "update_evaluation_schedule": _OPERATE_BY_ANY,
+    "delete_evaluation_schedule": _OPERATE_BY_ANY,
+    "preview_evaluation_schedule": _OPERATE_BY_ANY,
+    "list_evaluation_attention": _OPERATE_BY_ANY,
 }
 
 # 쿠키 요청이 로그인 없이 여는 경로 넷(로그인, 갱신, 링크로 비밀번호 정하기, 첫 계정 확인).

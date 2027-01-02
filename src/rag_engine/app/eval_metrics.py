@@ -20,6 +20,7 @@ nDCG에서 기대 근거 하나는 처음 닿은 순위에서 한 번만 이득 
 
 import math
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Final
 
 from rag_engine.app.eval_passages import normalize_text
@@ -37,6 +38,7 @@ TOP_K: Final = 10
 HIT_CUTOFFS: Final = (1, 3, 5, 10)
 # 부동소수점 오차로 1을 아주 조금 넘는 값을 잘린 것으로 세지 않는다.
 _TRUNCATION_TOLERANCE: Final = 1e-9
+_GAP_PRECISION: Final = Decimal("1e-9")
 
 
 def passage_reaches(passage: str, chunk_text: str) -> bool:
@@ -131,3 +133,12 @@ def aggregate(scores: Sequence[QueryScore]) -> StageMetrics | None:
         expected_document_ratio_at_10=sum(s.expected_document_chunks for s in scores)
         / (TOP_K * count),
     )
+
+
+def metric_drop(baseline: float, new: float) -> Decimal:
+    """기준값에서 새 값을 뺀 차(떨어지면 양수). 저장하거나 보고서에 적는 소수 글자 그대로
+    `Decimal`로 빼고 소수 아홉째 자리로 반올림한다. 글자 그대로만으로는 `정수/질의 수`로 나온
+    값끼리의 차가 하락폭 언저리에서 1e-16쯤 어긋나, 정확히 2%p 떨어진 값이 하락폭을 넘는 것으로
+    읽힌다."""
+    exact = Decimal(repr(baseline)) - Decimal(repr(new))
+    return exact.quantize(_GAP_PRECISION)

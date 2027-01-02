@@ -7,19 +7,23 @@
 
 import asyncio
 import hashlib
+import json
 import logging
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from pydantic import BaseModel
+from tests.support.copy_world import CopyWorld
+from tests.support.docx_files import docx_bytes
 from tests.support.local_services import (
     Seen,
     answering,
     free_port,
+    keeping_alive,
     replying,
     serve,
     silent,
@@ -27,9 +31,12 @@ from tests.support.local_services import (
 )
 from tests.support.search_copy import FaultySearchCopy, Operation, drop_own_collections
 
+from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.qdrant import QdrantSearchCopy
+from rag_engine.app.search import SearchDeps, SearchRequest, search_documents
 from rag_engine.domain.entities import CandidateScan, SearchFilter
-from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
+from rag_engine.domain.errors import CopyFailureReason, RequestError, SearchCopyError
+from rag_engine.domain.ports import SearchCopy
 from rag_engine.domain.search_copy import (
     SEARCH_COPY_FORMAT_VERSION,
     CopyChunk,
@@ -352,6 +359,43 @@ async def test_벡터와_낱말을_요청_하나로_묻고_정확_탐색인지�
     assert '"query":{"indices":[821478093],"values":[1.0]}' in body
 
 
+@pytest.mark.parametrize(
+    ("search_filter", "scan", "params"),
+    [
+        (
+            SearchFilter(group_ids=(UUID(int=1),)),
+            CandidateScan.INDEX,
+            '{"exact":false,"acorn":{"enable":true,"max_selectivity":1.0}}',
+        ),
+        (
+            SearchFilter(updated_after=datetime(2026, 1, 1, tzinfo=UTC)),
+            CandidateScan.INDEX,
+            '{"exact":false,"acorn":{"enable":true,"max_selectivity":1.0}}',
+        ),
+        # 정확 탐색은 조각을 모두 세므로 켜지 않는다.
+        (SearchFilter(group_ids=(UUID(int=1),)), CandidateScan.EXACT, '{"exact":true}'),
+        (SearchFilter(), CandidateScan.INDEX, '{"exact":false}'),
+    ],
+    ids=["그룹_조건", "갱신일_조건", "정확_탐색", "조건_없음"],
+)
+async def test_거르는_조건이_있는_색인_벡터_검색에만_ACORN을_켠다(
+    search_filter: SearchFilter, scan: CandidateScan, params: str
+) -> None:
+    answer = '{"result":[{"points":[]},{"points":[]}],"status":"ok"}'
+    async with serve(replying(200, answer)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_acorn")
+        await copy.search_candidates(
+            uuid4(),
+            _query(words=("휴가",), scan=scan, search_filter=search_filter),
+            limit_seconds=LIMIT,
+        )
+        await copy.aclose()
+
+    ((_, body),) = _sent(seen)
+    searches = json.loads(body)["searches"]
+    assert [search.get("params") for search in searches] == [json.loads(params), None]
+
+
 async def test_낱말이_하나도_없으면_벡터만_묻는다() -> None:
     answer = '{"result":[{"points":[]}],"status":"ok"}'
     async with serve(replying(200, answer)) as (port, seen):
@@ -363,6 +407,32 @@ async def test_낱말이_하나도_없으면_벡터만_묻는다() -> None:
     assert '"using":"words"' not in body
     assert '"using":"dense"' in body
     assert found.by_words == ()
+
+
+# 이 머리는 사본의 모양이 아니라서 형식 버전을 지키는 시험(`_GOLDEN_REQUESTS`)에 더하지 않았다.
+# 더하면 머리만 바꿔도 버전을 올려야 한다. 그 시험은 컬렉션을 만들고 조각을 넣는 요청만 보내서,
+# 답에 후보나 조각의 목록이 실리는 이 두 요청은 보지도 않는다.
+@pytest.mark.parametrize(
+    ("operation", "answer"),
+    [
+        ("search", '{"result":[{"points":[]}],"status":"ok"}'),
+        ("read_all", '{"result":{"points":[],"next_page_offset":null},"status":"ok"}'),
+    ],
+)
+async def test_답을_압축하지_말고_달라고_적어_보낸다(operation: str, answer: str) -> None:
+    async with serve(replying(200, answer)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_encoding")
+        if operation == "search":
+            await copy.search_candidates(uuid4(), _query(), limit_seconds=LIMIT)
+        else:
+            await _ids(copy, uuid4())
+        await copy.aclose()
+
+    (request,) = seen.requests
+    head = request.partition(b"\r\n\r\n")[0].decode().lower().split("\r\n")
+    assert [line for line in head if line.startswith("accept-encoding:")] == [
+        "accept-encoding: identity"
+    ]
 
 
 async def test_낱말이_없는_조각도_넣고_벡터로_찾는다(make_search_copy: MakeCopy) -> None:
@@ -654,6 +724,67 @@ async def test_답이_조금씩_와도_정한_시간은_요청_전체에_건다(
     assert (caught.value.reason, caught.value.status) == (CopyFailureReason.UNREACHABLE, None)
 
 
+async def test_Qdrant가_연결을_닫을_만큼_쉰_뒤의_요청도_실패하지_않는다() -> None:
+    # Qdrant 1.20.0은 쉬는 연결을 설정값 5초 뒤에 닫고, 잰 값은 4.50~5.00초다
+    # (`.scratch/qdrant-search/probes/idle-connection-reuse/server_idle_close_out.txt`). 스텁은
+    # 4초를 넘게 쉰 연결의 요청을 끊어, 닫히는 소식이 늦게 닿는 순간을 늘 일어나게 한다. 4.5초를
+    # 쉬는 것은 httpx의 기본 간직 시간(5초)보다 짧아 그 값이면 연결을 다시 쓰기 때문이다.
+    answer = '{"result":{"collections":[]},"status":"ok"}'
+
+    def hangs_up(_number: int, idle: float) -> bool:
+        return idle >= 4.0
+
+    async with serve(keeping_alive(answer, hangs_up=hangs_up)) as (port, seen):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_idle")
+        try:
+            await copy.list_collections()
+            await asyncio.sleep(4.5)
+            await copy.list_collections()
+        finally:
+            await copy.aclose()
+
+    assert len(seen.requests) == 2
+
+
+async def test_닿지_못한_요청은_예외의_종류_이름만_로그에_남긴다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async with serve(keeping_alive("{}", hangs_up=lambda _number, _idle: True)) as (port, _):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", _SECRET_KEY, "rag_test_logged")
+        with pytest.raises(SearchCopyError):
+            await copy.check_access()
+        await copy.aclose()
+
+    (record,) = [record for record in caplog.records if record.name == "rag_engine.adapters.qdrant"]
+    assert record.getMessage() == "search_copy_request_failed"
+    assert record.__dict__["event_fields"] == {"error_type": "RemoteProtocolError"}
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
+
+
+async def test_같은_종류의_실패가_이어지면_한_번만_남기고_답을_받은_뒤에는_다시_남긴다(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # 작업자는 Qdrant에 닿을 때까지 5초마다 다시 묻는다. 셋째 요청만 답하고 나머지는 끊는다.
+    answer = '{"result":{"collections":[]},"status":"ok"}'
+    async with serve(keeping_alive(answer, hangs_up=lambda number, _idle: number != 3)) as (
+        port,
+        seen,
+    ):
+        copy = QdrantSearchCopy(f"http://127.0.0.1:{port}", "key", "rag_test_repeated")
+        for _ in range(2):
+            with pytest.raises(SearchCopyError):
+                await copy.list_collections()
+        await copy.list_collections()
+        with pytest.raises(SearchCopyError):
+            await copy.list_collections()
+        await copy.aclose()
+
+    assert len(seen.requests) == 4
+    logged = [record for record in caplog.records if record.name == "rag_engine.adapters.qdrant"]
+    assert [record.getMessage() for record in logged] == ["search_copy_request_failed"] * 2
+
+
 _SECRET_KEY = "SECRET-API-KEY-SENTINEL"
 _SECRET_WORD = "비밀낱말"
 _SECRET_VALUE = 0.123456789
@@ -783,3 +914,81 @@ async def test_대역은_요청을_보내기_직전에_멈췄다가_풀면_이�
 
     assert (before, after) == (frozenset(), frozenset({copy_id}))
     assert await copy.list_collections() == frozenset()
+
+
+class _FixedEmbedder:
+    """질의를 정해 둔 벡터 하나로 바꾸는 임베딩 포트. 글에 남았는지 찾을 값을 벡터에 넣는다."""
+
+    def __init__(self, vector: tuple[float, ...]) -> None:
+        self._vector = vector
+
+    async def embed(self, texts: Sequence[str]) -> list[tuple[float, ...]]:
+        return [self._vector for _ in texts]
+
+    async def count_tokens(self, texts: Sequence[str]) -> list[int]:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+    async def special_token_count(self) -> int:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+    async def token_spans(self, text: str) -> list[tuple[int, int]]:
+        raise AssertionError("검색은 질의를 임베딩만 한다")
+
+
+async def test_검색_한_번의_길에도_비밀_키와_질의와_벡터와_Qdrant의_글이_없다(
+    copy_world: CopyWorld,
+    qdrant_url: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    pipeline = copy_world.pipeline
+    await copy_world.drain()
+    await pipeline.ingest(docx_bytes("제1조", "연차휴가는 발생한다."), "규정.docx")
+    await copy_world.work()
+    vector = (_SECRET_VALUE, *(0.0,) * (pipeline.version.embedding_dimensions - 2), 1.0)
+    database = pipeline.engine.url.database
+    assert database is not None
+    wrong_key = QdrantSearchCopy(qdrant_url, _SECRET_KEY, database)
+    refused = QdrantSearchCopy(f"http://127.0.0.1:{free_port()}", _SECRET_KEY, "rag_test_secret")
+    errors: list[str] = []
+    said_by_qdrant = f'{{"status":{{"error":"Wrong input {_SECRET_DETAIL}"}}}}'
+
+    async def search(search_copy: SearchCopy) -> None:
+        await search_documents(
+            SearchDeps(
+                unit_of_work=pipeline.unit_of_work,
+                embedder_for=lambda _version: _FixedEmbedder(vector),
+                reranker_for=lambda _knowledge_base: None,
+                tokenize_keywords=tokenize_keywords,
+                search_copy=search_copy,
+                candidates=10,
+                max_top_k=10,
+                timeout_seconds=30.0,
+            ),
+            SearchRequest(
+                query=_SECRET_WORD, top_k=3, knowledge_base=None, allowed_knowledge_base_ids=()
+            ),
+        )
+
+    try:
+        await search(copy_world.faulty)
+        async with serve(replying(400, said_by_qdrant)) as (port, seen):
+            rejecting = QdrantSearchCopy(f"http://127.0.0.1:{port}", _SECRET_KEY, database)
+            for failing, why in (
+                (wrong_key, "요청을 거절해"),
+                (refused, "닿지 못해"),
+                (rejecting, "요청을 거절해"),
+            ):
+                with pytest.raises(RequestError, match=why) as caught:
+                    await search(failing)
+                errors.append(_everything_said(caught.value))
+            await rejecting.aclose()
+        assert seen.requests, "글을 낸 서버에 묻지 않아 본 것이 없다"
+    finally:
+        await wrong_key.aclose()
+        await refused.aclose()
+
+    said = caplog.text + "".join(errors)
+    secrets = (_SECRET_KEY, _SECRET_WORD, str(_SECRET_VALUE), _SECRET_DETAIL, "api-key")
+    for secret in (*secrets, "Authorization"):
+        assert secret not in said, secret

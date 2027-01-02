@@ -64,7 +64,7 @@ def _get(server: RunningServer, route: str, **query: str) -> httpx.Response:
 def _folders(server: RunningServer, **query: str) -> dict[str, dict[str, object]]:
     response = _get(server, FOLDERS, **query)
     assert response.status_code == 200, response.text
-    return {item["name"]: item for item in response.json()["folders"]}
+    return {item["name"]: item for item in response.json()["source_folders"]}
 
 
 def test_폴더_목록은_폴더만_이름순으로_내고_파일과_링크와_숨김_폴더는_내지_않는다(
@@ -81,11 +81,11 @@ def test_폴더_목록은_폴더만_이름순으로_내고_파일과_링크와_�
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"path", "folders", "truncated"}
+    assert set(body) == {"path", "source_folders", "truncated"}
     assert (body["path"], body["truncated"]) == ("", False)
-    assert [item["name"] for item in body["folders"]] == ["가", "나", "다"]
-    assert all(set(item) == FOLDER_FIELDS for item in body["folders"])
-    assert [item["path"] for item in body["folders"]] == ["가", "나", "다"]
+    assert [item["name"] for item in body["source_folders"]] == ["가", "나", "다"]
+    assert all(set(item) == FOLDER_FIELDS for item in body["source_folders"])
+    assert [item["path"] for item in body["source_folders"]] == ["가", "나", "다"]
 
 
 def test_다른_원천이_쓰는_폴더와_품은_폴더와_지운_원천의_폴더를_가른다(
@@ -126,7 +126,7 @@ def test_한_단계씩_내려가면_그_폴더의_상대_경로를_앞에_붙여
 
     body = response.json()
     assert body["path"] == "품은"
-    assert [(item["path"], item["used_by"]) for item in body["folders"]] == [
+    assert [(item["path"], item["used_by"]) for item in body["source_folders"]] == [
         ("품은/밖", None),
         ("품은/안", "deep"),
     ]
@@ -209,9 +209,9 @@ def test_천_개를_넘는_폴더는_앞의_천_개만_내고_truncated가_참�
     body = _get(server, FOLDERS, path="많음").json()
 
     assert body["truncated"] is True
-    assert len(body["folders"]) == 1000
-    assert body["folders"][0]["name"] == "하위0000"
-    assert body["folders"][-1]["name"] == "하위0999"
+    assert len(body["source_folders"]) == 1000
+    assert body["source_folders"][0]["name"] == "하위0000"
+    assert body["source_folders"][-1]["name"] == "하위0999"
 
 
 def test_돌아오지_않는_폴더는_한도_뒤_503이고_같은_폴더의_다음_요청만_바로_503이다(

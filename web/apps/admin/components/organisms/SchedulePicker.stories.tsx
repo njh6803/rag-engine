@@ -81,7 +81,7 @@ export const Backup: Story = {
     footer: (
       <>
         <SchedulePreviewPanel
-          expression="0 2 * * *"
+          sentence="매일 02:00에 백업합니다."
           state={{
             kind: "ready",
             runs: ["2026-12-07T17:00:00Z", "2026-12-08T17:00:00Z", "2026-12-09T17:00:00Z"],

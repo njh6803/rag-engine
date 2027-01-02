@@ -39,7 +39,7 @@ expect = "red"
 expect_output = ["not enough values to unpack (expected 1, got 0)"]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/eval_compare.py"
+file = "src/rag_engine/app/eval_metrics.py"
 old = '''_GAP_PRECISION: Final = Decimal("1e-9")'''
 new = '''_GAP_PRECISION: Final = Decimal("1e-2")'''
 
@@ -250,6 +250,6 @@ expect = "red"
 expect_output = ["실패로 읽혔다: [("]
 
 [[mutation.edit]]
-file = "src/rag_engine/app/eval_compare.py"
+file = "src/rag_engine/app/eval_metrics.py"
 old = '''    return exact.quantize(_GAP_PRECISION)'''
 new = '''    return exact'''

@@ -49,7 +49,7 @@ export function serveDiagnostics(served: Served = {}): DiagnosticServer {
       const { checks, ...row } = created;
       current = {
         ...current,
-        items: [row, ...current.items],
+        diagnostic_bundles: [row, ...current.diagnostic_bundles],
         latest: { name: created.name, created_at: created.created_at, checks: [...checks] },
       };
       return HttpResponse.json(created, { status: 201 });
@@ -57,10 +57,12 @@ export function serveDiagnostics(served: Served = {}): DiagnosticServer {
     http.delete(api("/admin/diagnostic-bundles/:name"), ({ params }) => {
       const name = String(params["name"]);
       writes.push(`DELETE /diagnostic-bundles/${name}`);
-      const items: DiagnosticBundle[] = current.items.filter((item) => item.name !== name);
+      const items: DiagnosticBundle[] = current.diagnostic_bundles.filter(
+        (item) => item.name !== name,
+      );
       current = {
         ...current,
-        items,
+        diagnostic_bundles: items,
         latest: items.length === 0 ? null : current.latest,
       };
       return new HttpResponse(null, { status: 204 });

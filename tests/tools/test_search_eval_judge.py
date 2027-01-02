@@ -40,12 +40,15 @@ from tests.support.eval_bundle import (
     write_indexable_bundle,
     write_jsonl,
 )
+from tests.support.eval_run_support import mark_all_documents
 from tests.support.eval_world import DATABASE_ENV, World
 from tests.support.tei_stub import TeiStub
 
 from rag_engine.adapters.ingest_command import ingest_path
+from rag_engine.adapters.qdrant import QdrantSearchCopy
 from rag_engine.adapters.settings import Settings
 from rag_engine.domain.entities import JsonValue
+from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from tools import search_eval
 
 DOCUMENT_A = docx_bytes("휴가", PASSAGE + ".")
@@ -801,3 +804,44 @@ def test_config로_준_구성의_판정_모델이_판정_파일의_열쇠가_되
     assert _judge(bundle, "--yes") == 1
     assert "judge_model" in capsys.readouterr().err
     del world, claude_url
+
+
+def test_검색_사본에_표시가_남으면_부르지_않고_판정_파일을_쓰지_않고_1이다(
+    world: World,
+    claude_url: str,
+    claude_stub: ClaudeStub,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bundle = _prepared(tmp_path, claude_stub)
+    mark_all_documents(world.database_url)
+    capsys.readouterr()
+
+    assert _judge(bundle, "--yes") == 1
+
+    assert "반영하지 못한 문서가 2건" in capsys.readouterr().err
+    assert claude_stub.count() == 0
+    assert not (bundle / JUDGMENTS).exists()
+    del claude_url
+
+
+def test_평가_도중에_Qdrant에_닿지_못하면_판정하지_않고_까닭을_말한다(
+    world: World,
+    claude_url: str,
+    claude_stub: ClaudeStub,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bundle = _prepared(tmp_path, claude_stub)
+
+    async def unreachable(*_args: object, **_kwargs: object) -> None:
+        raise SearchCopyError(CopyFailureReason.UNREACHABLE)
+
+    monkeypatch.setattr(QdrantSearchCopy, "search_candidates", unreachable)
+    capsys.readouterr()
+
+    assert _judge(bundle, "--yes") == 1
+
+    assert "검색에 쓰는 Qdrant에 닿지 못해" in capsys.readouterr().err
+    assert claude_stub.requests == []

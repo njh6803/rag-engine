@@ -7,6 +7,7 @@
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
 import sqlalchemy as sa
 from tests.support.docx_files import docx_outline
 from tests.support.evaluation_run_world import (
@@ -35,6 +36,9 @@ from rag_engine.app.index_document import index_document
 from rag_engine.domain.entities import EVALUATION_JOB_KINDS
 from rag_engine.domain.evaluation_runs import RunHit, RunOutcome, RunQueryDetail
 from rag_engine.domain.evaluation_scores import MissCause
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 _QUESTION = Query("연차 휴가는 며칠 생기나", (passage(), passage(TRAVEL, TRAVEL_KEY)))
 

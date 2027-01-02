@@ -101,8 +101,14 @@ expect_output = ["app.eval_run.EvalRunError: 평가하는 사이 색인 버전�
 
 [[mutation.edit]]
 file = "src/rag_engine/app/eval_run.py"
-old = '''        raise IndexVersionChanged("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
-new = '''        raise EvalRunError("평가하는 사이 색인 버전이 바뀌었다. 평가는 다시 하지 않는다")'''
+old = '''
+    if not diagnosis.is_current:
+        raise IndexVersionChanged(_VERSION_CHANGED)
+'''
+new = '''
+    if not diagnosis.is_current:
+        raise EvalRunError(_VERSION_CHANGED)
+'''
 
 [[mutation]]
 name = "기대 근거의 문서를 받은 원천 이름 대신 기본 원천에서 찾는다"
@@ -140,28 +146,6 @@ new = '''    try:
     except Exception:
         raise EvalRunError("후보를 리랭크하지 못했다") from None
     return rerank_ranking(fused, scores)'''
-
-[[mutation]]
-name = "벡터 점수로 코사인 유사도 대신 거리를 싣는다"
-tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
-expect = "red"
-expect_output = ["At index 0 diff: 0.0 != 1.0"]
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        " (1 - vec.distance)::float8 AS vector_score,"'''
-new = '''        " vec.distance::float8 AS vector_score,"'''
-
-[[mutation]]
-name = "키워드 점수를 싣지 않는다"
-tests = ["tests/adapters/test_vector_index_chunks.py::test_진단용_검색은_벡터의_코사인_유사도와_키워드_점수를_후보에_든_쪽에만_싣는다"]
-expect = "red"
-expect_output = ["(None is not None)"]
-
-[[mutation.edit]]
-file = "src/rag_engine/adapters/postgres/vector_index.py"
-old = '''        keyword_score="kw.relevance::float8",'''
-new = '''        keyword_score="CAST(NULL AS float8)",'''
 
 [[mutation]]
 name = "읽어 둔 조각을 조각 수가 줄어도 그대로 쓴다"

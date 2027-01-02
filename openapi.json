@@ -2,6 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "rag-engine",
+    "description": "이 API의 버전은 주소의 `v1`이다. 같은 버전에서 응답의 칸이 늘 수 있고, 정해진 낱말만 오는 칸(예: `overall_status`, `skip_reason`, `code`)의 낱말도 늘 수 있다. 모르는 칸이나 낱말을 만나면 오류로 다루지 말고 넘긴다. 요청에는 이 문서에 적힌 이름만 쓴다. 적히지 않은 이름이 있으면 본문이든 주소 뒤에 붙는 값이든 422로 거절하고, 어느 이름인지 `errors[].loc`에 적는다. 본문을 받는다고 적히지 않은 요청에 본문을 싣거나, 폼이나 주소 뒤에서 하나만 받는 이름을 두 번 적거나, 문서 넣기의 칸을 빈 채로 보내도 422다. 이 문서에서 코드를 만들어 주는 도구는 낱말의 목록을 닫힌 것으로 만들기도 하므로, 그런 도구를 쓰면 모르는 낱말을 받을 자리를 따로 둔다.",
     "version": "0.0.0"
   },
   "paths": {
@@ -38,6 +39,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TokenListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -154,6 +165,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -166,6 +187,16 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -269,6 +300,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -288,6 +329,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -304,6 +355,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AccountListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -903,6 +964,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       },
@@ -1144,6 +1215,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -1234,6 +1315,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -1249,6 +1340,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -1322,6 +1423,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BackupScheduleListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -2577,6 +2688,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       }
@@ -2617,7 +2738,7 @@
             }
           },
           "409": {
-            "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`)",
+            "description": "평가 세트에 질의가 없거나(`evaluation_set_empty`) 지식베이스에 현재 색인 버전이 없다(`knowledge_base_not_indexed`). 판정까지 걸 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3114,6 +3235,255 @@
         }
       }
     },
+    "/api/v1/admin/evaluation-runs/{run_id}/candidates": {
+      "get": {
+        "summary": "Candidates",
+        "operationId": "list_evaluation_candidates",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "style",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/QueryStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 문체의 질의에서 나온 것만",
+              "title": "Style"
+            },
+            "description": "이 문체의 질의에서 나온 것만"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[^\\x00]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "이 꼬리표가 붙은 질의에서 나온 것만",
+              "title": "Tag"
+            },
+            "description": "이 꼬리표가 붙은 질의에서 나온 것만"
+          },
+          {
+            "name": "untagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "꼬리표가 없는 질의에서 나온 것만",
+              "default": false,
+              "title": "Untagged"
+            },
+            "description": "꼬리표가 없는 질의에서 나온 것만"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "한 번에 낼 개수(기본 50)",
+              "default": 50,
+              "title": "Limit"
+            },
+            "description": "한 번에 낼 개수(기본 50)"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다",
+              "title": "After"
+            },
+            "description": "마지막으로 본 항목의 ID. 그 다음부터 낸다"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationCandidateListResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence": {
+      "post": {
+        "summary": "Add Evidence",
+        "operationId": "add_evaluation_candidate_evidence",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "hit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Hit Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PassageCandidateEvidenceRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentCandidateEvidenceRequest"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "passage": "#/components/schemas/PassageCandidateEvidenceRequest",
+                    "document": "#/components/schemas/DocumentCandidateEvidenceRequest"
+                  }
+                },
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationCandidateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없거나(`evaluation_run_not_found`) 그 실행에 그런 빠진 정답 후보가 없다(`evaluation_candidate_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`) 추가할 질의를 평가 세트에서 찾지 못했거나 그 글이 바뀌었다(`evaluation_query_changed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "문서가 없거나 삭제됐거나(`evidence_document_not_found`) 글귀가 지금의 문서에 없거나(`passage_not_in_document`) 질의의 기대 근거가 상한을 넘거나(`too_many_evidence`) 글귀가 비었거나 조각의 글에 없다(`validation_error`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvidenceRefusedProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ValidationProblem"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ],
+                  "title": "Response 422 Add Evaluation Candidate Evidence"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/evaluation-runs/{run_id}/cancel": {
       "post": {
         "summary": "Cancel",
@@ -3174,6 +3544,608 @@
         }
       }
     },
+    "/api/v1/admin/evaluation-runs/{run_id}/judgment": {
+      "post": {
+        "summary": "Start Judgment",
+        "operationId": "start_evaluation_judgment",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가이거나(`evaluation_not_completed`), 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`), 판정기가 설정되어 있지 않거나(`judge_not_configured`), 대기 중이거나 도는 판정이 있다(`judgment_in_progress`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/judgment/cancel": {
+      "post": {
+        "summary": "Cancel Judgment",
+        "operationId": "cancel_evaluation_judgment",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "대기 중이거나 도는 판정이 아니다(`judgment_not_running`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-runs/{run_id}/baseline": {
+      "put": {
+        "summary": "Set Baseline",
+        "operationId": "set_evaluation_baseline",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-pairs": {
+      "get": {
+        "summary": "Evaluation Pairs",
+        "operationId": "list_evaluation_pairs",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationPairListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-pairs/{set_id}/{knowledge_base_id}": {
+      "get": {
+        "summary": "Evaluation Pair",
+        "operationId": "get_evaluation_pair",
+        "parameters": [
+          {
+            "name": "set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Set Id"
+            }
+          },
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Base Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationPairResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 세트(`evaluation_set_not_found`)나 지식베이스(`knowledge_base_not_found`)가 없다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-comparisons": {
+      "get": {
+        "summary": "Comparison",
+        "operationId": "compare_evaluations",
+        "parameters": [
+          {
+            "name": "left_run_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "왼쪽 실행(흔히 앞의 것)",
+              "title": "Left Run Id"
+            },
+            "description": "왼쪽 실행(흔히 앞의 것)"
+          },
+          {
+            "name": "right_run_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "오른쪽 실행",
+              "title": "Right Run Id"
+            },
+            "description": "오른쪽 실행"
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vector",
+                    "keyword",
+                    "fused",
+                    "rerank",
+                    "min_score"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "견줄 단계. 적지 않으면 두 실행이 모두 잰 단계 가운데 참고 단계(`min_score`)를 뺀 가장 뒤의 것",
+              "title": "Stage"
+            },
+            "description": "견줄 단계. 적지 않으면 두 실행이 모두 잰 단계 가운데 참고 단계(`min_score`)를 뺀 가장 뒤의 것"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationComparisonResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 실행이 없다(`evaluation_run_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "끝까지 돌지 않은 평가다(`evaluation_not_completed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "두 실행이 모두 잰 단계가 아니거나 입력이 올바르지 않다(`validation_error`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-schedules": {
+      "post": {
+        "summary": "Create",
+        "operationId": "create_evaluation_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEvaluationScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationScheduleResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 세트(`evaluation_set_not_found`)나 지식베이스(`knowledge_base_not_found`)가 없다",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "그 평가 세트와 지식베이스에 일정이 이미 있다(`evaluation_schedule_exists`). 판정을 켤 때는 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-schedules/{schedule_id}": {
+      "patch": {
+        "summary": "Update",
+        "operationId": "update_evaluation_schedule",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEvaluationScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationScheduleResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "그런 평가 일정이 없다(`evaluation_schedule_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "판정을 새로 켜는데 지식베이스가 LLM으로 내보내기를 허용하지 않거나(`llm_export_not_allowed`) 판정기가 설정되어 있지 않다(`judge_not_configured`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "delete_evaluation_schedule",
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Schedule Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "그런 평가 일정이 없다(`evaluation_schedule_not_found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-schedules/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_evaluation_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationSchedulePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationSchedulePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/evaluation-attention": {
+      "get": {
+        "summary": "Attention",
+        "operationId": "list_evaluation_attention",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationAttentionListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/release": {
       "get": {
         "summary": "Release Info",
@@ -3185,6 +4157,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReleaseInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -3213,6 +4195,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -3250,6 +4242,16 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -3409,11 +4411,11 @@
             }
           },
           "503": {
-            "description": "임베딩 서버나 데이터베이스에 닿지 못했거나 검색 시간 한도를 넘겼다(`search_unavailable`)",
+            "description": "지금은 검색을 마치지 못했다(`search_unavailable`). 임베딩 서버, 리랭커, 데이터베이스, Qdrant를 쓸 수 없거나 검색 시간 한도를 넘긴 때 따위다. 까닭을 가를 수 있으면 `cause`를 싣는다",
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/SearchUnavailableProblem"
                 }
               }
             }
@@ -3639,6 +4641,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FailedDocumentsReingestedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
                 }
               }
             }
@@ -4725,6 +5737,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            }
           }
         }
       },
@@ -5426,9 +6448,9 @@
             "type": "array",
             "title": "Backups"
           },
-          "total_count": {
+          "total": {
             "type": "integer",
-            "title": "Total Count",
+            "title": "Total",
             "description": "줄 전체의 수. 파일이 아직 없는 작업의 줄도 센다"
           },
           "total_bytes": {
@@ -5450,7 +6472,7 @@
         "type": "object",
         "required": [
           "backups",
-          "total_count",
+          "total",
           "total_bytes",
           "free_bytes",
           "timezone"
@@ -5633,12 +6655,12 @@
       },
       "BackupScheduleListResponse": {
         "properties": {
-          "schedules": {
+          "backup_schedules": {
             "items": {
               "$ref": "#/components/schemas/BackupScheduleItemResponse"
             },
             "type": "array",
-            "title": "Schedules"
+            "title": "Backup Schedules"
           },
           "timezone": {
             "type": "string",
@@ -5648,7 +6670,7 @@
         },
         "type": "object",
         "required": [
-          "schedules",
+          "backup_schedules",
           "timezone"
         ],
         "title": "BackupScheduleListResponse"
@@ -5874,6 +6896,69 @@
         "title": "BackupWarningResponse",
         "description": "백업 경고 하나. `kind`에 따라 값이 있는 칸이 다르다."
       },
+      "BaselineComparisonResponse": {
+        "properties": {
+          "baseline_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Baseline Run Id"
+          },
+          "baseline_started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행을 시작한 때(UTC)"
+          },
+          "common_query_count": {
+            "type": "integer",
+            "title": "Common Query Count",
+            "description": "함께 든 질의의 수. 0이면 `stages`가 비어 있다"
+          },
+          "baseline_measured_stages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Baseline Measured Stages",
+            "description": "기준 실행이 잰 단계"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageDeltaResponse"
+            },
+            "type": "object",
+            "title": "Stages",
+            "description": "두 실행이 모두 잰 단계마다의 차이. 최소 점수로 거른 참고 단계 `min_score`의 차이는 실행 하나를 읽는 응답에만 싣는다"
+          },
+          "evaluation_set_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationSetChangeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "두 실행의 평가 세트 지문이 같으면 null. 문체와 꼬리표의 수정은 지문을 바꾸지 않는다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline_run_id",
+          "baseline_started_at",
+          "common_query_count",
+          "baseline_measured_stages",
+          "stages",
+          "evaluation_set_change"
+        ],
+        "title": "BaselineComparisonResponse",
+        "description": "그 짝의 기준 실행과 견준 것. 함께 든 질의(지문이 같고 두 실행 모두에서 평가할 수 있는\n질의)만으로 다시 계산한다."
+      },
       "BlockKind": {
         "type": "string",
         "enum": [
@@ -5947,6 +7032,7 @@
             "description": "`replace`면 지금 질의를 모두 삭제하고 파일의 질의를 넣는다. `append`면 뒤에 더하고 같은 질의가 있어도 합치지 않는다"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "file",
@@ -5974,6 +7060,7 @@
             "default": ""
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "file",
@@ -5982,12 +7069,64 @@
         "title": "Body_import_evaluation_set"
       },
       "Body_ingest_document": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/IngestFields"
-          }
-        ],
         "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key",
+            "description": "원천 안의 문서 키. 없으면 파일 이름이다"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group",
+            "description": "그룹의 UUID. 없으면 기본 그룹이다"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Metadata",
+            "description": "문서의 메타데이터(JSON 객체 문자열로 받는다)"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다"
+          },
           "file": {
             "type": "string",
             "contentMediaType": "application/octet-stream",
@@ -5995,6 +7134,7 @@
             "description": "문서 파일(PDF, DOCX, HWPX)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "file"
@@ -6040,7 +7180,92 @@
           "failed"
         ],
         "title": "BuildProgressResponse",
-        "description": "만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 재색인을 시작한 뒤에 지식베이스에\n든 문서는 만드는 중인 버전에 색인 상태가 없어 세지 않는다."
+        "description": "만드는 중인 버전의 진행. 색인 상태 행을 상태마다 센 값이다. 색인 상태가 성공이어도 검색\n사본에 아직 반영하지 못한 문서는 `pending`으로 센다. 재색인을 시작한 뒤에 지식베이스에 든 문서는\n만드는 중인 버전에 색인 상태가 없어 세지 않는다."
+      },
+      "CandidateAdditionResponse": {
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "추가한 때(UTC)"
+          },
+          "by": {
+            "$ref": "#/components/schemas/RunStarterResponse",
+            "description": "추가한 사람이나 관리 토큰"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "by"
+        ],
+        "title": "CandidateAdditionResponse",
+        "description": "기대 근거에 추가한 기록. 뒤에 세트에서 그 기대 근거를 지워도 남는다."
+      },
+      "CandidateEvidenceResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceKind",
+            "description": "정하는 방식"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passage",
+            "description": "글귀. 글귀 방식이 아니면 null"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page",
+            "description": "쪽. 쪽 방식이 아니면 null"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "그 원천의 그 키의 문서가 지금 있으면 그 UUID. 원천이나 문서가 삭제됐거나 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "key",
+          "passage",
+          "page",
+          "document_id"
+        ],
+        "title": "CandidateEvidenceResponse",
+        "description": "후보의 질의에 지금 있는 기대 근거 하나."
       },
       "ChangePasswordRequest": {
         "properties": {
@@ -6059,12 +7284,22 @@
             "description": "새 비밀번호"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "current_password",
           "new_password"
         ],
         "title": "ChangePasswordRequest"
+      },
+      "ChangeSince": {
+        "type": "string",
+        "enum": [
+          "baseline",
+          "run"
+        ],
+        "title": "ChangeSince",
+        "description": "평가 세트가 언제 뒤에 수정됐는지: 기준 실행 뒤인지, 보고 있는 실행 뒤인지."
       },
       "CheckStatus": {
         "type": "string",
@@ -6273,6 +7508,215 @@
         ],
         "title": "ChunkingResponse"
       },
+      "ComparedQueryCountsResponse": {
+        "properties": {
+          "common": {
+            "type": "integer",
+            "title": "Common",
+            "description": "함께 든 질의"
+          },
+          "left_only": {
+            "type": "integer",
+            "title": "Left Only",
+            "description": "왼쪽에만 든 질의"
+          },
+          "right_only": {
+            "type": "integer",
+            "title": "Right Only",
+            "description": "오른쪽에만 든 질의"
+          },
+          "unevaluable": {
+            "type": "integer",
+            "title": "Unevaluable",
+            "description": "어느 한쪽에서 평가할 수 없어 뺀 질의"
+          }
+        },
+        "type": "object",
+        "required": [
+          "common",
+          "left_only",
+          "right_only",
+          "unevaluable"
+        ],
+        "title": "ComparedQueryCountsResponse",
+        "description": "견준 질의의 수."
+      },
+      "ComparedRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "knowledge_base_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Knowledge Base Name"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_baseline": {
+            "type": "boolean",
+            "title": "Is Baseline"
+          },
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "시작할 때 평가 세트의 질의 수"
+          },
+          "evaluation_set_modified_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작할 때 평가 세트의 수정한 때(UTC)"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSettingsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "evaluation_set_id",
+          "evaluation_set_name",
+          "knowledge_base_id",
+          "knowledge_base_name",
+          "rerank",
+          "requested_at",
+          "started_at",
+          "is_baseline",
+          "query_count",
+          "evaluation_set_modified_at",
+          "settings"
+        ],
+        "title": "ComparedRunResponse",
+        "description": "견주는 실행 하나."
+      },
+      "Condition": {
+        "type": "string",
+        "enum": [
+          "knowledge_base",
+          "index_version",
+          "chunking",
+          "embedding_model",
+          "reranker",
+          "min_score",
+          "candidates",
+          "rerank_measured",
+          "evaluation_set"
+        ],
+        "title": "Condition",
+        "description": "두 실행에서 다를 수 있는 조건."
+      },
+      "ConditionDifferenceResponse": {
+        "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/Condition",
+            "description": "조건의 이름. 뒤에 늘 수 있다"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field",
+            "description": "`chunking`은 설정의 칸 이름, `reranker`는 `enabled`나 `model`. 그 밖에는 null"
+          },
+          "left": {
+            "$ref": "#/components/schemas/ConditionValue",
+            "description": "`evaluation_set`은 지문으로만 가려 null이다. 이름, 질의 수, 수정한 때는 `left`와 `right` 실행에 있다"
+          },
+          "right": {
+            "$ref": "#/components/schemas/ConditionValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "condition",
+          "field",
+          "left",
+          "right"
+        ],
+        "title": "ConditionDifferenceResponse",
+        "description": "두 실행에서 다른 조건 한 줄."
+      },
+      "ConditionValue": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "integer"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "ConnectionCheckCode": {
         "type": "string",
         "enum": [
@@ -6352,6 +7796,28 @@
         ],
         "title": "ContractVersionResponse"
       },
+      "CopyReadiness": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "filling",
+          "waiting"
+        ],
+        "title": "CopyReadiness",
+        "description": "화면이 보이는 사본의 모습(qdrant-search 명세 \"관리 API\")."
+      },
+      "CopyWaiting": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "unreachable",
+          "bad_key",
+          "no_space",
+          "rejected"
+        ],
+        "title": "CopyWaiting",
+        "description": "문서의 색인 버전 하나가 검색 사본에 반영되기를 기다리는 까닭. `queued`는 까닭이 적히지 않은\n것이고, '값이 잘못됨'은 그 밖의 거절(`rejected`)에 든다(qdrant-search 명세 \"문서의 상태와 한\n줄\")."
+      },
       "CreateAccountRequest": {
         "properties": {
           "name": {
@@ -6362,6 +7828,7 @@
             "description": "만들 계정의 이름. 영문 대문자는 소문자로 바꾼 뒤 규칙에 댄다"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "name"
@@ -6404,6 +7871,59 @@
         ],
         "title": "CreateBackupScheduleRequest",
         "description": "예약을 만드는 본문. 이름은 `now`와 `command`를 쓰지 못하고(값을 보는 검사로 거절한다) 만든\n뒤에는 고칠 수 없다."
+      },
+      "CreateEvaluationScheduleRequest": {
+        "properties": {
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id",
+            "description": "회차가 잴 평가 세트"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id",
+            "description": "회차가 잴 지식베이스"
+          },
+          "schedule": {
+            "type": "string",
+            "title": "Schedule",
+            "description": "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank",
+            "description": "회차가 리랭크 뒤까지 잴지. 적지 않으면 만들 때의 지식베이스의 리랭커 사용 설정을 따른다"
+          },
+          "drop_threshold": {
+            "$ref": "#/components/schemas/DropThreshold",
+            "description": "알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 크고 1 이하이며 소수 셋째 자리까지다",
+            "default": 0.02
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evaluation_set_id",
+          "knowledge_base_id",
+          "schedule"
+        ],
+        "title": "CreateEvaluationScheduleRequest",
+        "description": "일정을 만드는 본문. 만든 일정은 켜진 채로 시작한다."
       },
       "CreateEvaluationSetRequest": {
         "properties": {
@@ -6793,6 +8313,17 @@
           "failed_documents": {
             "$ref": "#/components/schemas/FailedDocumentsResponse",
             "description": "실패한 문서가 검색되는지와 까닭. 실패한 문서가 없으면 수가 모두 0이다"
+          },
+          "evaluation_attention": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationAttentionResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Attention",
+            "description": "일정으로 돈 평가의 떨어짐과 실패. 최근에 끝난 실행의 것부터"
+          },
+          "search_copy": {
+            "$ref": "#/components/schemas/DashboardSearchCopyResponse"
           }
         },
         "type": "object",
@@ -6801,9 +8332,33 @@
           "chunks",
           "search_latency",
           "backup",
-          "failed_documents"
+          "failed_documents",
+          "evaluation_attention",
+          "search_copy"
         ],
         "title": "DashboardResponse"
+      },
+      "DashboardSearchCopyResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/QdrantStatus",
+            "description": "`ok`, 닿지 못함(`unreachable`), 비밀 키가 다름(`bad_key`), 작업자의 비밀 키만 다름(`worker_bad_key`), Qdrant의 디스크에 남은 자리가 없음(`no_space`), 그 밖의 거절(`rejected`)"
+          },
+          "knowledge_bases": {
+            "items": {
+              "$ref": "#/components/schemas/PreparingKnowledgeBaseResponse"
+            },
+            "type": "array",
+            "title": "Knowledge Bases",
+            "description": "검색 사본을 채우고 있거나 기다리는 지식베이스와, 지금 채우는 것이 시작한 뒤에 다 채운 지식베이스. 조각이 없는 지식베이스는 넣지 않고, 채우는 것이 없으면 비어 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "knowledge_bases"
+        ],
+        "title": "DashboardSearchCopyResponse"
       },
       "DiagBundleVia": {
         "type": "string",
@@ -6858,12 +8413,12 @@
       },
       "DiagnosticBundleListResponse": {
         "properties": {
-          "items": {
+          "diagnostic_bundles": {
             "items": {
               "$ref": "#/components/schemas/DiagnosticBundleResponse"
             },
             "type": "array",
-            "title": "Items",
+            "title": "Diagnostic Bundles",
             "description": "묶음 목록. 최근 것부터"
           },
           "retention": {
@@ -6890,7 +8445,7 @@
         },
         "type": "object",
         "required": [
-          "items",
+          "diagnostic_bundles",
           "retention",
           "timezone",
           "latest"
@@ -6961,6 +8516,22 @@
         ],
         "title": "DiagnosticCheckResponse",
         "description": "점검 하나의 결과. `details`와 사실 칸은 싣지 않는다."
+      },
+      "DocumentCandidateEvidenceRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "DocumentCandidateEvidenceRequest",
+        "description": "후보를 문서만으로 추가한다."
       },
       "DocumentCountsResponse": {
         "properties": {
@@ -7041,12 +8612,15 @@
       "DocumentNotice": {
         "type": "string",
         "enum": [
+          "waiting_unreachable",
+          "waiting_no_space",
+          "waiting_refused",
           "old_settings",
           "still_searchable",
           "not_searchable"
         ],
         "title": "DocumentNotice",
-        "description": "문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 \"문서의 상태와 한 줄\"). 글은\n화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든\n지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,\n`still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는\n뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."
+        "description": "문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 \"문서의 상태와 한 줄\"). 글은\n화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든\n지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,\n`still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는\n뒤의 둘을 말하지 않는다. `waiting_*`는 '수집 중'인 문서가 검색 사본에 반영되기를 기다리는\n까닭이고 다른 갈래보다 앞이다. `waiting_refused`는 검색 저장소가 거절한 것(키가 다름, 그 밖의\n거절)이다. 한 줄이 없는 문서는 값이 없다."
       },
       "DocumentReingestedResponse": {
         "properties": {
@@ -7122,7 +8696,7 @@
           },
           "overall_status": {
             "$ref": "#/components/schemas/OverallStatus",
-            "description": "화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다"
+            "description": "화면이 보일 문서 상태. 임시 삭제는 `deleted`, 색인 작업이 아직 실행 중이 아닌 대기는 `waiting`, 수집 중은 `ingesting`, 성공은 `indexed`, 파싱을 마쳤지만 그룹이 어느 지식베이스에도 들지 않아 검색에 나오지 않는 문서는 `no_knowledge_base`, 건너뜀은 `skipped`, 실패는 `failed`다. 색인이 성공했어도 조각이 바뀐 것이 검색 사본에 아직 반영되지 않았거나 저장소가 그 문서를 거절했으면 `ingesting`이다. 문서 상태와 색인 작업, 지식베이스마다 볼 버전의 색인 상태와 반영 대기 표시로 서버가 정한다. 재색인으로 만드는 중인 버전은 상태를 바꾸지 않는다"
           },
           "overall_error_code": {
             "anyOf": [
@@ -7186,7 +8760,7 @@
                 "type": "null"
               }
             ],
-            "description": "화면이 문서 상태 아래에 적는 한 줄의 갈래. `not_searchable`은 실패했고 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는 옛 설정의 조각으로 검색되는 것(`not_searchable`이 아니면 상태와 상관없다), `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다. 글은 화면이 정한다"
+            "description": "화면이 문서 상태 아래에 적는 한 줄의 갈래. `waiting_unreachable`, `waiting_no_space`, `waiting_refused`는 `ingesting`인 문서가 검색 사본에 반영되기를 기다리는 까닭(닿지 못함, 디스크에 자리가 없음, 거절)이고 다른 갈래보다 앞이다. `not_searchable`은 실패했고 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든 지식베이스가 없는 것, `old_settings`는 옛 설정의 조각으로 검색되는 것(`not_searchable`이나 `waiting_*`가 아니면 상태와 상관없다), `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. `indexes[].model_changed`인 지식베이스에 기대서는 뒤의 둘을 내지 않는다. 한 줄이 없으면 null이다. 글은 화면이 정한다"
           }
         },
         "type": "object",
@@ -7266,7 +8840,7 @@
           "ingesting": {
             "type": "integer",
             "title": "Ingesting",
-            "description": "색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않은 문서"
+            "description": "색인 작업이 돌고 있거나 볼 버전의 색인이 끝나지 않았거나, 색인은 성공했지만 검색 사본에 반영되기를 기다리는 문서"
           },
           "indexed": {
             "type": "integer",
@@ -7299,6 +8873,11 @@
         "title": "DocumentTotalsResponse",
         "description": "임시 삭제하지 않은 문서를 화면의 문서 상태로 센 값. `total`은 여섯의 합이다."
       },
+      "DropThreshold": {
+        "type": "number",
+        "maximum": 1.0,
+        "exclusiveMinimum": 0.0
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -7319,6 +8898,7 @@
           "index_version_changed",
           "reranker_unavailable",
           "reranker_rejected",
+          "search_copy_unavailable",
           "unauthenticated",
           "token_expired",
           "forbidden",
@@ -7388,6 +8968,9 @@
           "evaluation_set_not_found",
           "evaluation_set_name_taken",
           "evaluation_query_not_found",
+          "evaluation_candidate_not_found",
+          "evaluation_query_changed",
+          "too_many_evidence",
           "evaluation_run_not_found",
           "evaluation_set_empty",
           "knowledge_base_not_indexed",
@@ -7396,12 +8979,18 @@
           "evaluation_not_completed",
           "evaluation_cancelled",
           "evaluation_settings_changed",
+          "evaluation_schedule_not_found",
+          "evaluation_schedule_exists",
           "too_many_queries",
           "evidence_document_not_found",
           "passage_not_in_document",
           "page_not_in_document",
           "csv_invalid",
           "csv_not_decodable",
+          "llm_export_not_allowed",
+          "judge_not_configured",
+          "judgment_in_progress",
+          "judgment_not_running",
           "judge_unavailable",
           "judge_rejected"
         ],
@@ -7427,6 +9016,142 @@
         ],
         "title": "EvaluatedKnowledgeBaseResponse"
       },
+      "EvaluationAttentionKind": {
+        "type": "string",
+        "enum": [
+          "drop",
+          "failure"
+        ],
+        "title": "EvaluationAttentionKind"
+      },
+      "EvaluationAttentionListResponse": {
+        "properties": {
+          "evaluation_attention": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationAttentionResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Attention",
+            "description": "최근에 끝난 실행의 것부터. 없으면 빈 목록"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_attention"
+        ],
+        "title": "EvaluationAttentionListResponse"
+      },
+      "EvaluationAttentionResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvaluationAttentionKind"
+          },
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "evaluation_set_name": {
+            "type": "string",
+            "title": "Evaluation Set Name",
+            "description": "지금의 평가 세트 이름"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "knowledge_base_name": {
+            "type": "string",
+            "title": "Knowledge Base Name",
+            "description": "지금의 지식베이스 이름"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id",
+            "description": "표시의 근거가 된 회차의 실행"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "회차를 넣은 때(UTC)"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "작업자가 돌기 시작한 때(UTC)"
+          },
+          "finished_at": {
+            "$ref": "#/components/schemas/UtcTime",
+            "description": "끝난 때(UTC)"
+          },
+          "drop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationDropResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "떨어짐의 값. 실패면 null"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationFailureResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "실패의 값. 떨어짐이면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "evaluation_set_id",
+          "evaluation_set_name",
+          "knowledge_base_id",
+          "knowledge_base_name",
+          "run_id",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "drop",
+          "failure"
+        ],
+        "title": "EvaluationAttentionResponse",
+        "description": "\"확인 필요\" 한 줄. 일정으로 돈 평가가 떨어졌거나 실패했다. `kind`에 맞는 칸(`drop`이나\n`failure`) 하나만 값이 있다."
+      },
+      "EvaluationAttentionValuesResponse": {
+        "properties": {
+          "baseline": {
+            "type": "number",
+            "title": "Baseline",
+            "description": "기준 실행의 값"
+          },
+          "current": {
+            "type": "number",
+            "title": "Current",
+            "description": "일정으로 돈 이번 실행의 값"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline",
+          "current"
+        ],
+        "title": "EvaluationAttentionValuesResponse",
+        "description": "지표 하나의 두 값. 두 실행에 함께 든 질의만으로 낸 것이다."
+      },
       "EvaluationBlockerResponse": {
         "properties": {
           "run_id": {
@@ -7436,6 +9161,18 @@
           },
           "kind": {
             "$ref": "#/components/schemas/EvaluationRunKind"
+          },
+          "evaluation_set_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Name",
+            "description": "시작할 때의 평가 세트 이름"
           },
           "status": {
             "$ref": "#/components/schemas/RunStatus"
@@ -7458,12 +9195,319 @@
         "required": [
           "run_id",
           "kind",
+          "evaluation_set_name",
           "status",
           "started_at",
           "progress"
         ],
         "title": "EvaluationBlockerResponse",
         "description": "삭제를 막는 실행 하나. 끝나거나 실패해야 삭제할 수 있다."
+      },
+      "EvaluationCandidateListResponse": {
+        "properties": {
+          "evaluation_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationCandidateResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_candidates"
+        ],
+        "title": "EvaluationCandidateListResponse"
+      },
+      "EvaluationCandidateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "후보의 UUID. 기대 근거에 추가할 때 쓴다"
+          },
+          "run_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Query Id",
+            "description": "이 실행의 질의 UUID. 질의 하나를 읽을 때 쓴다"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "시작할 때의 질의의 글"
+          },
+          "style": {
+            "$ref": "#/components/schemas/QueryStyle",
+            "description": "문체"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "꼬리표"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "rerank",
+              "fused"
+            ],
+            "title": "Stage",
+            "description": "순위를 낸 마지막 단계"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "그 단계의 순위. 1부터 센다"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "문서를 가진 원천의 이름"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "그 원천 안의 문서 키"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name",
+            "description": "평가할 때의 문서 이름"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "절 경로의 제목 글을 바깥에서 안쪽 순으로. 문서를 완전히 삭제해 비웠으면 null"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "그때의 조각 글. 문서를 완전히 삭제해 비웠으면 null이고 추가할 수 없다"
+          },
+          "document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Id",
+            "description": "평가할 때의 그 문서가 지금도 있으면 그 UUID. 삭제됐거나 없으면 null"
+          },
+          "target_evidence": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CandidateEvidenceResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Evidence",
+            "description": "지금 추가하면 기대 근거가 더해질 평가 세트 질의의 기대 근거. 그 질의를 찾지 못하거나 글이 바뀌었으면 null"
+          },
+          "added": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CandidateAdditionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기대 근거에 추가한 기록. 추가한 적이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "run_query_id",
+          "query",
+          "style",
+          "tags",
+          "stage",
+          "rank",
+          "source",
+          "key",
+          "document_name",
+          "section",
+          "text",
+          "document_id",
+          "target_evidence",
+          "added"
+        ],
+        "title": "EvaluationCandidateResponse",
+        "description": "빠진 정답 후보 하나. 그때 검색한 조각의 글을 담는다."
+      },
+      "EvaluationComparisonResponse": {
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/ComparedRunResponse"
+          },
+          "right": {
+            "$ref": "#/components/schemas/ComparedRunResponse"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage",
+            "description": "견준 단계"
+          },
+          "comparable_stages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Comparable Stages",
+            "description": "두 실행이 모두 잰 단계"
+          },
+          "differences": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionDifferenceResponse"
+            },
+            "type": "array",
+            "title": "Differences",
+            "description": "다른 조건의 줄"
+          },
+          "same_conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array",
+            "title": "Same Conditions",
+            "description": "두 실행이 같은 조건"
+          },
+          "query_counts": {
+            "$ref": "#/components/schemas/ComparedQueryCountsResponse"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricsComparisonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "함께 든 질의가 없으면 null"
+          },
+          "styles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricsComparisonResponse"
+            },
+            "type": "object",
+            "title": "Styles",
+            "description": "오른쪽 실행의 문체마다의 지표"
+          },
+          "tags": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricsComparisonResponse"
+            },
+            "type": "object",
+            "title": "Tags",
+            "description": "오른쪽 실행의 꼬리표마다의 지표. 꼬리표가 없는 질의는 들지 않는다"
+          },
+          "rank_changes": {
+            "$ref": "#/components/schemas/RankChangesResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "stage",
+          "comparable_stages",
+          "differences",
+          "same_conditions",
+          "query_counts",
+          "metrics",
+          "styles",
+          "tags",
+          "rank_changes"
+        ],
+        "title": "EvaluationComparisonResponse",
+        "description": "끝까지 돈 두 실행의 비교."
+      },
+      "EvaluationDropResponse": {
+        "properties": {
+          "baseline_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Baseline Run Id"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage",
+            "description": "견준 단계. 두 실행이 모두 리랭크까지 쟀으면 `rerank`, 아니면 `fused`"
+          },
+          "hit_at_5": {
+            "$ref": "#/components/schemas/EvaluationAttentionValuesResponse"
+          },
+          "mrr": {
+            "$ref": "#/components/schemas/EvaluationAttentionValuesResponse"
+          },
+          "drop_threshold": {
+            "type": "number",
+            "title": "Drop Threshold",
+            "description": "그 일정의 알리는 하락 폭"
+          }
+        },
+        "type": "object",
+        "required": [
+          "baseline_run_id",
+          "stage",
+          "hit_at_5",
+          "mrr",
+          "drop_threshold"
+        ],
+        "title": "EvaluationDropResponse",
+        "description": "떨어짐의 값."
+      },
+      "EvaluationFailureResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "실패한 까닭"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse",
+            "description": "몇 건에서 멈췄는지. 시작 확인에 걸린 회차는 둘 다 0이다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "progress"
+        ],
+        "title": "EvaluationFailureResponse",
+        "description": "실패의 값."
       },
       "EvaluationInProgressProblem": {
         "properties": {
@@ -7546,12 +9590,12 @@
           "running_evaluations": {
             "type": "integer",
             "title": "Running Evaluations",
-            "description": "설치 전체에서 지금 도는 평가의 수"
+            "description": "설치 전체에서 지금 도는 평가와 판정의 수"
           },
           "waiting_evaluations": {
             "type": "integer",
             "title": "Waiting Evaluations",
-            "description": "설치 전체에서 기다리는 평가의 수"
+            "description": "설치 전체에서 기다리는 평가와 판정의 수"
           },
           "judge_configured": {
             "type": "boolean",
@@ -7583,6 +9627,321 @@
         ],
         "title": "EvaluationOptionsResponse",
         "description": "평가 화면이 미리 알아야 하는 것."
+      },
+      "EvaluationPairActiveRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "progress"
+        ],
+        "title": "EvaluationPairActiveRunResponse",
+        "description": "짝에서 지금 도는 평가. 도는 것이 없으면 가장 먼저 기다리는 평가다."
+      },
+      "EvaluationPairLatestRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage",
+            "description": "마지막 단계. 리랭크까지 쟀으면 `rerank`, 아니면 `fused`"
+          },
+          "hit_at_5": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit At 5",
+            "description": "평가할 수 있는 질의가 없었으면 null"
+          },
+          "mrr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mrr",
+            "description": "평가할 수 있는 질의가 없었으면 null"
+          },
+          "baseline_comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaselineComparisonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행과 견준 것. 이 실행이 기준이거나 기준이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "started_at",
+          "finished_at",
+          "stage",
+          "hit_at_5",
+          "mrr",
+          "baseline_comparison"
+        ],
+        "title": "EvaluationPairLatestRunResponse",
+        "description": "짝에서 가장 최근에 끝까지 돈 실행. 지표는 그 실행의 마지막 단계의 것이다."
+      },
+      "EvaluationPairListResponse": {
+        "properties": {
+          "evaluation_pairs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationPairSummaryResponse"
+            },
+            "type": "array",
+            "title": "Evaluation Pairs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_pairs"
+        ],
+        "title": "EvaluationPairListResponse"
+      },
+      "EvaluationPairResponse": {
+        "properties": {
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행. 정하지 않았으면 null"
+          },
+          "active_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRunResponse"
+            },
+            "type": "array",
+            "title": "Active Runs",
+            "description": "대기 중이거나 도는 평가. 요청한 차례다"
+          },
+          "last_duration_seconds_without_rerank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Duration Seconds Without Rerank",
+            "description": "합친 뒤까지 잰 가장 최근의 끝난 실행이 걸린 시간(초)"
+          },
+          "last_duration_seconds_with_rerank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Duration Seconds With Rerank",
+            "description": "리랭크까지 잰 가장 최근의 끝난 실행이 걸린 시간(초)"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationScheduleResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "일정이 없으면 null"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTrendRunResponse"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "지표의 흐름 그래프에 드는 가장 최근의 끝난 실행 30건까지. 요청한 차례다(오래된 것이 앞)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_set_id",
+          "knowledge_base_id",
+          "baseline",
+          "active_runs",
+          "last_duration_seconds_without_rerank",
+          "last_duration_seconds_with_rerank",
+          "schedule",
+          "recent_runs"
+        ],
+        "title": "EvaluationPairResponse",
+        "description": "짝 하나. 실행이 없는 짝은 기준 실행, 도는 평가, 걸린 시간이 모두 비어 있고, 일정이 없는 짝은\n일정이 비어 있다."
+      },
+      "EvaluationPairSummaryResponse": {
+        "properties": {
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "evaluation_set_name": {
+            "type": "string",
+            "title": "Evaluation Set Name",
+            "description": "지금의 평가 세트 이름"
+          },
+          "query_count": {
+            "type": "integer",
+            "title": "Query Count",
+            "description": "지금 평가 세트의 질의 수"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "knowledge_base_name": {
+            "type": "string",
+            "title": "Knowledge Base Name",
+            "description": "지금의 지식베이스 이름"
+          },
+          "has_baseline": {
+            "type": "boolean",
+            "title": "Has Baseline",
+            "description": "기준 실행이 있는지"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationPairLatestRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "끝까지 돈 실행이 없으면 null"
+          },
+          "active_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationPairActiveRunResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "대기 중이거나 도는 평가가 없으면 null"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationScheduleResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "일정이 없으면 null"
+          },
+          "recent_runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationTrendRunResponse"
+            },
+            "type": "array",
+            "title": "Recent Runs",
+            "description": "첫 화면의 작은 그래프에 드는 가장 최근의 끝난 실행 12건까지. 요청한 차례다(오래된 것이 앞)"
+          },
+          "baseline_stages": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/StageMetricsResponse"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Stages",
+            "description": "기준 실행의 단계별 지표. 기준이 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evaluation_set_id",
+          "evaluation_set_name",
+          "query_count",
+          "knowledge_base_id",
+          "knowledge_base_name",
+          "has_baseline",
+          "latest_run",
+          "active_run",
+          "schedule",
+          "recent_runs",
+          "baseline_stages"
+        ],
+        "title": "EvaluationPairSummaryResponse",
+        "description": "짝 목록의 줄."
       },
       "EvaluationQueryListResponse": {
         "properties": {
@@ -7744,6 +10103,11 @@
             "title": "Rerank",
             "description": "리랭크 뒤까지 재는 실행인지"
           },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM 관련성 판정까지 걸었는지"
+          },
           "progress": {
             "$ref": "#/components/schemas/RunProgressResponse"
           },
@@ -7774,7 +10138,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료, 실패, 취소로 끝난 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때. 일정의 회차가 시작하지 않은 실행은 기록한 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -7855,6 +10219,17 @@
             ],
             "description": "실패한 실행의 까닭"
           },
+          "not_started_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotStartedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "일정의 회차가 시작하지 않은 실행에서, 앞 평가가 대기 중이었는지(`queued`) 돌고 있었는지(`running`). 그 밖에는 null"
+          },
           "metrics": {
             "anyOf": [
               {
@@ -7865,6 +10240,25 @@
               }
             ],
             "description": "완료하기 전에는 null"
+          },
+          "is_baseline": {
+            "type": "boolean",
+            "title": "Is Baseline",
+            "description": "이 실행이 그 짝(평가 세트와 지식베이스)의 기준인지"
+          },
+          "baseline_comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaselineComparisonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행과 견준 것. 완료하지 않은 실행, 기준 실행 자신, 기준이 없는 짝의 실행은 null"
+          },
+          "judgment": {
+            "$ref": "#/components/schemas/JudgmentResponse"
           },
           "queue": {
             "anyOf": [
@@ -7881,6 +10275,39 @@
             "type": "boolean",
             "title": "Has Document Only Evidence",
             "description": "문서만 적은 기대 근거가 섞였는지. 그런 근거는 적중률이 후하게 나온다"
+          },
+          "query_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Query Tags",
+            "description": "질의 사본에 쓰인 꼬리표(겹침 없이 이름 순). 끝까지 돌지 않은 실행은 비어 있다"
+          },
+          "document_only_evidence_count": {
+            "type": "integer",
+            "title": "Document Only Evidence Count",
+            "description": "문서만 적은 기대 근거의 수. 평가할 수 없는 질의의 것은 세지 않는다"
+          },
+          "missed_by_cause": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Missed By Cause",
+            "description": "놓친 질의의 수를 떨어진 곳(`no_matching_chunk`, `not_in_candidates`, `lost_in_fusion`, `lost_in_rerank`)마다 센 것. 놓친 질의가 없는 곳은 없다. 끝까지 돌지 않은 실행은 비어 있다"
+          },
+          "evaluation_set_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Set Changed",
+            "description": "지금 평가 세트의 지문이 시작할 때와 다른지. 문체와 꼬리표의 수정은 지문을 바꾸지 않는다. 지문을 적지 않은 실행은 null"
           }
         },
         "type": "object",
@@ -7892,6 +10319,7 @@
           "knowledge_base_name",
           "status",
           "rerank",
+          "judge",
           "progress",
           "started_by",
           "requested_at",
@@ -7904,9 +10332,17 @@
           "settings",
           "changed_index_version_number",
           "failure_code",
+          "not_started_reason",
           "metrics",
+          "is_baseline",
+          "baseline_comparison",
+          "judgment",
           "queue",
-          "has_document_only_evidence"
+          "has_document_only_evidence",
+          "query_tags",
+          "document_only_evidence_count",
+          "missed_by_cause",
+          "evaluation_set_changed"
         ],
         "title": "EvaluationRunDetailResponse"
       },
@@ -7981,6 +10417,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -8007,6 +10458,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence",
           "hits"
         ],
@@ -8074,6 +10526,21 @@
             ],
             "description": "놓친 질의의 떨어진 곳. 그 밖에는 null"
           },
+          "first_ranks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "First Ranks",
+            "description": "단계(`vector`, `keyword`, `fused`, `rerank`)마다 위쪽 10개 안에서 기대 근거에 처음 닿은 순위. 10개 안에 없으면 null이다. 재지 않은 단계는 없고, 평가할 수 없는 질의는 비어 있다"
+          },
           "evidence": {
             "items": {
               "$ref": "#/components/schemas/RunEvidenceResponse"
@@ -8092,6 +10559,7 @@
           "tags",
           "outcome",
           "miss_cause",
+          "first_ranks",
           "evidence"
         ],
         "title": "EvaluationRunQueryResponse",
@@ -8147,6 +10615,11 @@
             "title": "Rerank",
             "description": "리랭크 뒤까지 재는 실행인지"
           },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM 관련성 판정까지 걸었는지"
+          },
           "progress": {
             "$ref": "#/components/schemas/RunProgressResponse"
           },
@@ -8177,7 +10650,7 @@
                 "type": "null"
               }
             ],
-            "description": "완료, 실패, 취소로 끝난 때(UTC)"
+            "description": "완료, 실패, 취소로 끝난 때. 일정의 회차가 시작하지 않은 실행은 기록한 때(UTC)"
           },
           "cancelled_at": {
             "anyOf": [
@@ -8258,6 +10731,17 @@
             ],
             "description": "실패한 실행의 까닭"
           },
+          "not_started_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotStartedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "일정의 회차가 시작하지 않은 실행에서, 앞 평가가 대기 중이었는지(`queued`) 돌고 있었는지(`running`). 그 밖에는 null"
+          },
           "metrics": {
             "anyOf": [
               {
@@ -8268,6 +10752,22 @@
               }
             ],
             "description": "완료하기 전에는 null"
+          },
+          "is_baseline": {
+            "type": "boolean",
+            "title": "Is Baseline",
+            "description": "이 실행이 그 짝(평가 세트와 지식베이스)의 기준인지"
+          },
+          "baseline_comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaselineComparisonResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "기준 실행과 견준 것. 완료하지 않은 실행, 기준 실행 자신, 기준이 없는 짝의 실행은 null"
           }
         },
         "type": "object",
@@ -8279,6 +10779,7 @@
           "knowledge_base_name",
           "status",
           "rerank",
+          "judge",
           "progress",
           "started_by",
           "requested_at",
@@ -8291,7 +10792,10 @@
           "settings",
           "changed_index_version_number",
           "failure_code",
-          "metrics"
+          "not_started_reason",
+          "metrics",
+          "is_baseline",
+          "baseline_comparison"
         ],
         "title": "EvaluationRunResponse",
         "description": "평가 실행 하나."
@@ -8329,6 +10833,113 @@
         "title": "EvaluationRunsToDeleteResponse",
         "description": "함께 삭제되는 평가 실행."
       },
+      "EvaluationSchedulePreviewRequest": {
+        "properties": {
+          "schedule": {
+            "type": "string",
+            "title": "Schedule",
+            "description": "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schedule"
+        ],
+        "title": "EvaluationSchedulePreviewRequest"
+      },
+      "EvaluationSchedulePreviewResponse": {
+        "properties": {
+          "next_runs": {
+            "items": {
+              "$ref": "#/components/schemas/UtcTime"
+            },
+            "type": "array",
+            "title": "Next Runs",
+            "description": "지금보다 뒤의 실행 시각 셋(UTC)"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "description": "일정을 읽는 시간대 이름"
+          }
+        },
+        "type": "object",
+        "required": [
+          "next_runs",
+          "timezone"
+        ],
+        "title": "EvaluationSchedulePreviewResponse"
+      },
+      "EvaluationScheduleResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "evaluation_set_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Set Id"
+          },
+          "knowledge_base_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Knowledge Base Id"
+          },
+          "schedule": {
+            "type": "string",
+            "title": "Schedule",
+            "description": "일정(cron 표현식)"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank",
+            "description": "회차가 리랭크 뒤까지 잴지"
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "켜져 있는가"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "다음 실행 시각(UTC). 꺼져 있으면 빈 값"
+          },
+          "drop_threshold": {
+            "type": "number",
+            "title": "Drop Threshold",
+            "description": "알리는 하락 폭"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evaluation_set_id",
+          "knowledge_base_id",
+          "schedule",
+          "rerank",
+          "judge",
+          "enabled",
+          "next_run_at",
+          "drop_threshold"
+        ],
+        "title": "EvaluationScheduleResponse",
+        "description": "평가 일정 하나. `next_run_at`은 꺼져 있으면 `null`이다."
+      },
       "EvaluationSchedulesToDeleteResponse": {
         "properties": {
           "count": {
@@ -8356,6 +10967,32 @@
         ],
         "title": "EvaluationSchedulesToDeleteResponse",
         "description": "함께 삭제되는 평가 일정."
+      },
+      "EvaluationSetChangeResponse": {
+        "properties": {
+          "since": {
+            "$ref": "#/components/schemas/ChangeSince",
+            "description": "세트가 기준 실행 뒤에 수정됐으면 `baseline`, 보고 있는 실행이 기준보다 앞의 것이라 그 실행 뒤에 수정됐으면 `run`"
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "둘 가운데 뒤에 시작을 요청한 실행의 세트를 수정한 때(UTC)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "modified_at"
+        ],
+        "title": "EvaluationSetChangeResponse",
+        "description": "두 실행의 평가 세트 지문이 다르다."
       },
       "EvaluationSetDetailResponse": {
         "properties": {
@@ -8620,6 +11257,56 @@
         ],
         "title": "EvaluationSetSummaryResponse",
         "description": "평가 세트 목록의 한 줄."
+      },
+      "EvaluationTrendRunResponse": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "rerank": {
+            "type": "boolean",
+            "title": "Rerank",
+            "description": "리랭크까지 잰 실행인지"
+          },
+          "requested_at": {
+            "$ref": "#/components/schemas/UtcTime"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "시작하지 않았으면 null"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Stages",
+            "description": "끝까지 돈 실행의 단계별 지표. 그 밖의 상태거나 평가할 수 있는 질의가 없었으면 비어 있다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "rerank",
+          "requested_at",
+          "started_at",
+          "stages"
+        ],
+        "title": "EvaluationTrendRunResponse",
+        "description": "지표의 흐름 그래프에 드는 실행 하나. 대기 중이거나 도는 실행은 들지 않는다."
       },
       "EvidenceKind": {
         "type": "string",
@@ -9202,6 +11889,17 @@
             "type": "boolean",
             "title": "Model Changed",
             "description": "현재 버전을 만든 임베딩 모델이나 차원이 지금 설치의 것과 다른지. 참이면 새 색인으로 바뀔 때까지 그 지식베이스의 검색이 오류로 답할 수 있다. 만드는 중인 버전에서는 거짓이다"
+          },
+          "copy_waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CopyWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "그 버전의 그 문서 조각이 검색 사본(Qdrant)에 반영되기를 기다리면 그 까닭. `queued`는 까닭이 적히지 않은 것, `unreachable`은 저장소에 닿지 못한 것, `bad_key`는 비밀 키가 다른 것, `no_space`는 저장소의 디스크에 자리가 없는 것, `rejected`는 그 밖의 거절이다. 기다리는 것이 없으면 null이다. 조각은 바뀌지 않고 사본만 다시 채우는 중이면 문서가 거절당했거나 문서가 `ingesting`이고 까닭이 있을 때만 낸다"
           }
         },
         "type": "object",
@@ -9214,7 +11912,8 @@
           "error_code",
           "old_settings",
           "missing_by_model",
-          "model_changed"
+          "model_changed",
+          "copy_waiting"
         ],
         "title": "IndexStatusResponse",
         "description": "문서가 지식베이스 하나의 살아 있는 버전 하나에 반영된 모양."
@@ -9408,70 +12107,6 @@
         ],
         "title": "IngestAction",
         "description": "수집이 문서에 한 일. `unchanged`만 200이고 나머지 넷은 202다."
-      },
-      "IngestFields": {
-        "properties": {
-          "key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Key",
-            "description": "원천 안의 문서 키. 없으면 파일 이름이다"
-          },
-          "source": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SourceName"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "문서를 넣을 밀어 넣는 원천의 이름. 없으면 `default`다"
-          },
-          "group": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group",
-            "description": "그룹의 UUID. 없으면 기본 그룹이다"
-          },
-          "metadata": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "type": "object",
-            "title": "Metadata",
-            "description": "문서의 메타데이터(JSON 객체 문자열로 받는다)"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Updated At",
-            "description": "문서의 갱신일(ISO 8601, 오프셋 포함). 없으면 수집 시각이다"
-          }
-        },
-        "type": "object",
-        "title": "IngestFields",
-        "description": "`POST /api/v1/ingest/documents`의 폼 칸(파일 제외)."
       },
       "IngestResponse": {
         "properties": {
@@ -9693,7 +12328,7 @@
           "active_jobs_remain": {
             "type": "boolean",
             "title": "Active Jobs Remain",
-            "description": "같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참)"
+            "description": "같은 문서에 대기·실행 중인 작업이 남았는지(이 작업 자신이 그렇다면 참). 작업이 없어도 검색 사본에 반영되기 전이면 넣은 문서를 아직 찾을 수 없다. 찾을 수 있는지는 작업이 아니라 문서의 상태로 본다"
           }
         },
         "type": "object",
@@ -9703,7 +12338,7 @@
           "active_jobs_remain"
         ],
         "title": "JobDetailResponse",
-        "description": "작업 행과 그 문서의 결과. 수집이 끝났는지는 작업의 상태가 아니라 문서의 상태와 색인 상태,\n그리고 `active_jobs_remain`으로 본다."
+        "description": "작업 행과 그 문서의 결과. 수집이 끝났는지는 작업의 상태가 아니라 문서의 상태와 색인 상태,\n그리고 `active_jobs_remain`으로 본다. 넣은 문서를 찾을 수 있는지는 작업이 아니라 문서의\n상태(`indexed`)로 본다."
       },
       "JobKind": {
         "type": "string",
@@ -9874,6 +12509,139 @@
         "title": "JobStatus"
       },
       "JsonValue": {},
+      "JudgeFailureCategory": {
+        "type": "string",
+        "enum": [
+          "no_response",
+          "authentication",
+          "usage_limit",
+          "other_rejection"
+        ],
+        "title": "JudgeFailureCategory",
+        "description": "판정기가 실패한 갈래. 실행에 코드와 함께 적는다(eval-screen 명세 \"LLM 관련성 판정\"). LLM이\n돌려준 글은 싣지 않는다."
+      },
+      "JudgmentResponse": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/JudgmentStatus",
+            "description": "판정의 상태. `stopped`는 도는 동안 지식베이스의 허용이 꺼져 멈춘 것이다"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/RunProgressResponse",
+            "description": "판정값이 선 조각의 수(`measured`)와 판정할 조각의 수(`total`)"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "건너뜀, 실패, 멈춤의 까닭. 그 밖에는 null"
+          },
+          "failure_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JudgeFailureCategory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "판정기 때문에 실패했을 때의 갈래"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "판정을 건 LLM의 모델 이름. 건 적이 없으면 null"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UtcTime"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "판정이 끝남, 실패, 멈춤, 취소로 닫힌 때(UTC). 그 밖에는 null"
+          },
+          "relevant_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Rate",
+            "description": "판정한 조각 가운데 LLM이 관련 있다고 본 비율. 판정이 끝남이 아니거나 판정한 조각이 없으면 null"
+          },
+          "agreement_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Rate",
+            "description": "기대 근거에 닿은 조각 가운데 LLM도 관련 있다고 본 비율. 판정이 끝남이 아니거나 닿은 조각이 없으면 null"
+          },
+          "candidate_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Count",
+            "description": "빠진 정답 후보(기대 근거에는 없는데 LLM이 관련 있다고 본 조각)의 수. 판정이 끝남이 아니면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "progress",
+          "reason",
+          "failure_category",
+          "model",
+          "finished_at",
+          "relevant_rate",
+          "agreement_rate",
+          "candidate_count"
+        ],
+        "title": "JudgmentResponse",
+        "description": "실행의 LLM 관련성 판정. 지표는 판정으로 바뀌지 않는다."
+      },
+      "JudgmentStatus": {
+        "type": "string",
+        "enum": [
+          "none",
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "skipped",
+          "stopped",
+          "cancelled"
+        ],
+        "title": "JudgmentStatus",
+        "description": "실행의 판정 상태 여덟. `stopped`는 도는 동안 허용이 꺼져 멈춘 것이다."
+      },
       "KnowledgeBaseCoverageResponse": {
         "properties": {
           "id": {
@@ -10041,6 +12809,17 @@
           "reindex_misses": {
             "$ref": "#/components/schemas/ReindexMissesResponse"
           },
+          "search_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchCopyProgressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "현재 색인 버전의 검색 사본. 현재 버전이 없으면 null"
+          },
           "index_versions": {
             "items": {
               "$ref": "#/components/schemas/IndexVersionResponse"
@@ -10079,6 +12858,7 @@
           "llm_export_allowed",
           "settings",
           "reindex_misses",
+          "search_copy",
           "index_versions",
           "installation",
           "reader_token_count"
@@ -10502,6 +13282,7 @@
             "description": "비밀번호"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "name",
@@ -10539,6 +13320,27 @@
           "max_upload_mb"
         ],
         "title": "MeResponse"
+      },
+      "MetricsComparisonResponse": {
+        "properties": {
+          "left": {
+            "$ref": "#/components/schemas/StageMetricsResponse"
+          },
+          "right": {
+            "$ref": "#/components/schemas/StageMetricsResponse"
+          },
+          "difference": {
+            "$ref": "#/components/schemas/StageDeltaResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "difference"
+        ],
+        "title": "MetricsComparisonResponse",
+        "description": "함께 든 질의만으로 다시 계산한 지표. 차이는 오른쪽에서 왼쪽을 뺀 것이다."
       },
       "MissCause": {
         "type": "string",
@@ -10627,6 +13429,15 @@
         "title": "NeedsCheckResponse",
         "description": "기대 근거가 지금 문서와 맞지 않는 질의."
       },
+      "NotStartedReason": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running"
+        ],
+        "title": "NotStartedReason",
+        "description": "일정의 회차가 시작하지 않은 까닭. 앞 평가가 대기 중이었는지 돌고 있었는지다."
+      },
       "OperatorTier": {
         "type": "string",
         "enum": [
@@ -10683,6 +13494,28 @@
         ],
         "title": "PageEvidenceRequest",
         "description": "쪽으로 정하는 기대 근거."
+      },
+      "PassageCandidateEvidenceRequest": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "passage",
+            "title": "Kind"
+          },
+          "passage": {
+            "type": "string",
+            "title": "Passage",
+            "description": "그 조각의 글과 지금의 문서에 모두 있어야 하는 글귀. 앞뒤 공백을 떼고 1자 이상 2,000자 이하다"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "passage"
+        ],
+        "title": "PassageCandidateEvidenceRequest",
+        "description": "후보를 글귀로 추가한다."
       },
       "PassageEvidenceRequest": {
         "properties": {
@@ -10744,6 +13577,42 @@
         ],
         "title": "PasswordLinkResponse"
       },
+      "PreparingKnowledgeBaseResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/CopyReadiness",
+            "description": "`ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks",
+            "description": "그 색인 버전의 조각 수"
+          },
+          "filled_chunks": {
+            "type": "integer",
+            "title": "Filled Chunks",
+            "description": "사본에 채운 조각 수"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "total_chunks",
+          "filled_chunks",
+          "id",
+          "name"
+        ],
+        "title": "PreparingKnowledgeBaseResponse"
+      },
       "ProblemDetails": {
         "properties": {
           "type": {
@@ -10795,6 +13664,19 @@
         "title": "ProblemDetails",
         "description": "REST 오류 응답의 본문. `detail`은 선택이고 질의나 문서 내용을 담지 않는다."
       },
+      "QdrantStatus": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "unreachable",
+          "bad_key",
+          "worker_bad_key",
+          "no_space",
+          "rejected"
+        ],
+        "title": "QdrantStatus",
+        "description": "대시보드가 보는 Qdrant의 상태. `ok`가 아니면 검색 사본이 막힌 까닭이다. `worker_bad_key`는\n서버의 키는 받아들여지는데 작업자에 적은 키가 거절당한 것이다."
+      },
       "QueryStyle": {
         "type": "string",
         "enum": [
@@ -10832,6 +13714,125 @@
           "style"
         ],
         "title": "QueryStylePreviewResponse"
+      },
+      "RankChangeGroupResponse": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "이 갈래의 전체 질의 수"
+          },
+          "queries": {
+            "items": {
+              "$ref": "#/components/schemas/RankedQueryResponse"
+            },
+            "type": "array",
+            "title": "Queries",
+            "description": "오른쪽 세트의 차례로 처음 50건"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "queries"
+        ],
+        "title": "RankChangeGroupResponse",
+        "description": "순위가 바뀐 갈래 하나."
+      },
+      "RankChangesResponse": {
+        "properties": {
+          "newly_missed": {
+            "$ref": "#/components/schemas/RankChangeGroupResponse",
+            "description": "왼쪽은 10위 안, 오른쪽은 밖"
+          },
+          "newly_found": {
+            "$ref": "#/components/schemas/RankChangeGroupResponse",
+            "description": "왼쪽은 10위 밖, 오른쪽은 안"
+          },
+          "moved_down": {
+            "$ref": "#/components/schemas/RankChangeGroupResponse"
+          },
+          "moved_up": {
+            "$ref": "#/components/schemas/RankChangeGroupResponse"
+          },
+          "unchanged": {
+            "$ref": "#/components/schemas/RankChangeGroupResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "newly_missed",
+          "newly_found",
+          "moved_down",
+          "moved_up",
+          "unchanged"
+        ],
+        "title": "RankChangesResponse",
+        "description": "고른 단계에서 처음 닿은 순위로 가른 다섯 갈래."
+      },
+      "RankedQueryResponse": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "style": {
+            "$ref": "#/components/schemas/QueryStyle"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "left_run_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Left Run Query Id"
+          },
+          "right_run_query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Right Run Query Id"
+          },
+          "left_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Rank",
+            "description": "처음 닿은 순위. 위쪽 10개 안에 없으면 null"
+          },
+          "right_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Rank",
+            "description": "처음 닿은 순위. 위쪽 10개 안에 없으면 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "style",
+          "tags",
+          "left_run_query_id",
+          "right_run_query_id",
+          "left_rank",
+          "right_rank"
+        ],
+        "title": "RankedQueryResponse",
+        "description": "함께 든 질의 하나의 두 순위. 글, 문체, 꼬리표는 오른쪽 실행의 것이다."
       },
       "ReindexMissesResponse": {
         "properties": {
@@ -11123,13 +14124,22 @@
             "type": "object",
             "title": "Tags",
             "description": "꼬리표마다의 단계별 지표"
+          },
+          "untagged": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageMetricsResponse"
+            },
+            "type": "object",
+            "title": "Untagged",
+            "description": "꼬리표가 없는 질의의 단계별 지표. 그런 질의가 없거나 이 칸이 생기기 전에 끝난 실행은 비어 있다"
           }
         },
         "type": "object",
         "required": [
           "stages",
           "styles",
-          "tags"
+          "tags",
+          "untagged"
         ],
         "title": "RunMetricsResponse",
         "description": "지표의 요약. 단계의 이름은 `vector`, `keyword`, `fused`, `rerank`이고 리랭크를 재지 않은\n실행에는 `rerank`가 없다. 리랭크까지 잰 실행에 최소 점수가 있었으면 리랭크 뒤의 위쪽 10개를 그\n점수로 거른 참고 값 `min_score`가 더 있다. 조각의 줄을 저장하기 전의 판에서 끝난 실행에는\n`min_score`가 없다."
@@ -11148,12 +14158,12 @@
           "measured": {
             "type": "integer",
             "title": "Measured",
-            "description": "결과를 저장한 질의의 수"
+            "description": "결과를 저장한 질의의 수. 판정이면 판정값이 선 조각의 수"
           },
           "total": {
             "type": "integer",
             "title": "Total",
-            "description": "실행이 잴 질의의 수"
+            "description": "실행이 잴 질의의 수. 판정이면 판정할 조각의 수"
           }
         },
         "type": "object",
@@ -11367,6 +14377,32 @@
         "title": "ScopedKnowledgeBaseResponse",
         "description": "토큰 범위의 지식베이스 하나."
       },
+      "SearchCopyProgressResponse": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/CopyReadiness",
+            "description": "`ready` 쓸 수 있음, `filling` 채우는 중, `waiting` 시작을 기다림"
+          },
+          "total_chunks": {
+            "type": "integer",
+            "title": "Total Chunks",
+            "description": "그 색인 버전의 조각 수"
+          },
+          "filled_chunks": {
+            "type": "integer",
+            "title": "Filled Chunks",
+            "description": "사본에 채운 조각 수"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "total_chunks",
+          "filled_chunks"
+        ],
+        "title": "SearchCopyProgressResponse",
+        "description": "색인 버전 하나의 검색 사본의 진행. 검색 사본은 검색이 읽는 Qdrant의 사본이다."
+      },
       "SearchLatencyResponse": {
         "properties": {
           "window_hours": {
@@ -11437,7 +14473,7 @@
           },
           "block_kind": {
             "$ref": "#/components/schemas/BlockKind",
-            "description": "첫 블록의 종류"
+            "description": "첫 블록의 종류. 낱말이 늘 수 있으니 모르는 낱말은 오류로 다루지 말고 넘긴다"
           },
           "block_range": {
             "prefixItems": [
@@ -11546,6 +14582,7 @@
             "description": "문서의 갱신일이 이 시각 이전(제외)인 결과만. 오프셋이 붙은 시각"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "query",
@@ -11645,14 +14682,6 @@
             "title": "Effective Date",
             "description": "시행일. 지금은 늘 null이다"
           },
-          "access_groups": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Access Groups",
-            "description": "접근 그룹. 지금은 늘 빈 배열이다"
-          },
           "metadata": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -11695,7 +14724,6 @@
           "location",
           "updated_at",
           "effective_date",
-          "access_groups",
           "metadata",
           "score",
           "rank",
@@ -11705,6 +14733,79 @@
         "title": "SearchTestResult",
         "description": "검색 시험의 결과 항목. MCP 검색 도구의 결과 항목에 조각이 속한 그룹을 더한 것이다."
       },
+      "SearchUnavailableCause": {
+        "type": "string",
+        "enum": [
+          "qdrant_unreachable",
+          "qdrant_refused",
+          "search_copy_filling",
+          "embedding_model_changed"
+        ],
+        "title": "SearchUnavailableCause",
+        "description": "검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 \"관리 API\").\n`qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에\n넣지 않는다."
+      },
+      "SearchUnavailableProblem": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "문제 유형. 지금은 늘 `about:blank`다.",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "사람이 읽는 짧은 제목"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status",
+            "description": "HTTP 상태 코드"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "기계가 읽는 오류 코드"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Request Id",
+            "description": "요청 ID(UUIDv7). 응답 헤더 `X-Request-Id`와 같다"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "자세한 설명(선택)"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchUnavailableCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "검색하지 못한 까닭. `qdrant_unreachable`(Qdrant에 닿지 못함), `qdrant_refused`(Qdrant가 거절함), `search_copy_filling`(검색 사본을 채우는 중), `embedding_model_changed`(임베딩 모델이 바뀜). 그 밖의 까닭이면 칸이 없다"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code",
+          "request_id"
+        ],
+        "title": "SearchUnavailableProblem",
+        "description": "검색 시험의 503 `search_unavailable` 응답. 까닭을 가를 수 있으면 `cause`를 싣고, 그 밖의\n까닭(시간 제한, 데이터베이스에 닿지 못함, 색인 버전이 바뀌는 중, 리랭커의 실패, 리랭커가 없는데\n최소 점수가 있음, 그 밖의 임베딩 실패)이면 칸이 없다(qdrant-search 명세 \"관리 API\")."
+      },
       "SetAccountActiveRequest": {
         "properties": {
           "active": {
@@ -11713,6 +14814,7 @@
             "description": "참이면 활성으로 되돌리고 거짓이면 비활성으로 바꾼다"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "active"
@@ -11736,6 +14838,7 @@
             "description": "정할 비밀번호"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "token",
@@ -11832,12 +14935,12 @@
             "title": "Path",
             "description": "목록을 낸 폴더의 경로. 부모 폴더 자신은 빈 글자"
           },
-          "folders": {
+          "source_folders": {
             "items": {
               "$ref": "#/components/schemas/SourceFolderResponse"
             },
             "type": "array",
-            "title": "Folders"
+            "title": "Source Folders"
           },
           "truncated": {
             "type": "boolean",
@@ -11848,7 +14951,7 @@
         "type": "object",
         "required": [
           "path",
-          "folders",
+          "source_folders",
           "truncated"
         ],
         "title": "SourceFolderListResponse",
@@ -12130,6 +15233,55 @@
         "title": "SourceRestorationResponse",
         "description": "원천 복구 요청의 응답(202). 문서를 복구하는 일은 뒤에서 이 작업이 한다."
       },
+      "StageDeltaResponse": {
+        "properties": {
+          "hit_at_1": {
+            "type": "number",
+            "title": "Hit At 1"
+          },
+          "hit_at_3": {
+            "type": "number",
+            "title": "Hit At 3"
+          },
+          "hit_at_5": {
+            "type": "number",
+            "title": "Hit At 5"
+          },
+          "hit_at_10": {
+            "type": "number",
+            "title": "Hit At 10"
+          },
+          "mrr": {
+            "type": "number",
+            "title": "Mrr"
+          },
+          "recall": {
+            "type": "number",
+            "title": "Recall"
+          },
+          "ndcg_at_10": {
+            "type": "number",
+            "title": "Ndcg At 10"
+          },
+          "expected_document_ratio_at_10": {
+            "type": "number",
+            "title": "Expected Document Ratio At 10"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hit_at_1",
+          "hit_at_3",
+          "hit_at_5",
+          "hit_at_10",
+          "mrr",
+          "recall",
+          "ndcg_at_10",
+          "expected_document_ratio_at_10"
+        ],
+        "title": "StageDeltaResponse",
+        "description": "한 단계의 지표의 차이(새 값에서 앞의 값을 뺀 것). 두 실행에 함께 든 질의만으로 다시 계산한\n값의 차이라, 실행의 지표 요약끼리 뺀 값과 조금 다를 수 있다."
+      },
       "StageMetricsResponse": {
         "properties": {
           "queries": {
@@ -12245,6 +15397,12 @@
             ],
             "title": "Rerank",
             "description": "리랭크 뒤까지 잴지. 적지 않으면 지식베이스의 리랭커 사용 설정을 따른다"
+          },
+          "judge": {
+            "type": "boolean",
+            "title": "Judge",
+            "description": "평가가 끝나면 LLM으로 관련성을 판정할지",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -12709,6 +15867,73 @@
         "type": "object",
         "title": "UpdateBackupScheduleRequest",
         "description": "예약을 고치는 본문. 보낸 칸만 고친다. 이름은 받지 않는다."
+      },
+      "UpdateEvaluationScheduleRequest": {
+        "properties": {
+          "schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule",
+            "description": "일정. 분, 시, 일, 월, 요일 다섯 칸의 cron 표현식이다. 서버의 일정 시간대로 읽는다"
+          },
+          "rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank",
+            "description": "회차가 리랭크 뒤까지 잴지"
+          },
+          "drop_threshold": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DropThreshold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "알리는 하락 폭. 적중률@5나 MRR이 기준 실행보다 얼마나 내려간 것을 떨어짐으로 볼지다. 0보다 크고 1 이하이며 소수 셋째 자리까지다"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "켜거나 끈다. 끄면 다음 실행 시각이 빈다"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge",
+            "description": "회차의 평가가 끝나면 LLM으로 관련성을 판정할지"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateEvaluationScheduleRequest",
+        "description": "일정을 고치는 본문. 보낸 칸만 고친다. 평가 세트와 지식베이스는 받지 않는다."
       },
       "UpdateEvaluationSetRequest": {
         "properties": {

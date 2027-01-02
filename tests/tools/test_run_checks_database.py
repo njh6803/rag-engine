@@ -35,6 +35,7 @@ from tools.run_checks import (
     prepare_test_database,
     server_answers,
 )
+from tools.wait_ci import DEFAULT_TIMEOUT_MINUTES
 
 from tools import run_checks
 
@@ -241,14 +242,14 @@ def test_CI_의_python_잡은_pytest_를_작업자_여럿으로_나눠_돌린다
 
 # 잡마다 이미 본 시간으로 세운 합(초)이다. 한 실행에서 함께 본 값이 아니라 구간마다의 최댓값을 더한
 # 어림이다. 잡과 스텝의 시작·끝 시각을 `gh api` 로 읽어 손으로 본 값이다.
-# - python(제한이 15분일 때 그 제한에 걸려 취소된 실행들): pytest 앞의 준비 스텝 160초, 끊길 때까지
-#   pytest 스텝이 돈 시간 843초(끝나기 전에 끊겨 끝까지 도는 시간은 이보다 길다), 뒤의 스텝과 마무리
-#   19초. 표는 `.scratch/harness/issues/ci-python-job-timeout-margin.md` 에 있다.
+# - python(제한이 25분일 때의 실행 400개): pytest 앞의 준비 스텝 254초, 제한에 걸려 끊길 때까지
+#   pytest 스텝이 돈 시간 1425초(끝나기 전에 끊겨 끝까지 도는 시간은 이보다 길다), 뒤의 스텝과
+#   마무리 23초. 표는 `.scratch/harness/issues/ci-python-job-timeout-over-25m.md` 에 있다.
 # - visual(제한이 20분일 때의 실행 300개에서 끝까지 돈 스텝들): 준비 스텝 232초, 사진 비교 1091초,
 #   스토리 시험 94초, 마무리 35초. 표는 `.scratch/harness/issues/ci-visual-job-timeout-margin.md` 에
 #   있다.
 JOB_SEEN_SECONDS = {
-    "python": 160 + 843 + 19,
+    "python": 254 + 1425 + 23,
     "visual": 232 + 1091 + 94 + 35,
 }
 
@@ -273,6 +274,17 @@ def test_CI_잡의_제한_시간은_이미_본_시간의_합보다_길다(name: 
 
     assert match is not None, f"{name} 잡에 timeout-minutes 가 없다(기본값은 360분이다)"
     assert int(match[1]) * 60 > JOB_SEEN_SECONDS[name]
+
+
+@pytest.mark.parametrize("name", list(JOB_SEEN_SECONDS))
+def test_CI_대기의_기본_시간은_그_잡의_제한_시간보다_길다(name: str) -> None:
+    """`tools/wait_ci.py` 는 기본 시간이 지나면 남은 검사가 있어도 시간 초과로 끝난다. 잡의
+    제한보다 짧으면, 제한 안에 통과할 실행을 기다리다 먼저 포기한다. 앞 잡과 러너를 기다리는
+    시간까지는 이 시험이 보지 않는다."""
+    match = re.search(r"^    timeout-minutes:\s*(\d+)\s*(?:#.*)?$", _CI_잡(name), re.MULTILINE)
+
+    assert match is not None, f"{name} 잡에 timeout-minutes 가 없다"
+    assert DEFAULT_TIMEOUT_MINUTES > int(match[1])
 
 
 def test_데이터베이스_문제가_없으면_None_이다() -> None:

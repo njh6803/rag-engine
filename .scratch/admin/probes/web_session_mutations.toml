@@ -364,7 +364,7 @@ expect_output = ["1 validation error for dict[str,any]"]
 
 [[mutation.edit]]
 file = "src/rag_engine/server/openapi_problems.py"
-old = '''            if key in _HTTP_METHODS
+old = '''        if key in _HTTP_METHODS
 '''
-new = '''            if True
+new = '''        if True
 '''

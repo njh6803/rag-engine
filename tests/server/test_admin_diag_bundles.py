@@ -174,13 +174,14 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     body = response.json()
     assert list(body) == ["name", "created_at", "created_via", "size_bytes", "checks"]
     assert body["created_via"] == "screen"
-    # 점검은 데이터베이스, 마이그레이션, 색인, 임베딩, 리랭커, 원천 폴더, 관리자 페이지
-    # 일곱이다(티켓 06~09, 11). 서버가 가진 엔진으로 시험 DB의 모양 번호, 지식베이스 보고,
-    # 지식베이스에 적힌 주소, 원천을 읽는다. 기본 지식베이스에 문서가 없어 색인 점검이 문제이고,
-    # 임베딩 서버와 리랭커는 가짜가 닿은 것으로 답한다.
+    # 점검은 데이터베이스, 마이그레이션, Qdrant, 색인, 임베딩, 리랭커, 원천 폴더, 관리자 페이지
+    # 여덟이다(티켓 06~09, 11, qdrant-search 23). 서버가 가진 엔진으로 시험 DB의 모양 번호,
+    # 지식베이스 보고, 지식베이스에 적힌 주소, 원천을 읽는다. 기본 지식베이스에 문서가 없어 색인
+    # 점검이 문제이고, 임베딩 서버와 리랭커는 가짜가 닿은 것으로 답한다.
     assert [(check["name"], check["status"], check["code"]) for check in body["checks"]] == [
         ("database", "ok", "ok"),
         ("migration", "ok", "ok"),
+        ("qdrant", "ok", "ok"),
         ("index", "problem", "no_documents"),
         ("embedding", "ok", "ok"),
         ("reranker", "ok", "ok"),
@@ -201,6 +202,8 @@ def test_생성은_201로_새_묶음의_이름과_점검_결과를_답하고_폴
     values = {entry["name"]: entry["value"] for entry in document["settings"]["values"]}
     assert values["RAG_ADMIN_PAGE_URL"] == "admin:3000"
     assert "RAG_DATABASE_URL" in document["settings"]["withheld"]
+    # 서버는 이 키를 Qdrant에 실어 보냈다(점검이 정상이다). 묶음에는 남지 않는다.
+    assert world.server.settings.qdrant_api_key not in written.read_text(encoding="utf-8")
 
 
 def test_작업자를_띄우지_않은_서버도_생성에_바로_201이다(world: World, reach: FakeReach) -> None:
@@ -337,12 +340,12 @@ def test_표지를_넣은_예외가_나도_응답과_로그에_표지가_없고_
 # ---------------------------------------------------------------- 목록
 
 
-def test_묶음이_없으면_items가_비고_latest는_null이다(world: World) -> None:
+def test_묶음이_없으면_diagnostic_bundles가_비고_latest는_null이다(world: World) -> None:
     response = httpx.get(_url(world), headers=logged_in_cookie(world))
 
     assert response.status_code == 200
     assert response.json() == {
-        "items": [],
+        "diagnostic_bundles": [],
         "retention": 10,
         "timezone": world.server.settings.schedule_timezone,
         "latest": None,
@@ -369,16 +372,20 @@ def test_목록은_최근_것부터_명령이_쓴_묶음도_함께_내고_가장
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert list(body) == ["items", "retention", "timezone", "latest"]
-    assert [item["name"] for item in body["items"]] == [NEW, MIDDLE, OLD]
-    assert [item["created_via"] for item in body["items"]] == ["screen", "command", "screen"]
-    assert body["items"][0] == {
+    assert list(body) == ["diagnostic_bundles", "retention", "timezone", "latest"]
+    assert [item["name"] for item in body["diagnostic_bundles"]] == [NEW, MIDDLE, OLD]
+    assert [item["created_via"] for item in body["diagnostic_bundles"]] == [
+        "screen",
+        "command",
+        "screen",
+    ]
+    assert body["diagnostic_bundles"][0] == {
         "name": NEW,
         "created_at": "2026-12-03T12:00:00Z",
         "created_via": "screen",
         "size_bytes": newest.stat().st_size,
     }
-    assert body["items"][1]["created_at"] == "2026-12-02T03:04:05Z"
+    assert body["diagnostic_bundles"][1]["created_at"] == "2026-12-02T03:04:05Z"
     assert body["retention"] == 10
     assert body["timezone"] == world.server.settings.schedule_timezone
     latest = body["latest"]
@@ -447,7 +454,7 @@ def test_깨진_파일이_가장_최근이면_checks만_null이고_목록은_그
 
     body = httpx.get(_url(world), headers=logged_in_cookie(world)).json()
 
-    assert [item["name"] for item in body["items"]] == [NEW, OLD]
+    assert [item["name"] for item in body["diagnostic_bundles"]] == [NEW, OLD]
     assert body["latest"]["name"] == NEW
     assert body["latest"]["checks"] is None
 

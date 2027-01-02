@@ -53,6 +53,14 @@ def read_database_url(database_url: str) -> URL:
     return url
 
 
+def database_name(database_url: str) -> str:
+    """주소가 가리키는 데이터베이스의 이름. 주소에 이름이 없으면 libpq처럼 사용자 이름이고,
+    사용자 이름도 없으면 빈 글이다.
+    Qdrant의 컬렉션 이름 앞머리를 정한다."""
+    url = read_database_url(database_url)
+    return url.database or url.username or ""
+
+
 def _at_sign_after_password(database_url: str) -> bool:
     """비밀번호가 끝난 자리 뒤에 비밀번호의 것으로 보이는 `@`가 또 있는지 본다."""
     parts = _AFTER_PASSWORD.fullmatch(database_url)

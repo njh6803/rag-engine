@@ -8,6 +8,7 @@ import { VIEWPORTS } from "../../.storybook/viewports";
 import type { EvaluationQuery, EvaluationSetDetail, QueryFilter } from "../../api/evaluations";
 import { RequestFailure } from "../../api/failure";
 import { NO_FILTER } from "../../format/evaluations";
+import { aLatestRun, aPair, atLocal } from "../../testing/evaluationRuns";
 import { anEvidence, aQuery, aSetDetail, coverageOf } from "../../testing/evaluations";
 import { aKnowledgeBaseId } from "../../testing/ids";
 import { bringIntoView, expectAtTrigger, expectMenuShown } from "../../testing/rowMenus";
@@ -100,6 +101,14 @@ const DETAIL = aSetDetail("사내 규정 질의", {
 
 const EMPTY = aSetDetail("새 평가 세트");
 
+/** 문서가 든 지식베이스 표의 "최근 평가". 전사 지식만 끝난 평가가 있다. */
+const PAIRS = [
+  aPair(
+    { latest_run: aLatestRun("전사", { started_at: atLocal(12, 21, 3, 0) }) },
+    { set: "사내 규정 질의", knowledgeBase: "전사 지식" },
+  ),
+];
+
 interface SceneProps {
   readonly set: EvaluationSetDetail;
   readonly queries: readonly EvaluationQuery[];
@@ -119,7 +128,15 @@ function Scene({
 }: SceneProps) {
   return (
     <AdminFrame nav={<AdminNav current="evaluations" />} account={account}>
-      <EvaluationSetOverview set={set} onRename={fn()} onDelete={fn()} onShowNeedsCheck={fn()} />
+      <EvaluationSetOverview
+        set={set}
+        pairs={PAIRS}
+        onStart={fn()}
+        onUploadAgain={fn()}
+        onRename={fn()}
+        onDelete={fn()}
+        onShowNeedsCheck={fn()}
+      />
       <EvaluationQueries
         total={set.query_count}
         tags={set.tags}

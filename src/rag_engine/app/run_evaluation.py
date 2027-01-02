@@ -9,9 +9,15 @@
 저장할 때마다 지식베이스의 현재 색인 버전이 적힌 것과 같은지 보고, 다르면 `index_version_changed`로
 실패로 닫는다. 작업 행도 이 유스케이스가 끝낸다.
 
-임베딩과 리랭크의 실패는 그대로 올려 작업자가 다시 예약하거나 끝낸다. 리랭커의 실패는 평가의 코드
-(`reranker_unavailable`, `reranker_rejected`)로 바꾼다. 작업 행을 실패로 닫는 쪽이 실행도 닫는다
+검색 사본에 물을 수 없으면(닿지 못함, 거절, 채우는 중) 일시 실패 `search_copy_unavailable`로
+올린다. 임베딩과 리랭크의 실패는 그대로 올려 작업자가 다시 예약하거나 끝낸다. 리랭커의 실패는
+평가의 코드(`reranker_unavailable`, `reranker_rejected`)로 바꾼다. 작업 행을 실패로 닫는 쪽이 실행도
+닫는다
 (`evaluation_run_failure`).
+
+판정을 걸어 둔 실행은 끝남으로 닫는 그 작업 단위에서 판정 작업을 넣는다. 그때 지식베이스가 허용하지
+않거나 작업자에 판정기가 없으면 판정을 건너뜀으로 적는다(티켓 23). 실패하거나 취소된 실행의 판정은
+하지 않음으로 남는다.
 
 검색에는 요청자가 없어 지식베이스의 모든 문서를 대상으로 한다.
 """
@@ -25,7 +31,6 @@ from uuid import UUID
 
 from rag_engine.app.admin_knowledge_bases import version_numbers
 from rag_engine.app.eval_hits import run_hits
-from rag_engine.app.eval_metrics import TOP_K, aggregate, is_from_expected_document, score_query
 from rag_engine.app.eval_run import (
     EvalRunDeps,
     Evaluator,
@@ -36,25 +41,25 @@ from rag_engine.app.eval_run import (
     sha256_text,
 )
 from rag_engine.app.eval_stages import Stage
+from rag_engine.app.evaluation_judgments import judge_problem, queue_judgment
 from rag_engine.app.evaluation_run_failure import closed_outcome
+from rag_engine.app.evaluation_scoring import (
+    expectation,
+    min_score_scores,
+    stage_metrics,
+    with_filtered,
+)
 from rag_engine.app.evaluation_tools import EvaluationTools
 from rag_engine.app.evidence_check import assess_evidence
+from rag_engine.app.find_candidates import CopyUnavailable
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.job_attempt import hold_attempt
 from rag_engine.domain.entities import IndexVersion, Job, JobStatus, KnowledgeBase
 from rag_engine.domain.errors import ErrorCode, PermanentFailure, TransientFailure
-from rag_engine.domain.eval_set import (
-    DocumentEvidence,
-    EvalQuery,
-    EvidenceItem,
-    Expectation,
-    PageEvidence,
-    PassageEvidence,
-)
-from rag_engine.domain.evaluation_queries import EvidenceKind, ExpectedEvidence, QueryStyle
+from rag_engine.domain.eval_set import EvalQuery, EvidenceItem
+from rag_engine.domain.evaluation_queries import QueryStyle
 from rag_engine.domain.evaluation_runs import (
     ACTIVE_RUN_STATUSES,
-    MIN_SCORE_STAGE,
     EvaluationRun,
     QueryResult,
     RunHit,
@@ -64,7 +69,7 @@ from rag_engine.domain.evaluation_runs import (
     RunSettings,
     UnevaluableEvidence,
 )
-from rag_engine.domain.evaluation_scores import QueryScore, StageMetrics
+from rag_engine.domain.evaluation_scores import QueryScore
 from rag_engine.domain.evidence_check import EvidenceAssessment
 from rag_engine.domain.ports import JobOutcome, Reranker, Transaction, UnitOfWork
 
@@ -113,7 +118,8 @@ class _ToSave:
 
 async def run_evaluation(deps: IndexDocumentDeps, job: Job) -> JobOutcome:
     """평가 작업 하나를 끝까지 돌리고 작업 행을 닫은 상태를 낸다. 작업 담당 기록을 잃었으면
-    `AttemptLostError`, 임베딩이나 리랭커의 일시 실패면 `TransientFailure`를 올린다."""
+    `AttemptLostError`, 임베딩이나 리랭커나 검색 사본의 일시 실패면 `TransientFailure`를
+    올린다."""
     tools = deps.evaluation
     if tools is None:
         raise RuntimeError("이 작업자는 평가를 돌릴 수단을 받지 못했다")
@@ -343,7 +349,7 @@ async def _measure_all(
     """질의를 하나씩 재고 저장한다. 실행을 닫았으면 작업이 놓인 상태를 낸다."""
     deps = attempt.deps
     evaluator = await open_evaluator(
-        EvalRunDeps(deps.unit_of_work, deps.embedder_for, deps.tokenize_keywords),
+        EvalRunDeps(deps.unit_of_work, deps.embedder_for, deps.tokenize_keywords, deps.search_copy),
         claimed.knowledge_base.id,
         candidates=claimed.settings.candidates,
         reranker=reranker,
@@ -356,6 +362,11 @@ async def _measure_all(
             measurement = await _measure(evaluator, query, item)
         except IndexVersionChanged:
             return await _close_changed(attempt)
+        except CopyUnavailable:
+            # 검색 사본에 지금은 물을 수 없다. 임베딩 서버가 답하지 않을 때처럼 뒤로 미뤄 다시 한다.
+            raise TransientFailure(
+                ErrorCode.SEARCH_COPY_UNAVAILABLE, "검색 사본에 물을 수 없다"
+            ) from None
         # 저장할 때의 문서와 지식베이스의 그룹에 기대 근거를 다시 대어 본다. 재는 사이에 맞지 않게
         # 됐으면 놓친 것으로 세지 않고 평가할 수 없음이다.
         again = await assess_evidence(deps.unit_of_work, query.evidence, assessment.checks)
@@ -378,7 +389,7 @@ async def _measure_all(
 def _item(query: RunQuery) -> EvidenceItem:
     return EvidenceItem(
         id=str(query.id),
-        evidence=tuple(_expectation(evidence) for evidence in query.evidence),
+        evidence=tuple(expectation(evidence) for evidence in query.evidence),
         tags=query.tags,
     )
 
@@ -387,14 +398,6 @@ async def _measure(evaluator: Evaluator, query: RunQuery, item: EvidenceItem) ->
     return await evaluator.measure(
         _QUERY_LIST, item, EvalQuery(evidence_id=item.id, query=query.query, filter=None)
     )
-
-
-def _expectation(evidence: ExpectedEvidence) -> Expectation:
-    if evidence.kind is EvidenceKind.PASSAGE and evidence.passage is not None:
-        return PassageEvidence(evidence.source, evidence.key, evidence.passage)
-    if evidence.kind is EvidenceKind.PAGE and evidence.page is not None:
-        return PageEvidence(evidence.source, evidence.key, evidence.page)
-    return DocumentEvidence(evidence.source, evidence.key)
 
 
 def _result(measurement: Measurement) -> QueryResult:
@@ -468,9 +471,32 @@ async def _complete(attempt: _Attempt, claimed: _Claimed) -> JobOutcome:
         await transaction.evaluation_runs.complete(
             attempt.run_id, _metrics(queries, filtered), deps.now()
         )
+        if claimed.run.judge:
+            await _queue_or_skip_judgment(transaction, attempt)
         return await _finish(
             transaction, attempt.job, JobOutcome(JobStatus.SUCCEEDED, None), deps.now()
         )
+
+
+async def _queue_or_skip_judgment(transaction: Transaction, attempt: _Attempt) -> None:
+    """걸어 둔 판정의 작업을 넣는다. 지금의 허용과 작업자의 판정기를 다시 보고 안 되면 건너뜀과
+    까닭을 적는다. 실행 행을 잠근 작업 단위에서 부른다."""
+    deps = attempt.deps
+    run = await transaction.evaluation_runs.get(attempt.run_id)
+    if run is None:
+        raise RuntimeError("끝남으로 적은 평가 실행이 없다")
+    knowledge_base = await transaction.catalog.get_knowledge_base_by_id(run.knowledge_base_id)
+    if knowledge_base is None:
+        raise RuntimeError("평가 실행이 가리키는 지식베이스가 없다")
+    identity = deps.judge_identity
+    problem = judge_problem(knowledge_base, judge_configured=identity is not None)
+    if problem is not None or identity is None:
+        code = ErrorCode.JUDGE_NOT_CONFIGURED if problem is None else problem.code
+        await transaction.evaluation_runs.skip_judgment(run.id, code)
+        return
+    await queue_judgment(
+        transaction, run, identity, request_id=attempt.job.request_id, now=deps.now()
+    )
 
 
 async def _hold_run(transaction: Transaction, attempt: _Attempt) -> JobOutcome | None:
@@ -545,59 +571,25 @@ async def _finish(
 async def _min_score_scores(
     transaction: Transaction, claimed: _Claimed, queries: Sequence[RunQuery]
 ) -> dict[UUID, QueryScore]:
-    """최소 점수로 거른 뒤의 참고 단계의 채점 재료. 리랭크 뒤 위쪽 10개의 줄에서 점수가 실행에 적은
-    최소 점수 이상인 것만 남긴다. 리랭크까지 잰 실행에 최소 점수가 있을 때만 낸다."""
+    """최소 점수로 거른 뒤의 참고 단계의 채점 재료. 리랭크까지 잰 실행에 최소 점수가 있을 때만
+    낸다."""
     min_score = claimed.settings.min_score
     if not claimed.run.rerank or min_score is None:
         return {}
-    tops = await transaction.evaluation_runs.list_reranked_top(claimed.run.id, TOP_K)
-    return {
-        query.id: _filtered_score(query, tops.get(query.id, []), min_score)
-        for query in queries
-        if query.result is not None and query.result.outcome is not RunOutcome.UNEVALUABLE
-    }
-
-
-def _filtered_score(query: RunQuery, top: Sequence[RunHit], min_score: float) -> QueryScore:
-    expected = [_expectation(evidence) for evidence in query.evidence]
-    kept = [hit for hit in top if hit.places[Stage.RERANK.value].score >= min_score]
-    return score_query(
-        [frozenset(hit.matched_evidence) for hit in kept],
-        expected=len(expected),
-        from_expected_document=[
-            is_from_expected_document(expected, (hit.source, hit.key)) for hit in kept
-        ],
-    )
-
-
-def _with_filtered(result: QueryResult, filtered: QueryScore | None) -> QueryResult:
-    """저장하지 않는 참고 단계의 채점 재료를 지표를 낼 때만 결과에 더한다."""
-    if filtered is None:
-        return result
-    return replace(result, scores={**result.scores, MIN_SCORE_STAGE: filtered})
+    return await min_score_scores(transaction, claimed.run.id, min_score, queries)
 
 
 def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -> RunMetrics:
-    """잰 질의의 단계별 지표를 전체, 문체마다, 꼬리표마다 낸다. 평가할 수 없는 질의는 세지
-    않는다."""
+    """잰 질의의 단계별 지표를 전체, 문체마다, 꼬리표마다, 꼬리표 없는 것끼리 낸다. 평가할 수
+    없는 질의는 세지 않는다."""
     measured = [
-        (query, _with_filtered(query.result, filtered.get(query.id)))
+        (query, with_filtered(query.result, filtered.get(query.id)))
         for query in queries
         if query.result is not None and query.result.outcome is not RunOutcome.UNEVALUABLE
     ]
 
-    def per_stage(chosen: Sequence[QueryResult]) -> dict[str, StageMetrics]:
-        found: dict[str, StageMetrics] = {}
-        for stage in (*(stage.value for stage in Stage), MIN_SCORE_STAGE):
-            metrics = aggregate(
-                [result.scores[stage] for result in chosen if stage in result.scores]
-            )
-            if metrics is not None:
-                found[stage] = metrics
-        return found
-
     by_style = {
-        style.value: per_stage([result for query, result in measured if query.style is style])
+        style.value: stage_metrics([result for query, result in measured if query.style is style])
         for style in QueryStyle
     }
     # 꼬리표는 질의 수의 몇 배까지 될 수 있어, 꼬리표마다 모든 질의를 훑지 않고 한 번에 묶는다.
@@ -606,7 +598,8 @@ def _metrics(queries: Sequence[RunQuery], filtered: Mapping[UUID, QueryScore]) -
         for tag in set(query.tags):
             tagged[tag].append(result)
     return RunMetrics(
-        stages=per_stage([result for _, result in measured]),
+        stages=stage_metrics([result for _, result in measured]),
         styles={style: stages for style, stages in by_style.items() if stages},
-        tags={tag: per_stage(tagged[tag]) for tag in sorted(tagged)},
+        tags={tag: stage_metrics(tagged[tag]) for tag in sorted(tagged)},
+        untagged=stage_metrics([result for query, result in measured if not query.tags]),
     )

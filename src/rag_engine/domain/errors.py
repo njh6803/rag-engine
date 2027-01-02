@@ -1,8 +1,8 @@
 """오류 코드와 이 저장소의 예외 계층. 코드의 이름은 이 파일 한 자리에서만 정의한다.
 
-작업 코드 서른셋(`internal_error` 포함)과 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
-코드 둘(`judge_unavailable`, `judge_rejected`)도 여기 있지만 작업 코드가 아니라서 작업 코드의
-집합에는 들지 않고 `JUDGE_*_FAILURE_CODES`에 따로 든다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
+작업 코드(`internal_error` 포함)와 HTTP·도구 코드 전부가 `ErrorCode` 하나에 든다. 판정기의
+코드 둘(`judge_unavailable`, `judge_rejected`)은 판정 작업의 까닭으로 작업 행과 실행에 적히는 작업
+코드이고 HTTP 응답과 도구 오류로는 나가지 않는다. 뒤의 티켓은 이 자리의 이름만 쓰고 문자열을
 새로 짓지 않는다(명세 "수집 파이프라인과 작업", "관리 API", "MCP 도구").
 
 예외의 메시지는 이 저장소가 쓴 글만 담는다. 서드파티 예외의 메시지는 옮기지 않는다. 질의, 문서 내용,
@@ -12,6 +12,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 from enum import StrEnum
+from typing import Final
 from uuid import UUID
 
 from rag_engine.domain.evaluation_csv import CsvLineError
@@ -40,6 +41,9 @@ class ErrorCode(StrEnum):
     INDEX_VERSION_CHANGED = "index_version_changed"
     RERANKER_UNAVAILABLE = "reranker_unavailable"
     RERANKER_REJECTED = "reranker_rejected"
+    # 평가 작업이 검색 사본(Qdrant)에 물을 수 없다(일시 실패). 닿지 못하거나 거절하거나 사본을
+    # 채우는 중이다(qdrant-search 티켓 18).
+    SEARCH_COPY_UNAVAILABLE = "search_copy_unavailable"
     # HTTP 와 도구의 코드. `internal_error` 는 위 작업 코드와 같은 값이다.
     UNAUTHENTICATED = "unauthenticated"
     TOKEN_EXPIRED = "token_expired"
@@ -169,6 +173,13 @@ class ErrorCode(StrEnum):
     EVALUATION_SET_NOT_FOUND = "evaluation_set_not_found"
     EVALUATION_SET_NAME_TAKEN = "evaluation_set_name_taken"
     EVALUATION_QUERY_NOT_FOUND = "evaluation_query_not_found"
+    # 빠진 정답 후보를 기대 근거에 추가하는 요청의 HTTP 코드 셋(eval-screen 명세 "빠진 정답 후보").
+    # 그 실행에 그런 후보가 없으면 `evaluation_candidate_not_found`(404), 더할 질의를 세트에서 찾지
+    # 못했거나 그 글이 바뀌었으면 `evaluation_query_changed`(409), 더하면 기대 근거가 상한을 넘으면
+    # `too_many_evidence`(422)다.
+    EVALUATION_CANDIDATE_NOT_FOUND = "evaluation_candidate_not_found"
+    EVALUATION_QUERY_CHANGED = "evaluation_query_changed"
+    TOO_MANY_EVIDENCE = "too_many_evidence"
     # 평가 실행의 HTTP 코드 넷(eval-screen 명세 "관리 API"). 없는 실행이면
     # `evaluation_run_not_found`(404), 질의가 없는 세트로 시작하면 `evaluation_set_empty`(409), 현재
     # 색인 버전이 없는 지식베이스면 `knowledge_base_not_indexed`(409)다. 대기 중이거나 도는 평가가
@@ -186,13 +197,27 @@ class ErrorCode(StrEnum):
     # 실행에 적힌 것과 다른 실행과 작업이다.
     EVALUATION_CANCELLED = "evaluation_cancelled"
     EVALUATION_SETTINGS_CHANGED = "evaluation_settings_changed"
+    # 평가 일정을 다루는 관리 API의 HTTP 코드 둘(같은 명세 "관리 API"). 없는 일정이면
+    # `evaluation_schedule_not_found`(404), 그 짝에 일정이 이미 있으면
+    # `evaluation_schedule_exists`(409)다.
+    EVALUATION_SCHEDULE_NOT_FOUND = "evaluation_schedule_not_found"
+    EVALUATION_SCHEDULE_EXISTS = "evaluation_schedule_exists"
     TOO_MANY_QUERIES = "too_many_queries"
     EVIDENCE_DOCUMENT_NOT_FOUND = "evidence_document_not_found"
     PASSAGE_NOT_IN_DOCUMENT = "passage_not_in_document"
     PAGE_NOT_IN_DOCUMENT = "page_not_in_document"
     CSV_INVALID = "csv_invalid"
     CSV_NOT_DECODABLE = "csv_not_decodable"
-    # 관련성 판정기(ADR 0019). 평가 도구만 쓰고 작업 행과 응답에는 나가지 않는다.
+    # LLM 관련성 판정(eval-screen 티켓 23, 명세 "관리 API"). 지식베이스가 LLM으로 내보내기를
+    # 허용하지 않으면 `llm_export_not_allowed`, 판정기의 설정이 없으면 `judge_not_configured`,
+    # 그 실행에 대기 중이거나 도는 판정이 있으면 `judgment_in_progress`, 판정이 돌고 있지 않은데
+    # 취소하면 `judgment_not_running`(모두 409)이다. 앞의 둘은 판정 작업이 닫는 코드이기도 하다.
+    LLM_EXPORT_NOT_ALLOWED = "llm_export_not_allowed"
+    JUDGE_NOT_CONFIGURED = "judge_not_configured"
+    JUDGMENT_IN_PROGRESS = "judgment_in_progress"
+    JUDGMENT_NOT_RUNNING = "judgment_not_running"
+    # 관련성 판정기(ADR 0019). 평가 도구와 판정 작업이 쓴다. 판정 작업에서는 작업 행과 실행의
+    # 까닭으로 나가고 HTTP 응답의 코드로는 나가지 않는다.
     JUDGE_UNAVAILABLE = "judge_unavailable"
     JUDGE_REJECTED = "judge_rejected"
 
@@ -212,6 +237,7 @@ PERMANENT_FAILURE_CODES = frozenset(
         ErrorCode.EMBEDDING_DIMENSION_MISMATCH,
         ErrorCode.SOURCE_CHANGED,
         ErrorCode.RERANKER_REJECTED,
+        ErrorCode.JUDGE_REJECTED,
     }
 )
 
@@ -223,6 +249,8 @@ TRANSIENT_FAILURE_CODES = frozenset(
         ErrorCode.BLOB_STORE_ERROR,
         ErrorCode.SOURCE_UNREADABLE,
         ErrorCode.RERANKER_UNAVAILABLE,
+        ErrorCode.SEARCH_COPY_UNAVAILABLE,
+        ErrorCode.JUDGE_UNAVAILABLE,
     }
 )
 
@@ -241,8 +269,7 @@ SYNC_FAILURE_CODES = frozenset(
     }
 )
 
-# 관련성 판정기(`RelevanceJudge`)의 실패 코드. 위 집합에 넣지 않는다. 넣으면 작업 행의 오류 코드
-# 칸에 들어갈 수 있는 값(아래 `JOB_ERROR_CODES`)이 늘기 때문이다.
+# 관련성 판정기(`RelevanceJudge`)의 실패 코드. 위의 영구 실패와 일시 실패의 집합에 든다.
 JUDGE_PERMANENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_REJECTED})
 JUDGE_TRANSIENT_FAILURE_CODES = frozenset({ErrorCode.JUDGE_UNAVAILABLE})
 
@@ -259,22 +286,25 @@ BACKUP_FAILURE_CODES = frozenset(
     }
 )
 
-# 복원이 백업 작업과 평가를 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드
+# 복원이 백업 작업과 평가, 판정을 닫을 때의 코드. 백업 작업이 스스로 실패하는 코드
 # (`BACKUP_FAILURE_CODES`)가 아니라서 백업의 실패 기록에는 적히지 않는다.
 RESTORE_CLOSE_CODES = frozenset({ErrorCode.RESTORE_CANCELLED})
 
-# 평가 작업을 유스케이스가 바로 실패로 닫을 때의 코드. 예외로 올리지 않고 재시도하지 않는다.
-# `reranker_not_installed`는 요청을 거절하는 HTTP 코드이기도 하다.
+# 평가 작업이나 판정 작업을 유스케이스가 바로 실패로 닫을 때의 코드. 예외로 올리지 않고
+# 재시도하지 않는다. `reranker_not_installed`, `llm_export_not_allowed`, `judge_not_configured`는
+# 요청을 거절하는 HTTP 코드이기도 하다.
 EVALUATION_CLOSE_CODES = frozenset(
     {
         ErrorCode.INDEX_VERSION_CHANGED,
         ErrorCode.RERANKER_NOT_INSTALLED,
         ErrorCode.EVALUATION_CANCELLED,
         ErrorCode.EVALUATION_SETTINGS_CHANGED,
+        ErrorCode.LLM_EXPORT_NOT_ALLOWED,
+        ErrorCode.JUDGE_NOT_CONFIGURED,
     }
 )
 
-# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 서른다섯. 이 가운데
+# 작업 행과 문서·색인 상태의 오류 코드 칸에 들어갈 수 있는 값 마흔. 이 가운데
 # `encrypted_document`는 업그레이드 전에 쓰인 행에만 남는다.
 JOB_ERROR_CODES = (
     PERMANENT_FAILURE_CODES
@@ -297,13 +327,15 @@ TOOL_ERROR_CODES = frozenset(
     }
 )
 
-# Problem Details 의 `code`로 낼 수 있는 값 예순일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
+# Problem Details 의 `code`로 낼 수 있는 값 일흔일곱(그룹을 만들고 고치고 지우는 요청의 코드 셋과
 # 지식베이스를 만드는 요청의 코드 셋과 지식베이스를 삭제하는 요청의 코드 하나를 포함한다).
 # `source_unreadable`은 작업 코드이기도 한데 폴더 목록이 부모 폴더를 읽지 못할 때와 원본 읽기가
 # 원천을 읽지 못할 때 503으로 낸다. 그 뒤의 둘은 원본을 내는 요청의 코드이고, 그 뒤의 여섯은 운영자
 # 계정 관리의 코드이며, 그 뒤의 넷은 백업과 백업 예약을 다루는 요청의 코드이고, 그 뒤의 넷은
-# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 아홉은 평가 세트를 다루는 요청의 코드이며, 끝의
-# 다섯은 평가 실행을 다루는 요청의 코드다.
+# 진단 묶음을 다루는 요청의 코드이고, 그 뒤의 열둘은 평가 세트와 그 질의, 빠진 정답 후보의 추가를
+# 다루는 요청의 코드이며, 그 뒤의
+# 여섯은 평가 실행을 다루는 요청의 코드이고, 그 뒤의 둘은 평가 일정을 다루는 요청의 코드이며,
+# 끝의 넷은 LLM 관련성 판정을 다루는 요청의 코드다.
 PROBLEM_ERROR_CODES = frozenset(
     {
         ErrorCode.UNAUTHENTICATED,
@@ -362,6 +394,9 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVALUATION_SET_NOT_FOUND,
         ErrorCode.EVALUATION_SET_NAME_TAKEN,
         ErrorCode.EVALUATION_QUERY_NOT_FOUND,
+        ErrorCode.EVALUATION_CANDIDATE_NOT_FOUND,
+        ErrorCode.EVALUATION_QUERY_CHANGED,
+        ErrorCode.TOO_MANY_EVIDENCE,
         ErrorCode.TOO_MANY_QUERIES,
         ErrorCode.EVIDENCE_DOCUMENT_NOT_FOUND,
         ErrorCode.PASSAGE_NOT_IN_DOCUMENT,
@@ -374,6 +409,12 @@ PROBLEM_ERROR_CODES = frozenset(
         ErrorCode.EVALUATION_IN_PROGRESS,
         ErrorCode.EVALUATION_NOT_RUNNING,
         ErrorCode.EVALUATION_NOT_COMPLETED,
+        ErrorCode.EVALUATION_SCHEDULE_NOT_FOUND,
+        ErrorCode.EVALUATION_SCHEDULE_EXISTS,
+        ErrorCode.LLM_EXPORT_NOT_ALLOWED,
+        ErrorCode.JUDGE_NOT_CONFIGURED,
+        ErrorCode.JUDGMENT_IN_PROGRESS,
+        ErrorCode.JUDGMENT_NOT_RUNNING,
     }
 )
 
@@ -418,17 +459,26 @@ class CopyFailureReason(StrEnum):
     REJECTED = "rejected"  # 그 밖의 거절
 
 
+# 그 문서의 표시에만 적는 까닭. 다른 문서에서 만난 문서와 상관없는 까닭은 덮지 않고, 채우기만
+# 남긴 표시에 적혀도 문서를 '수집 중'으로 친다.
+DOCUMENT_COPY_REASONS: Final = frozenset({CopyFailureReason.INVALID, CopyFailureReason.REJECTED})
+
+
 class SearchCopyError(Exception):
     """검색 사본의 저장소가 요청을 마치지 못했다. `SearchCopy`가 올린다. 까닭과 HTTP 상태 번호만
     든다(답을 받지 못했으면 `status`가 `None`이다). 저장소가 보낸 글에는 요청에 실은 벡터와 낱말이
     되돌아올 수 있어 싣지 않는다(원칙 V). 오류 코드를 드는 `RagEngineError` 밖에 둔다. 무엇을 할지는
     부르는 쪽이 까닭을 보고 정한다."""
 
-    def __init__(self, reason: CopyFailureReason, status: int | None = None) -> None:
+    def __init__(
+        self, reason: CopyFailureReason, status: int | None = None, *, timed_out: bool = False
+    ) -> None:
         answered = "" if status is None else f", HTTP {status}"
         super().__init__(f"검색 사본 요청이 실패했다: {reason.value}{answered}")
         self.reason = reason
         self.status = status
+        # 시간 안에 답이 없어 닿지 못한 것인지. 진단 묶음이 닿지 못한 갈래를 가를 때 본다.
+        self.timed_out = timed_out
 
 
 class InvalidScheduleError(ValueError):
@@ -441,6 +491,12 @@ class InvalidScheduleError(ValueError):
 class EvaluationSetNameTakenError(Exception):
     """같은 이름의 평가 세트가 이미 있다. `EvaluationSetStore`의 `add`와 `update`가 유일 제약의
     위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 유스케이스가 한다. 오류 코드를 드는
+    `RagEngineError` 밖에 둔다."""
+
+
+class EvaluationScheduleExistsError(Exception):
+    """그 평가 세트와 지식베이스의 짝에 평가 일정이 이미 있다. `EvaluationScheduleStore.add`가 유일
+    제약의 위반을 이 예외로 바꿔 올린다. 응답으로 바꾸는 일은 유스케이스가 한다. 오류 코드를 드는
     `RagEngineError` 밖에 둔다."""
 
 
@@ -487,7 +543,7 @@ class PermanentFailure(RagEngineError):
     """영구 실패. 같은 입력으로 다시 해도 같은 결과라 재시도하지 않는다."""
 
     def __init__(self, code: ErrorCode, message: str) -> None:
-        if code not in PERMANENT_FAILURE_CODES | JUDGE_PERMANENT_FAILURE_CODES:
+        if code not in PERMANENT_FAILURE_CODES:
             raise ValueError(f"영구 실패의 코드가 아니다: {code}")
         super().__init__(code, message)
 
@@ -496,9 +552,35 @@ class TransientFailure(RagEngineError):
     """일시 실패. 시간이 지나면 풀릴 수 있어 백오프로 다시 예약한다."""
 
     def __init__(self, code: ErrorCode, message: str) -> None:
-        if code not in TRANSIENT_FAILURE_CODES | JUDGE_TRANSIENT_FAILURE_CODES:
+        if code not in TRANSIENT_FAILURE_CODES:
             raise ValueError(f"일시 실패의 코드가 아니다: {code}")
         super().__init__(code, message)
+
+
+class JudgeFailureCategory(StrEnum):
+    """판정기가 실패한 갈래. 실행에 코드와 함께 적는다(eval-screen 명세 "LLM 관련성 판정"). LLM이
+    돌려준 글은 싣지 않는다."""
+
+    NO_RESPONSE = "no_response"
+    AUTHENTICATION = "authentication"
+    USAGE_LIMIT = "usage_limit"
+    OTHER_REJECTION = "other_rejection"
+
+
+class JudgeRejected(PermanentFailure):
+    """판정기가 요청을 거절했다(`judge_rejected`). 갈래를 든다."""
+
+    def __init__(self, category: JudgeFailureCategory, message: str) -> None:
+        super().__init__(ErrorCode.JUDGE_REJECTED, message)
+        self.category = category
+
+
+class JudgeUnavailable(TransientFailure):
+    """판정기가 잠시 답하지 않는다(`judge_unavailable`). 갈래를 든다."""
+
+    def __init__(self, category: JudgeFailureCategory, message: str) -> None:
+        super().__init__(ErrorCode.JUDGE_UNAVAILABLE, message)
+        self.category = category
 
 
 class RequestError(RagEngineError):
@@ -508,6 +590,26 @@ class RequestError(RagEngineError):
         if code not in PROBLEM_ERROR_CODES | TOOL_ERROR_CODES:
             raise ValueError(f"요청 오류의 코드가 아니다: {code}")
         super().__init__(code, message)
+
+
+class SearchUnavailableCause(StrEnum):
+    """검색 시험의 503 `search_unavailable`을 화면이 가르는 까닭(qdrant-search 명세 "관리 API").
+    `qdrant_refused`는 비밀 키가 다름, 자리가 없음, 그 밖의 거절을 묶는다. 그 밖의 까닭은 이 목록에
+    넣지 않는다."""
+
+    QDRANT_UNREACHABLE = "qdrant_unreachable"
+    QDRANT_REFUSED = "qdrant_refused"
+    SEARCH_COPY_FILLING = "search_copy_filling"
+    EMBEDDING_MODEL_CHANGED = "embedding_model_changed"
+
+
+class SearchUnavailable(RequestError):
+    """까닭을 가를 수 있는 `search_unavailable`. `cause`는 관리 API의 검색 시험 응답에만 실리고 MCP
+    도구의 오류에는 싣지 않는다(코드와 제목만 간다)."""
+
+    def __init__(self, cause: SearchUnavailableCause, message: str) -> None:
+        super().__init__(ErrorCode.SEARCH_UNAVAILABLE, message)
+        self.cause = cause
 
 
 class InvalidArgument(RequestError):

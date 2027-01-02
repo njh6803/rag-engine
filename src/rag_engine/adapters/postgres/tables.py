@@ -8,8 +8,8 @@
 제약 이름의 규칙(`NAMING_CONVENTION`)은 마이그레이션이 이름을 짓는 데도 쓰인다. 이미 적용된 버전과
 이름이 달라지므로 바꾸지 않는다.
 
-벡터 열은 차원을 적지 않은 `vector`이고 버전마다의 HNSW 부분 색인은 버전을 만드는 쪽이 만든다(명세).
-키워드 열의 GIN 색인은 표 전체에 하나다.
+벡터 열은 차원을 적지 않은 `vector`다. 검색의 후보는 Qdrant에서 찾으므로 벡터 열과 키워드 열에는
+색인이 없다.
 """
 
 from typing import Final
@@ -315,9 +315,6 @@ chunks = sa.Table(
     *_chunk_columns(),
     sa.UniqueConstraint("index_version_id", "document_id", "ordinal"),
     sa.Index("ix_chunks_document_id", "document_id"),
-    # 키워드의 GIN 색인은 표 전체에 하나다. 조건에 색인 버전 참조가 함께 들어 GIN 뒤의 필터로
-    # 좁혀진다.
-    sa.Index("ix_chunks_keywords", "keywords", postgresql_using="gin"),
 )
 
 # 삭제 보관함은 같은 칸에 보관 시각을 더한 것이고 벡터·키워드 색인은 없다.
@@ -577,6 +574,8 @@ search_timings = sa.Table(
     sa.Column("embedding_ms", sa.Double, nullable=False),
     sa.Column("sql_ms", sa.Double, nullable=False),
     sa.Column("rerank_ms", sa.Double),
+    # 마이그레이션 0017. 칸이 생기기 전의 행은 비어 있다.
+    sa.Column("qdrant_ms", sa.Double),
     sa.Index("ix_search_timings_searched_at", "searched_at"),
 )
 

@@ -183,7 +183,7 @@ export const Running: Story = {
 /** 첫 설치(보드 bk-empty). 백업이 하나도 없고 켜진 예약도 없다. */
 export const FirstTime: Story = {
   args: {
-    list: aBackupList([], { total_count: 0, total_bytes: 0 }),
+    list: aBackupList([], { total: 0, total_bytes: 0 }),
     rows: [],
     status: aBackupStatus([NONE_ENABLED]),
     schedules: aBackupScheduleList([]),
@@ -262,7 +262,7 @@ export const RestoreOpen: Story = {
 /** 다 된 백업이 없어 복원 명령의 파일 이름 자리가 그대로 보인다. */
 export const RestoreWithoutBackup: Story = {
   args: {
-    list: aBackupList([], { total_count: 0, total_bytes: 0 }),
+    list: aBackupList([], { total: 0, total_bytes: 0 }),
     rows: [],
     preview: { restoreOpen: true },
   },
@@ -312,7 +312,7 @@ export const SingleRowMenu: Story = {
 
 /** 아직 읽지 않은 줄이 남았다. 목록 아래에 더 보기가 선다. */
 export const MoreAvailable: Story = {
-  args: { list: aBackupList(MIXED, { total_count: 14 }), hasMore: true },
+  args: { list: aBackupList(MIXED, { total: 14 }), hasMore: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("14개")).toBeVisible();

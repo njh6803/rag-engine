@@ -46,11 +46,12 @@ import pytest
 import uvicorn
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.harness import LogCapture, RunningServer, replace_database
+from tests.harness import LogCapture, RunningServer, SelectorLoop, replace_database
+from tests.support.copy_world import CopyWorld
 from tests.support.lock_order import require_lock_order, watch_lock_order
 from tests.support.pipeline import Pipeline, build_pipeline
 from tests.support.round_trip import RoundTrip, wire_stubs
-from tests.support.search_copy import drop_own_collections
+from tests.support.search_copy import FaultySearchCopy, drop_own_collections
 from tools.run_checks import (
     TEST_DATABASE_ENV,
     TEST_QDRANT_API_KEY_ENV,
@@ -103,7 +104,16 @@ def pytest_asyncio_loop_factories(
 ) -> Mapping[str, Callable[[], asyncio.AbstractEventLoop]]:
     """psycopg 비동기는 Windows 의 기본 ProactorEventLoop 과 맞지 않아 Selector 루프를 쓴다
     (ADR 0011)."""
-    return {"selector": asyncio.SelectorEventLoop}
+    return {"selector": SelectorLoop}
+
+
+@pytest.fixture(scope="session", name="_asyncio_loop_factory")
+def loop_factory(request: pytest.FixtureRequest) -> Callable[[], asyncio.AbstractEventLoop]:
+    """위 훅의 루프는 `async def` 시험에만 간다. `def` 시험에 붙은 비동기 픽스처도 같은 루프에서
+    돌게, pytest-asyncio 가 루프를 고르는 같은 이름의 픽스처를 덮는다. 덮지 않으면 그 픽스처는 기본
+    루프에서 돌고, Windows 에서는 psycopg 가 연결을 거부한다(harness 티켓
+    sync-tests-run-on-selector-loop)."""
+    return getattr(request, "param", SelectorLoop)
 
 
 def pytest_make_parametrize_id(config: pytest.Config, val: object, argname: str) -> str | None:
@@ -197,9 +207,10 @@ def build_test_settings(database_url: str, data_dir: Path, **overrides: object) 
         # 않는다(설정 객체는 경로만 든다. 기동 때 쓸 수 있는지 보는 것은 관리 명령의 일이다).
         "backup_dir": data_dir.with_name(f"{data_dir.name}-backups"),
         "allowed_hosts": ["localhost"],
-        # 듣는 것이 없는 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것을 서버 시험이 함께 본다.
-        "qdrant_url": "http://127.0.0.1:1",
-        "qdrant_api_key": "test-qdrant-key",
+        # 서버가 검색하는 시험은 시험용 Qdrant에 묻는다. 주소를 준비하지 않았으면 듣는 것이 없는
+        # 포트다. Qdrant에 닿지 않아도 서버가 뜨는 것은 계약 시험이 따로 본다.
+        "qdrant_url": os.environ.get(TEST_QDRANT_URL_ENV, "http://127.0.0.1:1"),
+        "qdrant_api_key": os.environ.get(TEST_QDRANT_API_KEY_ENV, "test-qdrant-key"),
         "default_embedding_url": "http://tei:80",
         "default_reranker_url": "http://reranker:80",
         **overrides,
@@ -261,6 +272,17 @@ def round_trip(server: RunningServer) -> Iterator[RoundTrip]:
 
 
 @pytest.fixture
+def unready_round_trip(
+    request: pytest.FixtureRequest, run_server: Callable[..., RunningServer]
+) -> Iterator[RoundTrip]:
+    """서버의 설정을 `request.param`으로 덮은 `round_trip`(`indirect`로 준다). 서버는 동기
+    픽스처에서
+    띄워야 해서 시험 함수가 아니라 여기서 띄운다."""
+    with wire_stubs(run_server(**request.param)) as wired:
+        yield wired
+
+
+@pytest.fixture
 async def pipeline(engine: AsyncEngine, tmp_path: Path) -> AsyncIterator[Pipeline]:
     """수집에서 색인까지 이어 보는 세계(`tests/support/pipeline.py`). 임베딩 서버만 스텁이다."""
     built = await build_pipeline(engine, tmp_path)
@@ -268,6 +290,17 @@ async def pipeline(engine: AsyncEngine, tmp_path: Path) -> AsyncIterator[Pipelin
         yield built
     finally:
         await built.pool.aclose()
+
+
+@pytest.fixture
+def copy_world(pipeline: Pipeline, make_search_copy: Callable[..., QdrantSearchCopy]) -> CopyWorld:
+    """`pipeline`에 진짜 Qdrant의 검색 사본을 더한 세계(`tests/support/copy_world.py`)."""
+    database_name = pipeline.engine.url.database
+    assert database_name is not None
+    qdrant = make_search_copy(database_name)
+    faulty = FaultySearchCopy(qdrant)
+    pipeline.search_copy = faulty
+    return CopyWorld(pipeline, qdrant, faulty)
 
 
 @pytest.fixture(scope="session")

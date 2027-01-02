@@ -1,0 +1,97 @@
+# release-0-1 03(상한을 넘는 파일을 받다가 끊는다)의 시험 가운데 구현 전부터 초록이었던 가드(권한, 지우기,
+# CSV)와, 빨강을 다른 까닭으로만 본 것(경계값, 413이 400으로 바뀌지 않는 것)의 변이. 권한 판정을 지우거나,
+# 끊는 자리를 다른 요청에도 걸거나, 경계를 한 바이트 옮기거나, 예외를 FastAPI가 400으로 바꾸는 꼴로
+# 만들어 시험이 빨개지는지 본다.
+# 실행(테스트 DB와 Qdrant의 주소를 환경 변수로 준 뒤):
+#   PYTHONUTF8=1 uv run python tools/mutate.py .scratch/release-0-1/probes/upload_cut_mutations.toml
+
+[[mutation]]
+name = "검색만 하는 토큰의 판정을 지운다"
+tests = ["tests/server/test_upload_cut.py", "-k", "401과_403"]
+expect = "red"
+expect_output = ["(401, 413)"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/auth.py"
+old = '''        if token.role is TokenRole.READER and not is_mcp_path(scope["path"]):
+'''
+new = '''        if False:
+'''
+
+[[mutation]]
+name = "지우기에도 끊는 자리를 건다"
+tests = ["tests/server/test_upload_cut.py", "-k", "지우기는"]
+expect = "red"
+expect_output = ['"code":"upload_too_large"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/ingest_api.py"
+old = '''    router = APIRouter(prefix=f"/api/{API_VERSION}/ingest")
+'''
+new = '''    router = APIRouter(
+        prefix=f"/api/{API_VERSION}/ingest", route_class=upload_cut_route(max_upload_bytes)
+    )
+'''
+
+[[mutation]]
+name = "평가 세트의 CSV 요청에도 끊는 자리를 건다"
+tests = ["tests/server/test_upload_cut.py", "-k", "평가_세트의"]
+expect = "red"
+expect_output = ['"code":"upload_too_large"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/admin_evaluation_set_api.py"
+old = '''    router = APIRouter(prefix=f"/api/{API_VERSION}/admin")
+'''
+new = '''    from rag_engine.server.upload_cut import upload_cut_route
+
+    router = APIRouter(
+        prefix=f"/api/{API_VERSION}/admin", route_class=upload_cut_route(1024 * 1024)
+    )
+'''
+
+[[mutation]]
+name = "적은 길이가 끊는 자리와 같아도 거절한다"
+tests = ["tests/server/test_upload_cut.py", "-k", "상한_안의 and length"]
+expect = "red"
+expect_output = ['"code":"upload_too_large"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/upload_cut.py"
+old = '''                if declared is not None and int(declared) > cut_bytes:
+'''
+new = '''                if declared is not None and int(declared) >= cut_bytes:
+'''
+
+[[mutation]]
+name = "받은 양이 끊는 자리와 같아도 끊는다"
+tests = ["tests/server/test_upload_cut.py", "-k", "상한_안의 and chunked"]
+expect = "red"
+expect_output = ['"code":"upload_too_large"']
+
+[[mutation.edit]]
+file = "src/rag_engine/server/upload_cut.py"
+old = '''                    if received > cut_bytes:
+'''
+new = '''                    if received >= cut_bytes:
+'''
+
+[[mutation]]
+name = "본문을 읽다 난 예외가 HTTPException이 아니다"
+tests = ["tests/server/test_upload_cut.py", "-k", "적지_않은"]
+expect = "red"
+expect_output = ["There was an error parsing the body"]
+
+[[mutation.edit]]
+file = "src/rag_engine/server/upload_cut.py"
+old = '''class _BodyOverCut(HTTPException):
+'''
+new = '''class _BodyOverCut(Exception):
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/server/upload_cut.py"
+old = '''        super().__init__(status_code=413)
+'''
+new = '''        super().__init__()
+'''

@@ -6,7 +6,9 @@ import {
   aBackupWarning,
   aDashboard,
   aKnowledgeBase,
+  aSearchCopy,
   someFailedDocuments,
+  somePreparingKnowledgeBases,
 } from "../testing/dashboard";
 import { anInstallation } from "../testing/knowledgeBases";
 import { aLastReindex, anIndexVersion } from "../testing/reindexHistory";
@@ -279,13 +281,17 @@ const keptKnowledgeBase = (
 /** 상자의 줄을 "갈래 이름" 으로 적는다. */
 const linesOf = (items: ReturnType<typeof attentionItems>) =>
   items.map((item) =>
-    item.kind === "backup"
-      ? `backup ${item.row.severity}`
-      : item.kind === "failed"
-        ? "failed"
-        : item.kind === "kept"
-          ? `kept ${item.kept.severity} ${item.knowledgeBase.name}`
-          : `${item.kind} ${item.knowledgeBase.name}`,
+    item.kind === "qdrant"
+      ? `qdrant ${item.status}`
+      : item.kind === "preparing"
+        ? "preparing"
+        : item.kind === "backup"
+          ? `backup ${item.row.severity}`
+          : item.kind === "failed"
+            ? "failed"
+            : item.kind === "kept"
+              ? `kept ${item.kept.severity} ${item.knowledgeBase.name}`
+              : `${item.kind} ${item.knowledgeBase.name}`,
   );
 
 const NO_FAILED = aDashboard().failed_documents;
@@ -303,6 +309,7 @@ describe("확인 필요 상자의 차례", () => {
       anInstallation(),
       aBackupStatus([aBackupWarning(), NONE_ENABLED]),
       NO_FAILED,
+      aSearchCopy(),
     );
     expect(linesOf(items)).toEqual([
       "kept danger d",
@@ -325,6 +332,7 @@ describe("확인 필요 상자의 차례", () => {
       anInstallation(),
       aBackupStatus([aBackupWarning(), NONE_ENABLED]),
       someFailedDocuments(),
+      aSearchCopy(),
     );
     expect(linesOf(items)).toEqual([
       "kept danger d",
@@ -337,7 +345,7 @@ describe("확인 필요 상자의 차례", () => {
   });
 
   test("실패한 문서가 없으면 그 줄이 없다", () => {
-    const items = attentionItems([], anInstallation(), aBackupStatus(), NO_FAILED);
+    const items = attentionItems([], anInstallation(), aBackupStatus(), NO_FAILED, aSearchCopy());
     expect(linesOf(items)).toEqual([]);
   });
 
@@ -347,6 +355,7 @@ describe("확인 필요 상자의 차례", () => {
       anInstallation(),
       aBackupStatus(),
       NO_FAILED,
+      aSearchCopy(),
     );
     expect(linesOf(items)).toEqual(["kept warning c", "blocked c"]);
   });
@@ -357,7 +366,109 @@ describe("확인 필요 상자의 차례", () => {
       anInstallation(),
       aBackupStatus([aBackupWarning(), aBackupWarning()]),
       NO_FAILED,
+      aSearchCopy(),
     );
     expect(new Set(items.map((item) => item.key)).size).toBe(4);
+  });
+});
+
+describe("Qdrant의 줄", () => {
+  const PREPARING = somePreparingKnowledgeBases();
+  const everything = (searchCopy: ReturnType<typeof aSearchCopy>) =>
+    attentionItems(
+      [
+        aKnowledgeBase({ name: "a", reindex_reasons: ["chunker_changed"] }),
+        aKnowledgeBase({ name: "b", building: BUILDING }),
+        keptKnowledgeBase("c", ["chunker_changed"], "BAAI/bge-m3"),
+        keptKnowledgeBase("d", ["embedding_changed"], "other/model"),
+        aKnowledgeBase({ name: "e", search_blocked: true }),
+      ],
+      anInstallation(),
+      aBackupStatus([aBackupWarning(), NONE_ENABLED]),
+      someFailedDocuments(),
+      searchCopy,
+    );
+
+  test("모든 줄이 겹치면 Qdrant의 줄이 맨 위에 서고 검색을 준비하는 줄은 숨는다", () => {
+    const items = everything(aSearchCopy({ status: "unreachable", knowledge_bases: PREPARING }));
+    expect(linesOf(items)).toEqual([
+      "qdrant unreachable",
+      "kept danger d",
+      "backup danger",
+      "failed",
+      "kept warning c",
+      "backup warning",
+      "needed a",
+      "blocked e",
+      "building b",
+    ]);
+  });
+
+  test("Qdrant가 정상이면 검색을 준비하는 줄이 지식베이스의 줄 아래 재색인의 진행 위에 선다", () => {
+    const items = everything(aSearchCopy({ knowledge_bases: PREPARING }));
+    expect(linesOf(items)).toEqual([
+      "kept danger d",
+      "backup danger",
+      "failed",
+      "kept warning c",
+      "backup warning",
+      "needed a",
+      "blocked e",
+      "preparing",
+      "building b",
+    ]);
+  });
+
+  test.each([
+    [
+      "unreachable",
+      "Qdrant에 닿지 못해 검색이 멈췄습니다",
+      "Qdrant는 검색 사본을 담아 두는 데이터베이스입니다. 모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남았다가 Qdrant가 돌아오면 저절로 마칩니다. Qdrant 컨테이너가 돌고 있는지 확인하세요.",
+    ],
+    [
+      "bad_key",
+      "Qdrant가 비밀 키를 받지 않아 검색이 멈췄습니다",
+      "모든 지식베이스의 검색이 오류로 답합니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. Qdrant와 서버, 작업자에 적은 비밀 키가 같은지 확인한 뒤 다시 띄우세요.",
+    ],
+    [
+      "worker_bad_key",
+      "Qdrant가 작업자의 비밀 키를 받지 않아 새 문서가 검색에 반영되지 않습니다",
+      "이미 준비를 마친 지식베이스는 검색됩니다. 아직 준비 중인 지식베이스의 검색은 오류로 답합니다. 새로 넣은 문서는 '수집 중'으로 남고, 고친 문서는 반영될 때까지 검색에 나오지 않습니다. 작업자에 적은 비밀 키가 Qdrant와 같은지 확인한 뒤 작업자를 다시 띄우세요.",
+    ],
+    [
+      "no_space",
+      "Qdrant가 새 조각을 받지 못하고 있습니다",
+      "Qdrant의 디스크에 남은 자리가 없습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. 자리를 늘리면 저절로 이어서 마칩니다.",
+    ],
+    [
+      "rejected",
+      "Qdrant가 새 조각을 받지 못하고 있습니다",
+      "Qdrant가 요청을 거절했습니다. 그동안 넣은 문서는 '수집 중'으로 남습니다. Qdrant 컨테이너의 로그에서 까닭을 확인하세요.",
+    ],
+  ] as const)("상태 %s 의 글은 보드와 명세의 글자 그대로다", (status, title, body) => {
+    const items = attentionItems(
+      [],
+      anInstallation(),
+      aBackupStatus(),
+      NO_FAILED,
+      aSearchCopy({ status }),
+    );
+    expect(items).toEqual([{ kind: "qdrant", key: "qdrant", status, title, body }]);
+  });
+
+  test("작업자의 키만 틀린 줄이 서면 검색을 준비하는 줄은 숨는다", () => {
+    const items = attentionItems(
+      [],
+      anInstallation(),
+      aBackupStatus(),
+      NO_FAILED,
+      aSearchCopy({ status: "worker_bad_key", knowledge_bases: PREPARING }),
+    );
+    expect(linesOf(items)).toEqual(["qdrant worker_bad_key"]);
+  });
+
+  test("채우는 것이 없으면 검색을 준비하는 줄이 없다", () => {
+    const items = attentionItems([], anInstallation(), aBackupStatus(), NO_FAILED, aSearchCopy());
+    expect(items).toEqual([]);
   });
 });

@@ -65,7 +65,7 @@ export function aBackupList(
 ): BackupList {
   return {
     backups: [...backups],
-    total_count: backups.length,
+    total: backups.length,
     total_bytes: backups.reduce((sum, row) => sum + (row.size_bytes ?? 0), 0),
     free_bytes: 112 * GB,
     timezone: "Asia/Seoul",
@@ -92,7 +92,7 @@ export function aBackupScheduleList(
   schedules: readonly BackupScheduleItem[] = [aBackupSchedule()],
   timezone = "Asia/Seoul",
 ): BackupSchedules {
-  return { schedules: [...schedules], timezone };
+  return { backup_schedules: [...schedules], timezone };
 }
 
 /** 그려 둔 보드(bk)의 예약들. 매일, 매주(꺼짐), 직접 쓴 표현식(마지막 백업이 실패)이다. */

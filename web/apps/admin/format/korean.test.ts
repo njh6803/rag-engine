@@ -3,7 +3,9 @@ import {
   withCompanionParticle,
   withInstrumentParticle,
   withObjectParticle,
+  withPastCopula,
   withSubjectParticle,
+  withTopicParticle,
 } from "./korean";
 
 describe("이름 뒤에 함께 조사를 붙인다", () => {
@@ -81,5 +83,34 @@ describe("이름 뒤에 방편 조사를 붙인다", () => {
     ["nas-book", "nas-book으로"],
   ])("%s 는 %s", (name, expected) => {
     expect(withInstrumentParticle(name)).toBe(expected);
+  });
+});
+
+describe("이름 뒤에 보조사 은(는)을 붙인다", () => {
+  test.each([
+    // 받침이 있으면 은, 없으면 는이다. 숫자는 읽는 소리의 끝으로 가른다.
+    ["문장", "문장은"],
+    ["십이", "십이는"],
+    ["0", "0은"],
+    ["12", "12는"],
+    ["qurey", "qurey는"],
+    ["col", "col은"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withTopicParticle(name)).toBe(expected);
+  });
+});
+
+describe("이름 뒤에 지난 일의 서술(이었, 였)을 붙인다", () => {
+  test.each([
+    // 끝 숫자를 읽은 소리에 받침이 있으면 이었, 없으면 였이다. ㄹ 받침(1, 7, 8)도 이었이다.
+    ["0.860", "0.860이었"],
+    ["0.861", "0.861이었"],
+    ["0.866", "0.866이었"],
+    ["0.868", "0.868이었"],
+    ["0.854", "0.854였"],
+    ["0.862", "0.862였"],
+    ["0.875", "0.875였"],
+  ])("%s 는 %s", (name, expected) => {
+    expect(withPastCopula(name)).toBe(expected);
   });
 });

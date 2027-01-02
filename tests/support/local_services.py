@@ -90,6 +90,33 @@ def trickling(body: str, *, seconds_per_byte: float) -> Handler:
     return handle
 
 
+def keeping_alive(body: str, *, hangs_up: Callable[[int, float], bool]) -> Handler:
+    """한 연결에서 요청을 거듭 읽어 200으로 답한다. `hangs_up(몇 번째 요청인가, 앞 답 뒤 쉰 초)`가
+    참이면 답 없이 연결을 닫는다. 번호는 1부터이고 연결이 바뀌어도 이어지며, 연결의 첫 요청은 쉰
+    시간이 0이다."""
+
+    async def handle(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        answered_at: float | None = None
+        payload = body.encode()
+        while True:
+            seen.requests.append(await _read_head(reader))
+            idle = 0.0 if answered_at is None else loop.time() - answered_at
+            if hangs_up(len(seen.requests), idle):
+                return
+            writer.write(
+                "HTTP/1.1 200 Stub\r\nContent-Type: application/json\r\n"
+                f"Content-Length: {len(payload)}\r\n\r\n".encode()
+                + payload
+            )
+            await writer.drain()
+            answered_at = loop.time()
+
+    return handle
+
+
 async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, seen: Seen) -> None:
     """요청을 받고도 답하지 않는다. 요청을 보낸 연결을 클라이언트가 닫으면 `closed`를 켠다. 요청
     없이 닫힌 연결(둘째 단계의 TCP 확인)은 켜지 않는다."""

@@ -16,6 +16,12 @@ limited`(한도 초과, 리뷰 없음)나 `Review completed`로 끝난다. 상�
 설명을 함께 읽는다. 시간과 빈도는 `.scratch/harness/probes/ci_wait/check_timing.py`와 그 README 행이
 원천이다.
 
+요청이 한도에 걸려도 그 헤드의 상태는 요청 전의 건너뜀으로 남을 수 있다. 그때 까닭은 PR 코멘트에만
+있다. 시간당 한도면 답 코멘트의 `Review rate limited` 나 요약 코멘트의 `Review limit reached` 이고,
+파일 수 한도면 답 코멘트의 `Review skipped: N files exceed the limit of M` 이다. 답 코멘트는 오지
+않기도 한다(2026-12-30 에 이 저장소의 PR 코멘트를 손으로 봤다. 2026-12-28 뒤의 요청에는 2분 안에
+달린 답이 없었다).
+
 CodeRabbit은 2026-10-26 무렵부터 결과를 상태가 아니라 체크 런으로 내기도 한다. combined status는
 비고, 설명 자리에는 체크 런의 `output.title`이 온다. 건너뜀은 `skipped`와 `Review skipped: …`,
 한도는 `neutral`과 `Review rate limited`, 리뷰를 마치면 `success`와 `Finished`다(PR #489·#401·#405
@@ -38,10 +44,22 @@ view`는 GraphQL이라 클라우드 세션에서 `HTTP 403`으로 끝난다(대�
 - 기대 이름(`EXPECTED`, `--expect`로 바꾼다)이 모두 나타났고, 나타난 검사가 모두 끝났고, 설명이
   `UNREQUESTED_PREFIX`로 시작하는 상태가 없으면 끝이다. 나타난 것만 보면 푸시 직후의 빈 목록이나
   아직 붙지 않은 검사 앞에서 끝났다고 한다. `verify`는 CI 잡을 모으는 잡이다.
-- 나머지가 다 끝났는데 대기를 띄운 지 `request_grace`초(90)가 지나도 건너뜀 상태가 남았으면 리뷰를
-  요청하지 않은 것이라 기다리지 않는다. 요청이 닿아 `Review in progress`가 되기까지 수십 초가
-  걸려(같은 프로브), 요청하고 곧바로 다시 띄운 대기의 첫 조회는 아직 건너뜀을 볼 수 있다.
-  `verify`는 needs가 끝난 뒤에야 나타났다(PR #223에서 `gh pr checks`로 손으로 봤다).
+- 나머지가 다 끝났는데 대기를 띄운 지 `request_grace`초(90)가 지나도 건너뜀 상태가 남았으면 더
+  기다리지 않는다. 요청이 닿아 `Review in progress`가 되기까지 수십 초가 걸려(같은 프로브), 요청하고
+  곧바로 다시 띄운 대기의 첫 조회는 아직 건너뜀을 볼 수 있다. `verify`는 needs가 끝난 뒤에야
+  나타났다(PR #223에서 `gh pr checks`로 손으로 봤다).
+- CodeRabbit의 건너뜀이면 헤드 커밋의 시각 뒤에 달리거나 고쳐진 PR 코멘트를 읽는다
+  (`…/git/commits/<헤드>`, `…/issues/<N>/comments?since=…`). 접지 않은 CodeRabbit 체크 런
+  (`…/check-runs?check_name=CodeRabbit&filter=all`)에 끝나지 않은 것이 있으면 리뷰가 도는 중이라
+  기다린다. 그 시각 뒤에 봇이 아닌 저장소 관계자가 줄 머리에 남긴 마지막 요청을 찾고, 그 뒤의
+  CodeRabbit 거절로 가른다. 요청을 처음 본 때부터도 `request_grace`초를 기다린다. 대기 중에 들어온
+  요청이 진행 중이 되기 전에 끝내지 않는다. 요약 코멘트의 한도 구획은 그 구획이 본 커밋의 끝이 이
+  헤드일 때만 읽고, 요청을 받아들였다는 답(`Action performed`)이 있으면 읽지 않는다. 요청이 없으면
+  요청하라고 끝난다(4). 거절이면 그 헤드의 리뷰는 없는 것이라 통과로 끝나고(0) 끝 줄에 어느
+  한도인지를 적는다. 시간당 한도는 글에 분이 있으면 풀리는 시각(UTC)도 적는다. `Review rate limited`
+  로 끝난 체크 런을 통과로 세는 것과 같다. 요청했는데 거절의 글이 없으면 그렇게 적고 끝난다(4). 이
+  읽기가 연달아 `max_fetch_errors`번 실패하면 통과로 세지 않고, 이유를 적은 뒤 코멘트를 보고
+  요청할지 정하라고 끝난다(4).
 - 나머지가 다 끝났고 실패가 있으면 리뷰 요청을 기다리지 않고 실패로 끝난다. 고쳐서 다시 푸시할
   헤드라 요청은 한도만 쓴다.
 - 충돌(`mergeable`이 `false`)이면 기다리지 않는다. GitHub가 아직 계산하지 않은 `null`은 충돌로
@@ -68,24 +86,35 @@ view`는 GraphQL이라 클라우드 세션에서 `HTTP 403`으로 끝난다(대�
   39047880157(한도)과 PR #278의 실행 38878140947(리뷰를 마친 초록)의 잡 로그로 손으로 봤다.
 
 종료 코드는 0 통과, 1 실패나 충돌, 2 인자 오류, 3 시간 초과, 4 기다릴 수 없음(gh가 연달아
-실패했다, 헤드가 다르거나 바뀌었다, 리뷰가 요청되지 않았다, 로컬 HEAD를 읽지 못했다)이다. 출력의
-마지막 줄은 `끝:`으로 시작하는 결과와 다음 할 일 한 줄이다. 통과면 상태의 설명(리뷰를 했는지)을
-붙인다. 예외는 argparse가 직접 찍는 인자 오류다.
+실패했다, 헤드가 다르거나 바뀌었다, 리뷰가 요청되지 않았거나 요청했는데 거절의 글이 없다, 로컬
+HEAD를 읽지 못했다)이다. 출력의 마지막 줄은 `끝:`으로 시작하는 결과와 다음 할 일 한 줄이다. 통과면
+상태의 설명(리뷰를 했는지)을 붙인다. 예외는 argparse가 직접 찍는 인자 오류다.
 
 못 보는 것.
 - 기대 이름 밖에서 늦게 붙는 검사. 다른 검사가 다 끝난 뒤에 나타나면 그 전에 끝났다고 한다.
 - 이름이 바뀐 기대 검사. 끝내 나타나지 않아 시간 초과로 끝나고, 출력에 빠진 이름을 적는다.
-- 요청이 늦게 닿은 리뷰. 나머지 검사가 끝나고 요청 유예가 지날 때까지 건너뜀 상태면 요청이 없다고
-  끝난다.
+- 요청이 늦게 닿은 리뷰. 나머지 검사가 끝나고 요청 유예가 지날 때까지 요청 코멘트가 없으면 요청이
+  없다고 끝난다.
 - 리뷰가 진행 중일 때의 체크 런 제목. 보지 못했다. 진행 중은 제목이 아니라 `status`가
   `completed`가 아닌 것으로 판정한다.
 - CodeRabbit이 한 헤드에 체크 런과 상태를 함께 낸 경우의 앞뒤. 둘 다 통과면 나중 것을 가리지 않고
   상태의 설명을 든다. 상태를 먼저, 체크 런을 나중에 낸 헤드는 보지 못했다.
 - 검사가 모두 통과했을 때 아직 계산되지 않은 충돌 여부(`null`). 기다리지 않고 통과로 끝난다. 병합할
   수 있는지는 병합 직전의 확인이 다시 본다(`next-session` 스킬의 `merge.md`).
-- 파일 수 한도(`Review skipped: … files exceed the limit …`)의 체크 런 모양. 보지 못했다. 제목이
-  `Review skipped`로 시작하면 요청 전의 건너뜀과 같이 읽혀, 이 도구는 다시 요청하라고 끝낸다
-  (대기열 374는 만료됐고 이 변경이 고치지 않았다).
+- 거절의 글이 없는 거절. 답 코멘트도 요약 코멘트의 한도 구획도 없으면 거절의 글이 없다고
+  끝난다(이 저장소의 PR 238은 파일이 105개였는데 답이 없었다). CodeRabbit이 거절 문구나 표지를
+  바꾸거나 구획에서 본 커밋의 범위를 빼도 같다.
+- 요약 코멘트의 체크박스(`Trigger review`)로 한 요청. 요청 코멘트가 없어 요청이 없다고 끝난다.
+- 코드 블록 안의 `@coderabbitai review`. 줄 머리면 요청으로 센다.
+- 푸시 시각. REST에 없어 헤드 커밋의 시각으로 가른다. 커밋하고 푸시하기 전에 남긴 옛 헤드의 요청은
+  이 헤드의 것으로 읽는다. 커밋한 기계의 시계가 GitHub보다 앞서면 곧바로 남긴 요청을 놓쳐 요청이
+  없다고 끝난다.
+- 같은 헤드의 옛 거절 구획. 구획에는 본 커밋만 있고 어느 요청의 것인지와 거절한 시각이 없다. 마지막
+  요청 뒤에 요약 코멘트가 고쳐졌으면 옛 거절의 것이 남아도 새 요청의 거절로 읽고, 풀리는 시각은 고친
+  시각에 분을 더해 늦게 나올 수 있다. 요청이 받아들여지면 요청 유예 안에 체크가 진행 중이 되는 것에
+  기댄다(건너뜀에서 진행 중까지 7~40초였다는 것은 agent-os에서 잰 값이다).
+- 끝나지 않은 채 남은 접힌 CodeRabbit 실행. 거절도 요청 없음도 가르지 않고 시간 초과로 끝난다.
+- 저장소 관계자(`OWNER`, `MEMBER`, `COLLABORATOR`)가 아닌 사람의 요청. 세지 않는다.
 - 체크 런과 커밋 상태의 쪽. 각각 100개까지만 읽는다. 그 헤드의 검사는 열 개 안팎이다.
 - 충돌은 한 번의 조회로 판정한다. 충돌을 풀고 푸시한 직후의 조회가 옛 헤드 기준의 `false`를
   읽는지는 재지 않았다. 틀리면 대기를 한 번 더 띄운다.
@@ -100,7 +129,8 @@ view`는 GraphQL이라 클라우드 세션에서 `HTTP 403`으로 끝난다(대�
 - 세션이 꺼진 뒤의 완료. 대기는 그 세션의 백그라운드 작업이다. 세션을 닫은 뒤 대기가 어떻게
   되는지는 재지 않았다.
 
-쓰임: `uv run python tools/wait_ci.py <PR 번호>`를 Bash 도구의 `run_in_background`로 띄운다.
+쓰임: `uv run python tools/wait_ci.py <PR 번호>`를 Bash 도구의 `run_in_background`로 띄운다. 그
+도구의 백그라운드 기본 제한이 30분이면 `timeout`을 3600000 으로 준다.
 `--expect`는 이 도구를 복사한 저장소(KICKOFF.md)가 자기 검사 이름을 줄 때, `--interval`은 손으로
 돌려 볼 때 쓴다.
 """
@@ -116,16 +146,50 @@ import sys
 import time
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import Enum, auto
 
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
 EXPECTED = ("verify", "claude-review", "CodeRabbit")
+# CI 잡 가운데 오래 걸리는 python(40분)과 visual(35분)의 제한보다 길게 둔다. 짧으면 통과할 실행을
+# 먼저 포기한다. tests/tools/test_run_checks_database.py 가 견준다.
+DEFAULT_TIMEOUT_MINUTES = 50.0
 PASSING = frozenset({"SUCCESS", "NEUTRAL", "SKIPPED"})
 # 이 저장소의 REST 경로. gh 가 `{owner}` 와 `{repo}` 를 작업 폴더의 저장소로 채운다.
 REPO_API = "repos/{owner}/{repo}"
 # 리뷰를 요청받기 전의 CodeRabbit 상태 설명. 상태는 SUCCESS 라 결과만 보면 끝난 것으로 읽힌다.
 UNREQUESTED_PREFIX = "Review skipped"
+# 요청해야 리뷰하는 봇의 검사 이름과 코멘트 글쓴이.
+REVIEWER = "CodeRabbit"
+REVIEWER_LOGIN = "coderabbitai[bot]"
+# 사람이 남긴 리뷰 요청. 줄 머리의 것만 센다. 문장 속에 옮겨 적은 말은 요청이 아니다.
+REQUEST = re.compile(r"(?m)^@coderabbitai\s+(?:full\s+)?review\b")
+# 요청을 세는 글쓴이의 관계(`author_association`). 공개 저장소라 누구나 코멘트를 달 수 있고, 요청은
+# 통과(0)로 끝나는 갈래를 연다.
+REQUESTERS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# CodeRabbit 이 거절을 적는 자리 둘. 요청에 단 답 코멘트와, PR 을 열 때 달고 뒤에 고치는 요약
+# 코멘트의 한도 구획이다(2026-12-30 에 이 저장소의 코멘트를 `gh api` 로 받아 손으로 봤다).
+REPLY_MARKER = "<!-- This is an auto-generated reply by CodeRabbit -->"
+SUMMARY_MARKER = "<!-- This is an auto-generated comment: summarize by coderabbit.ai -->"
+# 거절하는 답의 문장. 머리말이 있는 답은 `Action not completed` 안에, 없는 답은 표지 바로 뒤에 온다.
+# 다른 답이 본문에 옮겨 적은 같은 문장은 그 두 자리가 아니라 읽지 않는다.
+REFUSAL = re.compile(
+    r"(?:<summary>Action not completed</summary>\s*<dl>\s*<dd>\s*<br>|"
+    + re.escape(REPLY_MARKER)
+    + r")\s*(Review (?:rate limited|skipped: \d+ files exceed the limit of \d+)\.[^\n]*)"
+)
+FILE_LIMIT = re.compile(r"\d+ files exceed the limit of \d+")
+# 요약 코멘트의 한도 구획. 표지는 줄 머리의 것만 읽는다.
+LIMIT_SECTION = re.compile(
+    r"(?ms)^<!-- This is an auto-generated comment: rate limited by coderabbit\.ai -->$"
+    r"(.*?)^<!-- end of auto-generated comment: rate limited by coderabbit\.ai -->$"
+)
+AVAILABLE_IN = re.compile(r"available in (\d+) minutes?")
+# 요청을 받아들인 답의 머리말.
+ACCEPTED = "<summary>Action performed</summary>"
+# 요약 코멘트의 구획이 적는, 본 커밋의 범위. 뒤의 것이 헤드다.
+REVIEWED = re.compile(r"between [0-9a-f]{40} and ([0-9a-f]{40})")
 # 외부 명령(gh, git) 하나의 시간 제한(초). 멈춘 호출은 돌아오지 않아 대기의 시간 제한에도 걸리지
 # 않는다.
 CALL_TIMEOUT = 60.0
@@ -321,14 +385,174 @@ def _report(number: str, snapshot: Snapshot) -> list[str]:
     return lines
 
 
+class Answer(Enum):
+    """건너뜀에 머문 CodeRabbit 의 리뷰를 가른 갈래."""
+
+    NOT_ASKED = auto()  # 이 헤드의 요청이 없다
+    SILENT = auto()  # 요청했는데 거절의 글이 없다
+    HOURLY = auto()  # detail 은 풀리는 시각. 글에 분이 없으면 비었다
+    FILES = auto()  # detail 은 파일 수 한도의 문구
+    UNREAD = auto()  # detail 은 코멘트를 읽지 못한 이유
+
+
+@dataclass(frozen=True)
+class ReviewRequest:
+    """리뷰 요청과 그 답을 가른 것. at 은 마지막 요청을 남긴 때이고, 요청이 없으면 비었다."""
+
+    answer: Answer
+    detail: str = ""
+    at: str = ""
+
+
+@dataclass(frozen=True)
+class Comment:
+    """PR 코멘트 하나. 시각은 `YYYY-MM-DDTHH:MM:SSZ` 꼴이라 글자로 앞뒤를 견준다."""
+
+    login: str
+    can_request: bool  # 봇이 아닌 저장소 관계자
+    body: str
+    created: str
+    updated: str
+
+
+def _comment(value: dict[str, Json]) -> Comment:
+    user = value.get("user")
+    author = user if isinstance(user, dict) else {}
+    member = _text(value.get("author_association")) in REQUESTERS
+    return Comment(
+        login=_text(author.get("login")),
+        can_request=member and _text(author.get("type")) != "Bot",
+        body=_text(value.get("body")).replace("\r\n", "\n"),
+        created=_text(value.get("created_at")),
+        updated=_text(value.get("updated_at")),
+    )
+
+
+def _lifts(moment: str, minutes: str) -> str:
+    """거절한 시각(ISO 8601)에 분을 더해 한도가 풀리는 시각을 낸다. 분은 어림이라 초를 올린다."""
+    at = datetime.fromisoformat(moment) + timedelta(minutes=int(minutes), seconds=59)
+    return f"{at:%Y-%m-%d %H:%M} UTC"
+
+
+def read_request(talk: Json, head: str) -> ReviewRequest:
+    """`fetch_talk` 의 출력에서 이 헤드의 마지막 요청과 그 뒤에 CodeRabbit 이 적은 거절을 읽는다.
+
+    요약 코멘트의 한도 구획은 head 를 봤다고 적은 것만 읽는다. 앞 헤드의 구획이 남은 요약 코멘트가
+    요청 뒤에 고쳐지면 새 요청의 거절로 읽혀 리뷰 없이 통과하기 때문이다.
+    """
+    if not isinstance(talk, dict):
+        raise FetchError(f"코멘트 응답이 객체가 아니다: {talk!r}")
+    since = _text(talk.get("since"))
+    comments = [_comment(value) for value in _objects(talk.get("comments"))]
+    asked = [
+        c.created
+        for c in comments
+        if c.can_request and c.created >= since and REQUEST.search(c.body)
+    ]
+    if not asked:
+        return ReviewRequest(Answer.NOT_ASKED)
+    last = max(asked)
+    bot = [c for c in comments if c.login == REVIEWER_LOGIN]
+    replies = [c for c in bot if REPLY_MARKER in c.body and c.created >= last]
+    # (거절하는 답의 문장이나 요약 코멘트의 한도 구획, 그 글을 적은 때)
+    refused = [(found, c.created) for c in replies for found in REFUSAL.findall(c.body)]
+    for sentence, _ in refused:
+        files = FILE_LIMIT.search(sentence)
+        if files:
+            return ReviewRequest(Answer.FILES, files.group(), last)
+    # 요청을 받아들였다는 답이 있으면 요약 코멘트의 한도 구획은 앞 요청의 것이다.
+    if not any(ACCEPTED in c.body for c in replies):
+        refused += [
+            (section, c.updated)
+            for c in bot
+            if SUMMARY_MARKER in c.body and c.updated >= last
+            for section in LIMIT_SECTION.findall(c.body)
+            if head in REVIEWED.findall(section)
+        ]
+    if not refused:
+        return ReviewRequest(Answer.SILENT, at=last)
+    # 답이 분을 적었으면 답의 것이 먼저다. 답에는 거절한 시각이 있고 요약 코멘트에는 없다.
+    for text, moment in refused:
+        minutes = AVAILABLE_IN.search(text)
+        if minutes:
+            return ReviewRequest(Answer.HOURLY, _lifts(moment, minutes.group(1)), last)
+    return ReviewRequest(Answer.HOURLY, at=last)
+
+
+def _reviewing(talk: Json) -> bool:
+    """접지 않은 CodeRabbit 의 체크 런 가운데 끝나지 않은 것이 있는지 본다.
+
+    기본 목록은 같은 check suite 의 앞 실행을 접는다(2026-12-30 에 PR 301·305·312 의 머리에서 기본
+    목록은 CodeRabbit 실행 하나를, `filter=all` 은 둘을 냈다. PR 직전 리뷰가 손으로 봤다). 리뷰가
+    도는 중에 뒤 요청이 거절되면 새 건너뜀만 보일 수 있다.
+    """
+    runs = talk.get("runs") if isinstance(talk, dict) else None
+    return any(_text(run.get("status")) != "completed" for run in _objects(runs))
+
+
+class ReviewRequests:
+    """CodeRabbit 의 요청과 답을 읽는다.
+
+    새 요청을 처음 본 때부터 `grace`초 동안은 None 을 낸다. 요청이 받아들여져도 체크가 진행 중이
+    되기 전에는 건너뜀이라, 대기의 시작부터만 재면 대기 중에 들어온 요청에는 유예가 없다. 읽기가
+    연달아 `max_errors`번째로 실패하기 전까지도 다시 읽으라고 None 을 낸다.
+    """
+
+    def __init__(self, talk: Callable[[], Json], head: str, max_errors: int, grace: float) -> None:
+        self._talk = talk
+        self._head = head
+        self._max_errors = max_errors
+        self._grace = grace
+        self._errors = 0
+        self._at = ""
+        self._seen = 0.0
+
+    def read(self, elapsed: float) -> ReviewRequest | None:
+        try:
+            talk = self._talk()
+            request = read_request(talk, self._head)
+        except FetchError as error:
+            self._errors += 1
+            if self._errors < self._max_errors:
+                return None
+            detail = f"CodeRabbit 의 코멘트를 {self._errors}번 읽지 못해 까닭을 가르지 못했다"
+            return ReviewRequest(Answer.UNREAD, f"{detail}: {error}")
+        self._errors = 0
+        if request.at != self._at:
+            self._at, self._seen = request.at, elapsed
+        if request.at and elapsed - self._seen < self._grace:
+            return None
+        return None if _reviewing(talk) else request
+
+
+def _refusal_note(request: ReviewRequest) -> str | None:
+    """거절이면 통과 줄에 적을 CodeRabbit 의 설명, 거절이 아니면 None."""
+    if request.answer is Answer.FILES:
+        return (
+            f"파일 수 한도로 리뷰 없음({request.detail}). "
+            "다시 요청하지 않고 나머지 검사와 받은 리뷰로 판정한다"
+        )
+    if request.answer is not Answer.HOURLY:
+        return None
+    note = "시간당 한도로 리뷰 없음(Review rate limited)"
+    again = "`@coderabbitai review` 를 다시 남기지 않는다"
+    if request.detail:
+        return f"{note}. {request.detail} 에 풀리고 그 전에는 {again}"
+    return f"{note}. 풀리는 시각은 글에 없다. 곧바로 {again}"
+
+
 def _settle(
     number: str,
     snapshot: Snapshot,
     elapsed: float,
     options: Options,
     review: Review,
+    read: Callable[[float], ReviewRequest | None],
 ) -> tuple[int, list[str]] | None:
-    """헤드가 맞는 PR 로 끝낼지 정한다. 더 기다리면 None. review 는 빨간 리뷰 검사를 가른 것이다."""
+    """헤드가 맞는 PR 로 끝낼지 정한다. 더 기다리면 None. review 는 빨간 리뷰 검사를 가른 것이다.
+
+    read 는 건너뜀에 머문 CodeRabbit 의 요청과 답을 읽는다. 더 기다려야 하면 None 이다.
+    """
     limited = review.outcome is Outcome.LIMIT
     verdict = judge(snapshot, options.expected, excused=(REVIEW_CHECK,) if limited else ())
     lines = _report(number, snapshot)
@@ -342,23 +566,54 @@ def _settle(
     # 실패가 있으면 리뷰 요청을 기다리지 않는다. 고쳐서 다시 푸시할 헤드라 요청은 한도만 쓴다.
     if settled and verdict.failed:
         return EXIT_FAILED, [*lines, f"끝: 실패 {', '.join(verdict.failed)}"]
+    reviewless = f". {REVIEW_CHECK}: 계정 한도로 리뷰 없음({review.detail})" if limited else ""
+
+    def passed(notes: dict[str, str]) -> tuple[int, list[str]]:
+        described = "".join(f". {name}: {note}" for name, note in sorted(notes.items()))
+        return EXIT_PASSED, [*lines, f"끝: 모두 통과{described}{reviewless}"]
+
     if verdict.done:
-        notes = "".join(f". {name}: {note}" for name, note in sorted(snapshot.notes.items()))
-        reviewless = f". {REVIEW_CHECK}: 계정 한도로 리뷰 없음({review.detail})" if limited else ""
-        return EXIT_PASSED, [*lines, f"끝: 모두 통과{notes}{reviewless}"]
+        return passed(snapshot.notes)
     # 요청 직후에 띄운 대기의 첫 조회는 아직 건너뜀을 볼 수 있어 요청 유예를 둔다.
-    if settled and elapsed >= options.request_grace:
-        names = ", ".join(verdict.unrequested)
-        return EXIT_CANNOT_WAIT, [
-            *lines,
-            f"끝: {names} 리뷰가 요청되지 않았다. `@coderabbitai review` 를 남기고 다시 띄운다",
-        ]
+    graced = elapsed >= options.request_grace
+    names = ", ".join(verdict.unrequested)
+    unrequested = (
+        f"끝: {names} 리뷰가 요청되지 않았다. `@coderabbitai review` 를 남기고 다시 띄운다"
+    )
+    if settled and verdict.unrequested != (REVIEWER,):
+        if graced:
+            return EXIT_CANNOT_WAIT, [*lines, unrequested]
+    elif settled:
+        # 요청이 거절돼도 체크는 요청 전과 같은 건너뜀으로 남을 수 있어 까닭은 코멘트에서 읽는다.
+        # 유예 안의 조회도 읽는다. 요청을 처음 본 때를 잡아야 그때부터 유예를 잰다.
+        request = read(elapsed)
+        if request is not None and graced:
+            note = _refusal_note(request)
+            if note is not None:
+                return passed({**snapshot.notes, REVIEWER: note})
+            if request.answer is Answer.SILENT:
+                return EXIT_CANNOT_WAIT, [
+                    *lines,
+                    f"끝: {REVIEWER} 에 리뷰를 요청했는데 거절의 글이 없고 체크는 건너뜀 "
+                    "그대로다. PR 의 CodeRabbit 코멘트를 본다. 한도나 파일 수(100개 초과) "
+                    "때문이면 다시 요청하지 않고 나머지 검사와 받은 리뷰로 판정하고, 방금 "
+                    "요청했으면 대기를 다시 띄운다",
+                ]
+            if request.answer is Answer.UNREAD:
+                # 이미 요청해 거절됐을 수 있어 요청하라고 끝내지 않는다.
+                return EXIT_CANNOT_WAIT, [
+                    *lines,
+                    f"  {request.detail}",
+                    f"끝: {REVIEWER} 의 요청과 답을 읽지 못했다. PR 의 CodeRabbit 코멘트를 보고 "
+                    "요청할지 정한다",
+                ]
+            return EXIT_CANNOT_WAIT, [*lines, unrequested]
     if elapsed < options.timeout:
         return None
     waiting = [
         *verdict.pending,
         *(f"{name}(나타나지 않음)" for name in verdict.missing),
-        *(f"{name}(요청되지 않음)" for name in verdict.unrequested),
+        *(f"{name}(건너뜀)" for name in verdict.unrequested),
     ]
     minutes = options.timeout / 60
     return EXIT_TIMED_OUT, [
@@ -439,15 +694,20 @@ def wait(
     sleep: Callable[[float], None],
     clock: Callable[[], float],
     classify: Callable[[str], str | None],
+    talk: Callable[[str, str], Json],
 ) -> tuple[int, list[str]]:
     """검사가 끝날 때까지 PR 읽기와 `interval`초 잠자기를 되풀이한다. 종료 코드와 찍을 줄을 낸다.
 
     classify 는 잡 번호를 받아 그 잡이 계정 한도로 빨갰으면 한도 문구를, 아니면 None 을 낸다.
+    talk 는 PR 번호와 헤드를 받아 `fetch_talk` 의 모양을 낸다.
     """
     started = clock()
     errors: list[str] = []
     seen_head = False
     limits = ReviewLimits(classify, options.max_fetch_errors)
+    requests = ReviewRequests(
+        lambda: talk(number, head), head, options.max_fetch_errors, options.request_grace
+    )
     while True:
         elapsed = clock() - started
         try:
@@ -467,7 +727,11 @@ def wait(
                 # 로그를 다시 읽을 동안은 끝내지 않는다. 읽기는 잡마다 모두 max_fetch_errors 번으로
                 # 끝난다.
                 retrying = review.outcome is Outcome.RETRYING
-                settled = None if retrying else _settle(number, snapshot, elapsed, options, review)
+                settled = (
+                    None
+                    if retrying
+                    else _settle(number, snapshot, elapsed, options, review, requests.read)
+                )
                 if settled is not None:
                     return settled
             elif seen_head:
@@ -539,6 +803,35 @@ def fetch_pr(number: str) -> Json:
     }
 
 
+def fetch_talk(number: str, head: str) -> Json:
+    """헤드 커밋의 시각(`since`), 그 뒤에 달리거나 고쳐진 PR 코멘트(`comments`), 접지 않은
+    CodeRabbit 의 체크 런(`runs`)을 낸다.
+
+    푸시 시각은 REST 에 없어 커밋 시각으로 갈음한다. 코멘트는 쪽마다 100개씩 끝까지 읽는다.
+    """
+    commit = _gh("api", f"{REPO_API}/git/commits/{head}")
+    committer = commit.get("committer") if isinstance(commit, dict) else None
+    since = _text(committer.get("date")) if isinstance(committer, dict) else ""
+    if not since:
+        raise FetchError("커밋 응답에 시각(committer.date)이 없다")
+    every = f"check_name={REVIEWER}&filter=all&per_page=100"
+    checked = _gh("api", f"{REPO_API}/commits/{head}/check-runs?{every}")
+    runs = checked.get("check_runs") if isinstance(checked, dict) else None
+    if not isinstance(runs, list):
+        raise FetchError("체크 런 응답에 목록(check_runs)이 없다")
+    listing = f"{REPO_API}/issues/{number}/comments?since={since}&per_page=100"
+    comments: list[Json] = []
+    page = 1
+    while True:
+        batch = _gh("api", f"{listing}&page={page}")
+        if not isinstance(batch, list):
+            raise FetchError(f"코멘트 응답이 목록이 아니다: {batch!r}")
+        comments.extend(batch)
+        if len(batch) < 100:
+            return {"since": since, "comments": comments, "runs": runs}
+        page += 1
+
+
 def job_limit(job: str) -> str | None:
     """잡 하나의 로그를 읽어 계정 한도로 빨갰으면 그 문구를 낸다. gh 가 실패하면 FetchError."""
     return limit_message(_gh_text("run", "view", "--job", job, "--log").split("\n"))
@@ -562,7 +855,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--expect", action="append", help="나타나야 끝인 검사 이름. 주면 기본값을 갈음한다"
     )
-    parser.add_argument("--timeout", type=float, default=30.0, help="분. 기본 30")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_TIMEOUT_MINUTES,
+        help=f"분. 기본 {DEFAULT_TIMEOUT_MINUTES:.0f}",
+    )
     parser.add_argument("--interval", type=float, default=30.0, help="초. 기본 30")
     return parser
 
@@ -599,7 +897,9 @@ def main(argv: list[str] | None = None) -> int:
         request_grace=90.0,
         max_fetch_errors=3,
     )
-    code, lines = wait(number, head_arg, options, fetch_pr, time.sleep, time.monotonic, job_limit)
+    code, lines = wait(
+        number, head_arg, options, fetch_pr, time.sleep, time.monotonic, job_limit, fetch_talk
+    )
     print("\n".join(lines))
     return code
 

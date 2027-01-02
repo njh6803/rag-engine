@@ -12,6 +12,8 @@ from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
 
 import pytest
 from tests.support.backup_schedule_world import (
@@ -20,6 +22,7 @@ from tests.support.backup_schedule_world import (
     schedule_named,
 )
 from tests.support.docx_files import docx_bytes
+from tests.support.evaluation_run_world import Query, index_both, make_set, passage
 from tests.support.interleaving import FlakyUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
 from tests.support.schedule_sources import (
@@ -32,6 +35,8 @@ from tests.support.schedule_sources import (
 )
 
 from rag_engine.adapters.log_format import JsonLinesFormatter
+from rag_engine.app.evaluation_runs import Rerank
+from rag_engine.app.evaluation_schedules import EvaluationSchedules
 from rag_engine.app.index_document import IndexDocumentDeps
 from rag_engine.app.sync_requests import request_sync
 from rag_engine.domain.errors import ErrorCode, TransientFailure
@@ -77,7 +82,9 @@ def _serve(
         concurrency=1,
         poll_seconds=poll_seconds,
     )
-    schedules = ScheduleDeps(unit_of_work, SEOUL_CALCULATOR, lambda: CHECK_TIME)
+    schedules = ScheduleDeps(
+        unit_of_work, SEOUL_CALCULATOR, lambda: CHECK_TIME, reranker_installed=False
+    )
     task = asyncio.create_task(
         serve(deps, config, stop=stop, listener=_PollOnly(), schedules=schedules)
     )
@@ -313,3 +320,43 @@ async def test_종료_신호를_받으면_긴_폴링_간격을_기다리지_않�
 
     async with asyncio.timeout(5):
         await serving.task
+
+
+async def test_일정_확인이_때가_된_평가_일정의_회차를_넣고_까닭마다_한_줄씩_남긴다(
+    pipeline: Pipeline, caplog: pytest.LogCaptureFixture
+) -> None:
+    await index_both(pipeline)
+    schedules = EvaluationSchedules(pipeline.unit_of_work, SEOUL_CALCULATOR)
+    created: dict[str, UUID] = {}
+    for name, rerank in (("돈다", False), ("리랭커 없음", True)):
+        set_id = await make_set(pipeline, Query("출장 숙박비", (passage(),)), name=name)
+        schedule = await schedules.create(
+            set_id,
+            pipeline.knowledge_base.id,
+            schedule="0 4 * * *",
+            rerank=Rerank.ON if rerank else Rerank.OFF,
+            drop_threshold=Decimal("0.02"),
+            now=CHECK_TIME - timedelta(days=2),
+        )
+        created[name] = schedule.id
+
+    with caplog.at_level(logging.INFO, logger=LOGGER):
+        serving = _serve(pipeline.deps(), pipeline.unit_of_work)
+        try:
+
+            async def logged() -> bool:
+                return len(_events(caplog)) >= 2
+
+            await _until(logged)
+            await asyncio.sleep(10 * POLL_SECONDS)
+        finally:
+            await serving.finish()
+
+    events = {str(event["schedule_id"]): event for event in _events(caplog)}
+    assert len(_events(caplog)) == 2
+    assert events[str(created["돈다"])]["event"] == "schedule_evaluation_enqueued"
+    failed = events[str(created["리랭커 없음"])]
+    assert (failed["event"], failed["error_code"]) == (
+        "schedule_evaluation_failed",
+        "reranker_not_installed",
+    )

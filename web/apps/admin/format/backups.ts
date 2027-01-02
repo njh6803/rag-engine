@@ -99,11 +99,11 @@ export function backupFailureText(failure: FailureValues): string {
 
 /** 목록 위의 요약 한 줄. */
 export function backupSummary(list: {
-  readonly total_count: number;
+  readonly total: number;
   readonly total_bytes: number;
   readonly free_bytes: number;
 }): string {
-  return `모두 ${String(list.total_count)}개, ${backupSize(list.total_bytes)}. 백업 볼륨이 든 디스크에 남은 자리 ${backupSize(list.free_bytes)}. 최근 것부터 보입니다.`;
+  return `모두 ${String(list.total)}개, ${backupSize(list.total_bytes)}. 백업 볼륨이 든 디스크에 남은 자리 ${backupSize(list.free_bytes)}. 최근 것부터 보입니다.`;
 }
 
 /** 화면 위 알림의 한 줄. `danger` 는 빨간 알림, `warning` 은 노란 알림이다. */

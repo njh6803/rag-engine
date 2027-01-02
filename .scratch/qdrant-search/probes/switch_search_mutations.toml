@@ -1,0 +1,129 @@
+# qdrant-search 티켓 18의 시험이 주요 조건을 잡는지 보는 변이 표. 구현 뒤에 쓴 시험(계약, 관리 API의 글,
+# 검색 시간, 로그)과, 검색을 바꾸기 전에는 사본 인자가 없어 만들 때 실패하던 장면 시험을 본다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "사본을 쓸 수 없으면 빈 결과로 답한다"
+tests = ["tests/contract/test_tool_errors.py"]
+expect = "red"
+expect_output = ["도구 오류가 아니라 결과를 냈다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+    except CopyUnavailable as unavailable:
+        # 까닭마다의 글과 `cause`는 관리 API에만 실리고, MCP 도구의 오류에는 코드와 제목만 간다.
+        raise SearchUnavailable(_cause_of(unavailable.block), str(unavailable)) from None
+'''
+new = '''
+    except CopyUnavailable:
+        found = None
+'''
+
+[[mutation]]
+name = "까닭을 가리지 않고 준비하는 중이라고 답한다"
+tests = ["tests/server/test_admin_search.py"]
+expect = "red"
+expect_output = ["At index 1 diff: '검색을 준비하는"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+    if block is None:
+        return "검색을 준비하는 중이다. 검색 사본을 다 채우면 검색된다"
+'''
+new = '''
+    if True:
+        return "검색을 준비하는 중이다. 검색 사본을 다 채우면 검색된다"
+'''
+
+[[mutation]]
+name = "Qdrant에 물은 시간을 되풀이에서 더하지 않는다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["2번 물었는데 더한 시간이"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+        qdrant_ms += asked_ms
+'''
+new = '''
+        qdrant_ms = asked_ms
+'''
+
+[[mutation]]
+name = "검색 시간의 칸에 Qdrant 시간을 적지 않는다"
+tests = ["tests/adapters/test_search_timing_store.py"]
+expect = "red"
+expect_output = ["Qdrant 칸이 None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/search_timing_store.py"
+old = '''
+                    qdrant_ms=timing.qdrant_ms,
+'''
+new = '''
+                    qdrant_ms=None,
+'''
+
+[[mutation]]
+name = "후보 수를 넘는 줄까지 결과에 싣는다"
+tests = ["tests/app/test_search_scenes.py"]
+expect = "red"
+expect_output = ["인데 2개가 나왔다"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+    candidates = tuple(line.hit for line in diagnosis.hits if line.fused_rank <= deps.candidates)
+'''
+new = '''
+    candidates = tuple(line.hit for line in diagnosis.hits)
+'''
+
+[[mutation]]
+name = "로그에 질의를 남긴다"
+tests = ["tests/adapters/test_qdrant_search_copy.py::test_검색_한_번의_길에도_비밀_키와_질의와_벡터와_Qdrant의_글이_없다"]
+expect = "red"
+expect_output = ["search_query 비밀"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+    reading = _QueryReading(deps, request)
+'''
+new = '''
+    logger.debug("search_query %s", request.query)
+    reading = _QueryReading(deps, request)
+'''
+
+[[mutation]]
+name = "다시 묻다가 컬렉션이 없으면 앞서 물은 시간을 버린다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["3번 물었는데 더한 시간이"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/find_candidates.py"
+old = '''
+            raise CopyMissing(qdrant_ms + missing.qdrant_ms) from None
+'''
+new = '''
+            raise CopyMissing(missing.qdrant_ms) from None
+'''
+
+[[mutation]]
+name = "Qdrant에 물은 시간이 SQL 칸에 겹쳐 든다"
+tests = ["tests/app/test_search_timing_record.py"]
+expect = "red"
+expect_output = ["3단계의 합이 전체를"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/search.py"
+old = '''
+    sql_ms = max(0.0, elapsed_ms - reading.reading_ms - (diagnosis.qdrant_ms or 0.0))
+'''
+new = '''
+    sql_ms = max(0.0, elapsed_ms - reading.reading_ms)
+'''

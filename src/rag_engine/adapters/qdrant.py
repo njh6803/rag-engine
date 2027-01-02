@@ -9,7 +9,8 @@ UUID의 32자리를 이은 것이다. 점의 식별자는 조각 UUID이고 벡�
 
 **실패는 까닭과 HTTP 상태 번호만 싣는다.** Qdrant의 오류 글에는 요청에 실은 값이 되돌아올 수 있어
 읽어 가르기만 하고 옮기지 않는다. httpx와 pydantic의 예외도 잇지 않는다(원인 사슬에 주소와 본문이
-실린다). 요청마다 남는 httpx의 로그 줄은 버린다.
+실린다). 요청마다 남는 httpx의 로그 줄은 버린다. 답을 받지 못한 실패는 예외의 종류 이름만 로그
+한 줄에 남기고, 같은 종류가 이어지면 되풀이하지 않는다.
 
 **프록시와 다른 주소.** 환경 변수의 프록시를 따르지 않는다. 따르면 비밀 키와 질의의 벡터가 프록시로
 나간다. 인증서는 `SSL_CERT_FILE`, `SSL_CERT_DIR`을 읽는다. 다른 주소로 가라는 답(3xx)도 따르지
@@ -19,6 +20,8 @@ UUID의 32자리를 이은 것이다. 점의 식별자는 조각 UUID이고 벡�
 import asyncio
 import hashlib
 import json
+import logging
+import re
 import zlib
 from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from datetime import UTC, datetime
@@ -28,7 +31,10 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from rag_engine.adapters.log_format import log_event
 from rag_engine.adapters.request_log import without_request_log
+from rag_engine.adapters.service_reach import SocketServiceReach
+from rag_engine.domain.diag_checks import reportable_host
 from rag_engine.domain.entities import CandidateScan, JsonValue, SearchFilter
 from rag_engine.domain.errors import CopyFailureReason, SearchCopyError
 from rag_engine.domain.search_copy import (
@@ -37,7 +43,11 @@ from rag_engine.domain.search_copy import (
     CopyChunkValues,
     CopyHit,
     CopyQuery,
+    CopyStoreProbe,
 )
+from rag_engine.domain.service_reach import UnreachableReason
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 _DENSE: Final = "dense"
 _WORDS: Final = "words"
@@ -60,11 +70,23 @@ _WRITE_SECONDS: Final = 60.0
 _DELETE_COLLECTION_SECONDS: Final = 5.0
 _PROBE_SECONDS: Final = 1.0
 
+# Qdrant 1.20.0은 쉬는 HTTP 연결을 설정값 5초(`http_keep_alive_timeout_sec`의 기본값이고 설치
+# 구성은 바꾸지 않는다) 뒤에 닫는다. 잰 값은 4.50~5.00초다
+# (`.scratch/qdrant-search/probes/idle-connection-reuse/server_idle_close_out.txt`). httpx의 기본
+# 간직 시간도 5초라, 앞 요청 뒤 5초 안팎에 온 요청이 닫히는 중인 연결을 타고 나가 실패했다. 서버나
+# 중계가 쉬는 연결을 닫는 시간보다 충분히 짧게 간직해야 그 연결을 다시 쓰지 않는다.
+_KEEPALIVE_SECONDS: Final = 2.0
+# `httpx.Limits`를 직접 만들면 적지 않은 상한이 무제한이 된다. httpx 클라이언트의 기본값을 적는다.
+_MAX_CONNECTIONS: Final = 100
+_MAX_IDLE_CONNECTIONS: Final = 20
+
 # 반영을 마친 뒤에 답하라고 Qdrant에 알린다.
 _WAIT: Final = {"wait": "true"}
 _SCROLL_PAGE_SIZE: Final = 1000
 _NO_SPACE_TEXT: Final = b"No space left on device"
 _ALREADY_EXISTS: Final = 409
+# 진단 묶음에 싣는 Qdrant의 버전 글. 버전이 아닌 글은 싣지 않는다(원칙 V).
+_VERSION_PATTERN: Final = re.compile(r"\d{1,4}(\.\d{1,4}){1,3}(-[0-9A-Za-z.]{1,20})?")
 
 
 class _Update(BaseModel):
@@ -73,6 +95,10 @@ class _Update(BaseModel):
 
 class _UpdateAnswer(BaseModel):
     result: _Update
+
+
+class _RootAnswer(BaseModel):
+    version: str
 
 
 class _CollectionName(BaseModel):
@@ -120,6 +146,12 @@ class _ScrollAnswer(BaseModel):
     result: _Page
 
 
+def collection_prefix(database_name: str) -> str:
+    """데이터베이스 하나의 컬렉션 이름 앞머리."""
+    digest = hashlib.sha256(database_name.encode()).hexdigest()
+    return f"rag_{digest[:8]}_"
+
+
 class QdrantSearchCopy:
     """`database_name`은 컬렉션 이름의 앞머리를 정한다. 이름이 다른 데이터베이스는 서로의 컬렉션을
     보지도 지우지도 않는다."""
@@ -132,18 +164,35 @@ class QdrantSearchCopy:
         *,
         scroll_page_size: int = _SCROLL_PAGE_SIZE,
     ) -> None:
+        self._url = url
         self._client = httpx.AsyncClient(
             base_url=url,
-            headers={"api-key": api_key},
+            # 답을 압축하지 말라고 적는다. 적지 않으면 httpx가 gzip을 받겠다고 적어 보낸다. 그러면
+            # Qdrant는 1,024바이트 이상인 본문을 압축해 답의 머리와 따로 보내고, 압축한 본문이 패킷
+            # 하나보다 작으면 머리를 받았다는 확인이 온 뒤에야 나간다. 쉬지 않고 이어서 물으면 그
+            # 확인이 40밀리초 넘게 늦는다. 사본을 통째로 읽는 큰 답도 압축하지 않는 편이 빨랐다.
+            # 까닭을 본 방법은 `.scratch/qdrant-search/probes/README.md`의 "손으로 본 것"에, 잰 값은
+            # 그 옆의 `compressed-answers/compressed_answers_out.txt`에 있다.
+            headers={"api-key": api_key, "accept-encoding": "identity"},
             trust_env=False,
             # `trust_env=False`는 `SSL_CERT_FILE`과 `SSL_CERT_DIR`도 끈다. 컨텍스트를 따로 지어
             # 읽는다.
             verify=httpx.create_ssl_context(),
             follow_redirects=False,
+            limits=httpx.Limits(
+                max_connections=_MAX_CONNECTIONS,
+                max_keepalive_connections=_MAX_IDLE_CONNECTIONS,
+                keepalive_expiry=_KEEPALIVE_SECONDS,
+            ),
         )
-        digest = hashlib.sha256(database_name.encode()).hexdigest()
-        self._prefix = f"rag_{digest[:8]}_"
+        self._logged_failure: str | None = None
+        self._prefix = collection_prefix(database_name)
         self._scroll_page_size = scroll_page_size
+
+    @property
+    def collection_prefix(self) -> str:
+        """이 설치의 컬렉션 이름 앞머리."""
+        return self._prefix
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -245,6 +294,56 @@ class QdrantSearchCopy:
         # 컬렉션의 목록을 묻는다. 키가 틀리면 401이 온다.
         await self._own_collections(_PROBE_SECONDS)
 
+    async def probe(self, *, limit_seconds: float) -> CopyStoreProbe:
+        """임베딩 서버의 점검과 같은 세 단계(이름 풀기, 연결, 응답)로 닿는지 본 뒤, 버전(`/`)과
+        컬렉션의 목록(키)을 함께 묻는다. 셋의 결과를 `limit_seconds` 안에 낸다.
+
+        닿는 것을 `/healthz`로 먼저 보는 까닭은 그 길(`reach_http`)이 이름 풀기를 데몬 스레드에서
+        해, 이름 풀기가 아예 멈춘 설치에서도 명령이 끝나기 때문이다. 뒤의 두 요청은 `httpx`가
+        이름을 다시 푼다. 첫 조회에만 답하고 멈추는 DNS에서는 결과를 낸 뒤 프로세스가 끝나는 데
+        더 걸릴 수 있다."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + limit_seconds
+        try:
+            with without_request_log():
+                reached = await SocketServiceReach().reach_http(
+                    str(self._client.base_url.join("healthz")), limit=limit_seconds
+                )
+        except ValueError:  # 국제화 도메인으로 읽지 못하는 호스트(`idna`의 오류)
+            return CopyStoreProbe(
+                "", 0, CopyFailureReason.UNREACHABLE, UnreachableReason.OTHER, None
+            )
+        host = reportable_host(reached.host, url=self._url)
+        port = reached.port if host else 0
+        # 200이 아닌 답은 닿은 것이다. 키를 묻는 답이 까닭을 가른다.
+        if reached.reason not in (None, UnreachableReason.BAD_STATUS):
+            return CopyStoreProbe(host, port, CopyFailureReason.UNREACHABLE, reached.reason, None)
+        remaining = max(deadline - loop.time(), 0.0)
+        version, (failure, timed_out) = await asyncio.gather(
+            self._version(remaining), self._access_failure(remaining)
+        )
+        if failure is not CopyFailureReason.UNREACHABLE:
+            return CopyStoreProbe(host, port, failure, None, version)
+        reason = UnreachableReason.TIMEOUT if timed_out else UnreachableReason.OTHER
+        return CopyStoreProbe(host, port, failure, reason, None)
+
+    async def _version(self, limit_seconds: float) -> str | None:
+        try:
+            response = await self._send("GET", "/", limit_seconds=limit_seconds)
+            _ensure_success(response)
+            version = _read(response, _RootAnswer).version
+        except SearchCopyError:
+            return None
+        return version if _VERSION_PATTERN.fullmatch(version) else None
+
+    async def _access_failure(self, limit_seconds: float) -> tuple[CopyFailureReason | None, bool]:
+        """컬렉션의 목록을 물어 실패의 까닭과, 시간 안에 답이 없었는지를 낸다."""
+        try:
+            await self._own_collections(limit_seconds)
+        except SearchCopyError as error:
+            return error.reason, error.timed_out
+        return None, False
+
     def _path(self, copy_id: UUID, suffix: str = "") -> str:
         return f"/collections/{self._prefix}{copy_id.hex}{suffix}"
 
@@ -282,6 +381,8 @@ class QdrantSearchCopy:
         content = None if body is None else _encode(body)
         response: httpx.Response | None = None
         reason = CopyFailureReason.UNREACHABLE
+        timed_out = False
+        error_type = ""
         with without_request_log():
             try:
                 # httpx의 시간 제한은 읽기 한 번처럼 단계마다 걸린다. 답이 조금씩 오면 끝나지
@@ -297,14 +398,31 @@ class QdrantSearchCopy:
                             limit_seconds, connect=min(_CONNECT_SECONDS, limit_seconds)
                         ),
                     )
-            except (TimeoutError, httpx.TransportError):
-                pass
-            except httpx.HTTPError:
+            except (TimeoutError, httpx.TimeoutException) as error:
+                timed_out = True
+                error_type = type(error).__name__
+            except httpx.TransportError as error:
+                error_type = type(error).__name__
+            except httpx.HTTPError as error:
                 reason = CopyFailureReason.REJECTED
+                error_type = type(error).__name__
         # `except` 밖에서 올려 httpx의 예외가 원인 사슬에 남지 않게 한다.
         if response is None:
-            raise SearchCopyError(reason)
+            self._log_failure(error_type)
+            raise SearchCopyError(reason, timed_out=timed_out)
+        self._logged_failure = None
         return response
+
+    def _log_failure(self, error_type: str) -> None:
+        """답을 받지 못한 실패를 예외의 종류 이름으로만 남긴다. 글에는 주소와 값이 실릴 수 있어
+        싣지 않는다(원칙 V). 같은 종류가 이어지면 한 번만 남기고 답을 받으면 다시 남긴다.
+        작업자가 Qdrant에 닿을 때까지 5초마다 다시 물어, 멈춘 동안 같은 줄이 쌓이기 때문이다."""
+        if error_type == self._logged_failure:
+            return
+        self._logged_failure = error_type
+        log_event(
+            _LOGGER, "search_copy_request_failed", level=logging.WARNING, error_type=error_type
+        )
 
 
 def _ensure_success(response: httpx.Response) -> None:
@@ -404,11 +522,18 @@ def _conditions(search_filter: SearchFilter) -> list[JsonValue]:
 
 def _searches(query: CopyQuery) -> list[JsonValue]:
     """벡터 검색 하나와, 낱말이 있으면 낱말 검색 하나. 질의의 낱말은 저마다 값 1이고 되풀이는 한
-    번으로 친다."""
+    번으로 친다. 거르는 조건이 있는 색인 벡터 검색에는 ACORN(조건에 맞는 조각이 드물 때 이웃의
+    이웃까지 따라가며 찾는 방법)을 켠다. `max_selectivity`는 조건에 맞는 조각이 이 비율보다 많으면
+    쓰지 않는다는 값이라 1.0은 한도를 없앤 것이다. 정확 탐색은 조각을 모두 세므로 켜지 않는다."""
+    conditions = _conditions(query.filter)
+    exact = query.scan is CandidateScan.EXACT
+    params: dict[str, JsonValue] = {"exact": exact}
+    if conditions and not exact:
+        params["acorn"] = {"enable": True, "max_selectivity": 1.0}
     dense: dict[str, JsonValue] = {
         "query": list(query.vector),
         "using": _DENSE,
-        "params": {"exact": query.scan is CandidateScan.EXACT},
+        "params": params,
         "limit": query.candidates,
     }
     searches: list[dict[str, JsonValue]] = [dense]
@@ -421,7 +546,7 @@ def _searches(query: CopyQuery) -> list[JsonValue]:
                 "limit": query.candidates,
             }
         )
-    if conditions := _conditions(query.filter):
+    if conditions:
         for search in searches:
             search["filter"] = {"must": conditions}
     return [*searches]

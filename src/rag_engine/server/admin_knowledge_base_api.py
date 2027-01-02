@@ -36,6 +36,7 @@ from rag_engine.domain.entities import ChunkingConfig
 from rag_engine.domain.ports import (
     ComputeIndexElements,
     IndexMaintenance,
+    SearchCopy,
     TokenStore,
     UnitOfWork,
 )
@@ -226,6 +227,7 @@ class UpdateKnowledgeBaseRequest(BaseModel):
 def build_admin_knowledge_base_router(
     unit_of_work: UnitOfWork,
     maintenance: IndexMaintenance,
+    search_copy: SearchCopy,
     compute_elements: ComputeIndexElements,
     reranker: RerankerServer,
     token_store: TokenStore,
@@ -373,6 +375,7 @@ def build_admin_knowledge_base_router(
         started = await start_reindex(
             unit_of_work,
             maintenance,
+            search_copy,
             compute_elements,
             knowledge_base_id,
             request_id=request_id_of(request.scope),

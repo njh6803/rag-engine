@@ -16,10 +16,10 @@ import sys
 import threading
 import time
 import zipfile
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import LiteralString
+from typing import Final, LiteralString
 from uuid import UUID
 
 import httpx
@@ -43,18 +43,42 @@ SERVER_SECONDS = 30
 ORIGINAL = b"uploaded original"
 CHANGED = b"changed after the backup"
 EXTRA_BLOB_KEY = f"blobs/{DOC}/bbbbbbbb-0000-0000-0000-000000000002"
-# 백업과 되돌린 뒤가 같아야 하는 표. 복원이 손대는 표(원천, 작업, 백업 예약)는 뺀다.
-SAME_TABLES = (
-    "documents",
-    "chunks",
-    "operator_accounts",
-    "login_sessions",
-    "refresh_tokens",
-    "password_links",
-    "signing_keys",
-    "login_events",
-    "search_timings",
-)
+# 백업한 때와 되돌린 뒤를 견주는 것은 데이터베이스에 있는 모든 표다(release-0-1 명세 "업그레이드
+# 견본과 백업 시험", 스토리 28). 표를 손으로 적지 않으므로 뒤에 더한 표가 백업에서 빠지면 여기서
+# 걸린다. 빼는 것은 아래 둘뿐이고, 이름은 `스키마.표`다. 데이터베이스에 없는 이름이 남으면 시험이
+# 실패한다.
+#
+# 복원이 일부러 바꾸는 칸(`adapters/postgres/restore_touch.py`). 표는 견주고 그 칸만 뺀다.
+CHANGED_BY_RESTORE: Final = {
+    # 일정이 있는 가져오는 원천을 일시 중지하고 다음 실행 시각을 비운다.
+    "public.sources": ("paused", "next_run_at"),
+    # 백업 예약을 모두 끈다.
+    "public.backup_schedules": ("enabled", "next_run_at", "updated_at"),
+    # 대기·실행 중인 동기화, 평가, 판정 작업을 닫는다. 백업 작업도 닫는데, 이 백업을 만든 작업은
+    # 덤프를 뜨는 동안 도는 중이라 늘 걸린다.
+    "public.jobs": ("status", "last_error_code", "finished_at", "leased_until"),
+    # 대기·실행 중인 동기화 기록을 닫는다.
+    "public.sync_records": ("status", "failure_code", "finished_at", "cancel_requested_at"),
+    # 대기·실행 중인 평가와 판정을 닫는다.
+    "public.eval_runs": (
+        "status",
+        "failure_code",
+        "finished_at",
+        "measured_count",
+        "judgment_status",
+        "judgment_failure_code",
+        "judgment_failure_category",
+        "judgment_finished_at",
+    ),
+    # 평가 일정을 모두 끈다.
+    "public.eval_schedules": ("enabled", "next_run_at", "updated_at"),
+}
+# 백업이 내용을 일부러 담지 않는 표. 검색 사본의 상태라 비운 채 되돌려야 작업자가 사본을 새로
+# 채운다. 제품의 목록(`adapters/pg_tools.py`의 `_UNDUMPED_DATA`)을 가져다 쓰지 않는다. 가져다 쓰면
+# 거기에 잘못 더한 표가 여기서도 저절로 빠진다.
+NOT_DUMPED: Final = ("public.search_copies", "public.search_copy_marks")
+# 시험의 준비가 행을 채우지 못한 표와 그 까닭. 행이 없는 표가 이 목록과 다르면 시험이 실패한다.
+LEFT_EMPTY: Final[dict[str, str]] = {}
 
 
 @pytest.fixture
@@ -113,18 +137,82 @@ def _scalar(url: str, query: LiteralString, *parameters: object) -> object:
     return row[0]
 
 
-def _digests(url: str) -> dict[str, tuple[int, str]]:
-    """표마다 (행 수, 정렬한 행 글의 해시)를 낸다. 표 이름은 이 파일의 고정 목록에서만 온다."""
+def _digests(
+    url: str,
+    *,
+    skipped: Collection[str] = (),
+    dropped: Mapping[str, Sequence[str]] | None = None,
+) -> dict[str, tuple[int, str]]:
+    """표마다 (행 수, 정렬한 행 글의 해시)를 낸다. 표는 데이터베이스에서 읽는다. 인자가 없으면 모든
+    표의 모든 칸이다. `skipped`의 표와 `dropped`의 칸은 뺀다."""
     digests: dict[str, tuple[int, str]] = {}
     with psycopg.connect(url, autocommit=True) as connection:
-        for table in SAME_TABLES:
-            query = sql.SQL("SELECT t::text FROM {} t ORDER BY t::text").format(
-                sql.Identifier(table)
+        tables = connection.execute(
+            "SELECT schemaname, tablename FROM pg_tables"
+            " WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+        ).fetchall()
+        for schema, table in sorted(tables):
+            name = f"{schema}.{table}"
+            if name in skipped:
+                continue
+            columns = connection.execute(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position",
+                [schema, table],
+            ).fetchall()
+            excluded = () if dropped is None else dropped.get(name, ())
+            kept = [sql.Identifier(column) for (column,) in columns if column not in excluded]
+            # 행 글(`ROW(...)::text`)은 SQL NULL과 jsonb의 `null`을 다르게 적는다.
+            query = sql.SQL("SELECT ROW({})::text AS line FROM {} ORDER BY line").format(
+                sql.SQL(", ").join(kept), sql.Identifier(schema, table)
             )
             rows = connection.execute(query).fetchall()
             joined = "\n".join(row[0] for row in rows)
-            digests[table] = (len(rows), hashlib.sha256(joined.encode()).hexdigest())
+            digests[name] = (len(rows), hashlib.sha256(joined.encode()).hexdigest())
     return digests
+
+
+def _require_known_exclusions(url: str) -> None:
+    """빼는 표와 칸이 데이터베이스에 있는지 본다. 이름이 바뀐 것이 옛 이름으로 남아 조용히 지나는
+    일을 막는다."""
+    with psycopg.connect(url, autocommit=True) as connection:
+        rows = connection.execute(
+            "SELECT table_schema || '.' || table_name, column_name FROM information_schema.columns"
+        ).fetchall()
+    columns = {(table, column) for table, column in rows}
+    tables = {table for table, _ in columns}
+    assert set(NOT_DUMPED) - tables == set()
+    changed = {(table, column) for table, names in CHANGED_BY_RESTORE.items() for column in names}
+    assert changed - columns == set()
+
+
+def _comparable_digests(url: str) -> dict[str, tuple[int, str]]:
+    """백업이 그대로 되돌려야 하는 것의 지금 요약. 모든 표에서 내용을 담지 않는 표와 복원이 바꾸는
+    칸만 뺀다."""
+    _require_known_exclusions(url)
+    return _digests(url, skipped=NOT_DUMPED, dropped=CHANGED_BY_RESTORE)
+
+
+def _digests_at_backup(url: str) -> dict[str, tuple[int, str]]:
+    """되돌린 뒤와 견줄 백업한 때의 요약. 빈 표끼리 같은 것은 견준 것이 아니므로 표마다 행이 있어야
+    한다."""
+    digests = _comparable_digests(url)
+    assert {table for table, (count, _) in digests.items() if count == 0} == set(LEFT_EMPTY)
+    return digests
+
+
+def _without_jobs(digests: Mapping[str, tuple[int, str]]) -> dict[str, tuple[int, str]]:
+    """작업 표를 뺀 요약. 백업 만들기가 데이터베이스에 남기는 것은 자기 작업 행이다."""
+    return {table: digest for table, digest in digests.items() if table != "public.jobs"}
+
+
+def _other_jobs(url: str) -> list[str]:
+    """백업 작업이 아닌 작업 행의 글. 백업 만들기는 이 행들을 건드리지 않는다."""
+    with psycopg.connect(url, autocommit=True) as connection:
+        rows = connection.execute(
+            "SELECT ROW(jobs.*)::text AS line FROM jobs WHERE kind <> 'backup' ORDER BY line"
+        ).fetchall()
+    return [row[0] for row in rows]
 
 
 def _blob_files(data_dir: Path) -> dict[str, bytes]:
@@ -155,8 +243,8 @@ def _log_events(err: str) -> list[dict[str, object]]:
 
 
 def _seed_product_rows(url: str) -> UUID:
-    """문서 하나와 조각 하나, 그리고 admin이 더한 표 일곱(운영자 계정, 로그인 한 건, 갱신용 번호,
-    비밀번호 링크, 서명 키(기본 레코드에 든 것), 로그인 기록, 검색에 걸린 시간)의 행을 심는다."""
+    """기본 레코드 위에 문서 하나를 두고, 나머지 모든 표에도 행이 있게 심는다. 뒤에 표를 더하면
+    여기에 그 표의 행을 더한다(`_digests_at_backup`). 문서의 UUID를 낸다."""
     document = new_id()
     with psycopg.connect(url, autocommit=True) as connection:
         group = connection.execute("SELECT id FROM groups LIMIT 1").fetchone()
@@ -210,14 +298,111 @@ def _seed_product_rows(url: str) -> UUID:
             "INSERT INTO search_timings (searched_at, total_ms, embedding_ms, sql_ms)"
             " VALUES (now(), 12.5, 3.5, 4.5)"
         )
+        connection.execute(
+            "INSERT INTO search_copies (index_version_id, copy_id, format_version, fill_started_at)"
+            " VALUES (%s, %s, 1, now())",
+            [version[0], new_id()],
+        )
+        connection.execute(
+            "INSERT INTO search_copy_marks (document_id, index_version_id, left_by_filling,"
+            " left_by_chunk_change, first_marked_at) VALUES (%s, %s, false, true, now())",
+            [document, version[0]],
+        )
+    _seed_touch_targets(url)
+    _seed_evaluation_schedule(url)
+    _seed_remaining_rows(url, document)
     return document
 
 
-def _wreck_product_rows(url: str) -> None:
-    """백업한 뒤에 일어난 변화를 흉내 낸다. 문서와 조각과 계정 쪽 행을 지우고 새 행을 더한다."""
+def _seed_remaining_rows(url: str, document: UUID) -> None:
+    """나머지 표의 행을 심는다. 동기화 기록과 평가 실행은 대기 중으로 두어 복원이 바꾸는 칸이 실제로
+    바뀌게 한다."""
     with psycopg.connect(url, autocommit=True) as connection:
-        connection.execute("DELETE FROM chunks")
-        connection.execute("DELETE FROM documents")
+        version = connection.execute("SELECT id FROM index_versions LIMIT 1").fetchone()
+        source = connection.execute("SELECT id FROM sources WHERE name = 'docs'").fetchone()
+        job = connection.execute("SELECT id FROM jobs WHERE kind = 'sync_source'").fetchone()
+        eval_set = connection.execute("SELECT id FROM eval_sets").fetchone()
+        assert version is not None and source is not None
+        assert job is not None and eval_set is not None
+        connection.execute(
+            "INSERT INTO document_contents (document_id, parser_name, parser_interface_version,"
+            " parser_library_version, blocks, parsed_content_hash, text_hash, parsed_at)"
+            " VALUES (%s, 'text', '1', '1', '[]'::jsonb, 'h', 'h', now())",
+            [document],
+        )
+        connection.execute(
+            "INSERT INTO document_index_states (document_id, index_version_id, status,"
+            " chunk_count, updated_at) VALUES (%s, %s, 'indexed', 1, now())",
+            [document, version[0]],
+        )
+        connection.execute(
+            "INSERT INTO reindex_misses (document_id, index_version_id, content_hash, by_model)"
+            " VALUES (%s, %s, 'h', false)",
+            [document, version[0]],
+        )
+        connection.execute(
+            "INSERT INTO archived_chunks (id, document_id, index_version_id, ordinal, text,"
+            " token_count, location, embedding, keywords, source_content_hash, group_id,"
+            " updated_at, archived_at)"
+            " SELECT %s, document_id, index_version_id, ordinal, text, token_count, location,"
+            " embedding, keywords, source_content_hash, group_id, updated_at, now() FROM chunks",
+            [new_id()],
+        )
+        connection.execute(
+            "INSERT INTO sync_records (id, source_id, job_id, trigger, created_at, status)"
+            " VALUES (%s, %s, %s, 'manual', now(), 'queued')",
+            [new_id(), source[0], job[0]],
+        )
+        connection.execute(
+            "INSERT INTO tokens (id, name, token_hash, role, created_at)"
+            " VALUES (%s, 'reader', 'hash-reader', 'reader', now())",
+            [new_id()],
+        )
+        query, run, run_query = new_id(), new_id(), new_id()
+        connection.execute(
+            "INSERT INTO eval_queries (id, eval_set_id, position, query, style, style_auto,"
+            " fingerprint) VALUES (%s, %s, 0, '연차 며칠', 'sentence', true, 'f')",
+            [query, eval_set[0]],
+        )
+        connection.execute(
+            "INSERT INTO eval_evidence (id, query_id, position, source_name, document_key, kind)"
+            " VALUES (%s, %s, 0, 'docs', 'k', 'document')",
+            [new_id(), query],
+        )
+        connection.execute(
+            "INSERT INTO eval_runs (id, eval_set_id, knowledge_base_id, status, judgment_status,"
+            " rerank, started_by_kind, started_by_name, requested_at)"
+            " SELECT %s, %s, id, 'queued', 'queued', false, 'account', 'kim', now()"
+            " FROM knowledge_bases WHERE is_default",
+            [run, eval_set[0]],
+        )
+        connection.execute(
+            "INSERT INTO eval_run_queries (id, run_id, query_id, position, query, style, evidence,"
+            " fingerprint) VALUES (%s, %s, %s, 0, '연차 며칠', 'sentence', '[]'::jsonb, 'f')",
+            [run_query, run, query],
+        )
+        connection.execute(
+            "INSERT INTO eval_run_hits (id, run_query_id, document_id, source_name, document_key,"
+            " document_name) VALUES (%s, %s, %s, 'docs', 'k', '휴가 규정')",
+            [new_id(), run_query, document],
+        )
+        connection.execute(
+            "INSERT INTO eval_rerank_scores (id, model, query_sha256, text_sha256, score,"
+            " last_used_at) VALUES (%s, 'reranker', 'q', 't', 0.5, now())",
+            [new_id()],
+        )
+        connection.execute(
+            "INSERT INTO eval_judgments (id, query_sha256, text_sha256, model, prompt_version,"
+            " relevant, last_used_at) VALUES (%s, 'q', 't', 'judge', 1, true, now())",
+            [new_id()],
+        )
+
+
+def _wreck_product_rows(url: str) -> None:
+    """백업한 뒤에 일어난 변화를 흉내 낸다. 문서와 거기 딸린 행, 계정 쪽 행을 지우고 새 행을
+    더한다."""
+    with psycopg.connect(url, autocommit=True) as connection:
+        connection.execute("TRUNCATE documents CASCADE")
         connection.execute("DELETE FROM refresh_tokens")
         connection.execute("DELETE FROM login_sessions")
         connection.execute("DELETE FROM password_links")
@@ -248,7 +433,7 @@ def _wait_until_alone(url: str) -> None:
     pytest.fail("다른 접속이 남아 있다")
 
 
-def test_진짜_백업으로_되돌리면_문서와_조각과_원본과_admin_표가_백업한_때와_같다(
+def test_진짜_백업으로_되돌리면_모든_표와_원본이_백업한_때와_같다(
     seeded_command_environment: str,
     backup_dir: Path,
     data_dir: Path,
@@ -258,22 +443,38 @@ def test_진짜_백업으로_되돌리면_문서와_조각과_원본과_admin_�
     url = seeded_command_environment
     _seed_product_rows(url)
     _put_blob(data_dir, BLOB_KEY, ORIGINAL)
-    before_rows = _digests(url)
     before_blobs = _blob_files(data_dir)
+    _require_known_exclusions(url)
+    seeded = _digests(url)
+    assert all(seeded[table][0] > 0 for table in NOT_DUMPED)
+    other_jobs = _other_jobs(url)
+    assert other_jobs
     name = _create(capfd)
+    # 만들기가 끝난 뒤에 읽는다. 덤프에는 이 백업을 만든 작업의 행이 들어 있다.
+    before_rows = _digests_at_backup(url)
+    # 만들기가 자료를 지우거나 바꾸면 덤프와 위 요약이 함께 틀리므로 만들기 앞과도 견준다. 만들기는
+    # 복원이 아니므로 작업 표 말고는 모든 칸을 견주고, 백업 작업이 아닌 작업 행은 그대로여야 한다.
+    assert _without_jobs(_digests(url)) == _without_jobs(seeded)
+    assert _other_jobs(url) == other_jobs
     _wreck_product_rows(url)
     _put_blob(data_dir, BLOB_KEY, CHANGED)
     _put_blob(data_dir, EXTRA_BLOB_KEY, b"added after the backup")
-    assert _digests(url) != before_rows
+    assert _comparable_digests(url) != before_rows
     _wait_until_alone(url)
 
     code, out, err = _restore(capfd, name)
 
     assert code == 0, err
-    assert _digests(url) == before_rows
+    assert _comparable_digests(url) == before_rows
+    restored = _digests(url)
+    assert {table: restored[table][0] for table in NOT_DUMPED} == dict.fromkeys(NOT_DUMPED, 0)
     assert _blob_files(data_dir) == before_blobs == {BLOB_KEY: ORIGINAL}
     assert out.startswith("확인할 것:")
     assert len(out.splitlines()) >= 5
+    assert out.splitlines()[-1] == (
+        "6. 검색 사본을 다시 채우는 동안에는 검색이 되지 않습니다. 작업자가 뜨면 저절로 채우고,"
+        " 진행은 대시보드에서 봅니다."
+    )
     assert "복원했습니다" in err
     assert list(path.name for path in backup_dir.iterdir()) == [name]
 
@@ -375,6 +576,24 @@ def _seed_touch_targets(url: str) -> None:
         )
 
 
+def _seed_evaluation_schedule(url: str) -> None:
+    """기본 지식베이스에 켜진 평가 일정 하나를 둔다."""
+    with psycopg.connect(url, autocommit=True) as connection:
+        set_id = new_id()
+        connection.execute(
+            "INSERT INTO eval_sets (id, name, modified_at, created_at)"
+            " VALUES (%s, '규정 질의', now(), now())",
+            [set_id],
+        )
+        connection.execute(
+            "INSERT INTO eval_schedules (id, eval_set_id, knowledge_base_id, rerank, schedule,"
+            " enabled, next_run_at, last_enabled_at, created_at, updated_at)"
+            " SELECT %s, %s, id, false, '0 3 * * 1', true, '2030-01-01', now(), now(), now()"
+            " FROM knowledge_bases WHERE is_default",
+            [new_id(), set_id],
+        )
+
+
 def test_복원은_일정_있는_원천과_백업_예약을_멈추고_그_이름을_확인할_것에_찍는다(
     seeded_command_environment: str,
     backup_dir: Path,
@@ -384,12 +603,14 @@ def test_복원은_일정_있는_원천과_백업_예약을_멈추고_그_이름
 ) -> None:
     url = seeded_command_environment
     _seed_touch_targets(url)
+    _seed_evaluation_schedule(url)
     name = _create(capfd)
     _wait_until_alone(url)
 
     code, out, err = _restore(capfd, name)
 
     assert code == 0, err
+    assert "복원이 꺼 둔 평가 일정(평가 세트 / 지식베이스): 규정 질의 / default." in out
     assert "복원이 일시 중지한 원천: docs." in out
     assert "전부터 일시 중지였던 원천: was-paused." in out
     assert "복원이 꺼 둔 백업 예약: nightly." in out
@@ -434,15 +655,15 @@ def test_표가_없는_빈_데이터베이스에도_되돌려_백업한_때와_�
     capfd: pytest.CaptureFixture[str],
 ) -> None:
     _seed_product_rows(seeded_command_environment)
-    before = _digests(seeded_command_environment)
     name = _create(capfd)
+    before = _digests_at_backup(seeded_command_environment)
     monkeypatch.setenv("RAG_DATABASE_URL", empty_database_url)
 
     code, _, err = _restore(capfd, name)
 
     assert code == 0, err
     assert "비어 있음" in err
-    assert _digests(empty_database_url) == before
+    assert _comparable_digests(empty_database_url) == before
 
 
 def test_모양_번호가_다른_데이터베이스에도_되돌리고_번호는_백업의_것이_된다(
@@ -455,9 +676,9 @@ def test_모양_번호가_다른_데이터베이스에도_되돌리고_번호는
     capfd: pytest.CaptureFixture[str],
 ) -> None:
     _seed_product_rows(seeded_command_environment)
-    before = _digests(seeded_command_environment)
     revision = _scalar(seeded_command_environment, "SELECT version_num FROM alembic_version")
     name = _create(capfd)
+    before = _digests_at_backup(seeded_command_environment)
     other = make_seeded_database()
     with psycopg.connect(other, autocommit=True) as connection:
         connection.execute("UPDATE alembic_version SET version_num = '0006'")
@@ -467,7 +688,7 @@ def test_모양_번호가_다른_데이터베이스에도_되돌리고_번호는
 
     assert code == 0, err
     assert "이 서버와 다른 모양(0006)" in err
-    assert _digests(other) == before
+    assert _comparable_digests(other) == before
     assert _scalar(other, "SELECT version_num FROM alembic_version") == revision
 
 
@@ -660,8 +881,8 @@ def test_원본_단계가_실패하면_데이터베이스는_복원되고_같은
     url = seeded_command_environment
     _seed_product_rows(url)
     _put_blob(data_dir, BLOB_KEY, ORIGINAL)
-    before = _digests(url)
     name = _create(capfd)
+    before = _digests_at_backup(url)
     _wreck_product_rows(url)
     _put_blob(data_dir, EXTRA_BLOB_KEY, b"added after the backup")
     _wait_until_alone(url)
@@ -674,7 +895,7 @@ def test_원본_단계가_실패하면_데이터베이스는_복원되고_같은
     assert "복원을 끝내지 못했습니다" in failed[2]
     assert "같은 명령을 다시 돌리면" in failed[2]
     assert "확인할 것:" not in failed[1]
-    assert _digests(url) == before
+    assert _comparable_digests(url) == before
     assert _blob_files(data_dir) == {}
 
     backup.write_bytes(intact)
@@ -682,7 +903,7 @@ def test_원본_단계가_실패하면_데이터베이스는_복원되고_같은
 
     assert again[0] == 0, again[2]
     assert _blob_files(data_dir) == {BLOB_KEY: ORIGINAL}
-    assert _digests(url) == before
+    assert _comparable_digests(url) == before
 
 
 # 덤프를 푸는 `pg_restore`만 정한 바이트에서 죽게 하는 앞머리. 읽기 확인 6의

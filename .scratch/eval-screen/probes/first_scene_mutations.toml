@@ -1,0 +1,42 @@
+# eval-screen 17(브라우저로 처음부터 끝까지 밟는다)의 변이. 장면은 구현 뒤에 쓴 시험이라 빨강을 본 적이 없어, 장면이 지키는
+# 동작 셋(화면의 숫자, 놓친 질의의 조각 글, 진행의 글)을 하나씩 겨눈다. 변이마다 관리자 페이지를 다시 짓고 장면 하나를 돈다
+# (한 번에 1분 반쯤). 테스트 PostgreSQL 과 Qdrant(`compose.test.yml`)가 떠 있어야 한다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/first_scene_mutations.toml
+
+[runner.scene]
+command = ["pnpm", "exec", "playwright", "test", "evaluation.e2e.ts", "--trace", "off"]
+cwd = "web/apps/admin"
+judge = "playwright"
+
+[[mutation]]
+name = "정답 문서 비율의 분모를 두 배로 한다"
+runner = "scene"
+expect = "red"
+expect_output = ['"0.025"']
+
+[[mutation.edit]]
+file = "src/rag_engine/app/eval_metrics.py"
+old = '''        / (TOP_K * count),'''
+new = '''        / (2 * TOP_K * count),'''
+
+[[mutation]]
+name = "놓친 질의의 화면이 조각의 글을 그리지 않는다"
+runner = "scene"
+expect = "red"
+expect_output = ["글을 그리지 않는 변이"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryParts.tsx"
+old = '''wrap-anywhere`}>{hit.text}</p>'''
+new = '''wrap-anywhere`}>{"글을 그리지 않는 변이"}</p>'''
+
+[[mutation]]
+name = "도는 평가의 화면에 진행의 글이 없다"
+runner = "scene"
+expect = "red"
+expect_output = ["Locator: getByText('/^질의"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunView.tsx"
+old = '''건을 쟀습니다`}'''
+new = '''건째`}'''

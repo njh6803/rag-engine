@@ -16,6 +16,8 @@
 4. 데이터베이스가 이 묶음의 것인지(`check_database`). `--records write`는 문서가 하나도 없는
    데이터베이스에서만 돈다. 문서가 든 데이터베이스에서는 아무것도 쓰지 않고 1을 낸다. 문서가 이미
    색인되어 있으면 조각의 임베딩이 돌지 않아 기록에 담을 값이 모자라기 때문이다.
+5. 평가 전용 Qdrant가 답하는지(`list_reachable_collections`). 문서를 넣은 뒤에야 알면 `--records
+   write`를 다시 칠 수 없다.
 
 추론 기록(`--records`)은 조각의 임베딩만 다룬다(주인 파일은 `chunk-embeddings`). 작업자의 조립이
 받는 걸이로 임베더를 내는 함수를 기록기로 감싼다. 기록의 값을 읽는 `read`는 기록 파일을 고치지 않고,
@@ -23,6 +25,9 @@
 다시 돌려 어느 파일을 커밋하는지 알린다. `write`는 종료 코드 0일 때만 기록 파일을 쓴다.
 
 색인에 실패한 문서가 하나라도 있으면 1이다. 실패한 문서가 있어도 나머지는 색인한다.
+
+작업이 끝나면 검색 사본을 버리고 조각 표에서 새로 채운다(`app/eval_copy.py`). 채우는 코드는
+작업자의 반영 반복과 같다. 다 채우지 못하면 까닭을 적고 1이다.
 """
 
 import asyncio
@@ -36,6 +41,7 @@ from typing import Final
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rag_engine.adapters.blob_store import LocalBlobStore
 from rag_engine.adapters.bundle_paths import BundlePathError, BundlePaths
@@ -44,6 +50,7 @@ from rag_engine.adapters.eval_database import check_database, has_documents
 from rag_engine.adapters.eval_environment import (
     EvalEnvironment,
     EvalEnvironmentError,
+    eval_search_copy,
     eval_settings,
     read_eval_environment,
 )
@@ -56,10 +63,18 @@ from rag_engine.adapters.inference_record_files import (
 from rag_engine.adapters.inference_records import RecordMode, RecordsOptions, RecordsRun
 from rag_engine.adapters.log_format import request_id_var
 from rag_engine.adapters.postgres.bootstrap import migrate_database
+from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
 from rag_engine.adapters.postgres.engine import create_engine, run_in_selector_loop
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
 from rag_engine.adapters.settings import Settings
-from rag_engine.app.await_documents import wait_for_documents
+from rag_engine.app.await_documents import WaitUntil, wait_for_documents
+from rag_engine.app.copy_report import CopyDeps
+from rag_engine.app.eval_copy import (
+    check_copy_ready,
+    list_reachable_collections,
+    refill_copies,
+)
+from rag_engine.app.eval_run import EvalRunError
 from rag_engine.app.ingest import IngestRequest, ingest_document
 from rag_engine.domain.entities import JsonValue
 from rag_engine.domain.errors import ConfigurationError, RequestError
@@ -119,6 +134,9 @@ def index_bundle(
         return EXIT_FAILED
     try:
         code = _index_into_database(environment, eval_set, documents, process_jobs, records_run)
+    except EvalRunError as error:
+        print(f"검색 사본을 채우지 못했다: {error}", file=sys.stderr)
+        code = EXIT_FAILED
     except (EvalEnvironmentError, ConfigurationError) as error:
         print(f"설정 오류: {error}", file=sys.stderr)
         return EXIT_FAILED
@@ -152,8 +170,19 @@ def _index_into_database(
             file=sys.stderr,
         )
         return EXIT_FAILED
+    run_in_selector_loop(_reach_search_copy(environment))
     migrate_database(settings)
-    return run_in_selector_loop(_ingest_and_process(settings, documents, process_jobs, records_run))
+    return run_in_selector_loop(
+        _ingest_and_process(environment, settings, documents, process_jobs, records_run)
+    )
+
+
+async def _reach_search_copy(environment: EvalEnvironment) -> None:
+    search_copy = eval_search_copy(environment)
+    try:
+        await list_reachable_collections(search_copy)
+    finally:
+        await search_copy.aclose()
 
 
 def _finish(records_run: RecordsRun, code: int) -> int:
@@ -199,6 +228,7 @@ def _read_verified(
 
 
 async def _ingest_and_process(
+    environment: EvalEnvironment,
     settings: Settings,
     documents: list[tuple[EvalDocument, bytes]],
     process_jobs: ProcessJobs,
@@ -250,10 +280,28 @@ async def _ingest_and_process(
             timeout_seconds=0.0,
             sleep=work_then_sleep,
             monotonic=time.monotonic,
+            # 평가의 `index`는 색인 작업만 기다린다(qdrant-search 티켓 17).
+            until=WaitUntil.INDEXED,
         )
+        for failed in waited.failed:
+            print(f"실패\t{labels[failed.document_id]}\t{failed.error_code.value}", file=sys.stderr)
+        await _refill_search_copy(environment, engine)
     finally:
         await engine.dispose()
         request_id_var.reset(reset)
-    for failed in waited.failed:
-        print(f"실패\t{labels[failed.document_id]}\t{failed.error_code.value}", file=sys.stderr)
     return EXIT_FAILED if rejected or waited.failed else EXIT_OK
+
+
+async def _refill_search_copy(environment: EvalEnvironment, engine: AsyncEngine) -> None:
+    """색인한 조각으로 검색 사본을 새로 채운다. 다 채우지 못하면 `EvalRunError`다. 색인에 실패한
+    문서가 있어도 채운다."""
+    unit_of_work = PostgresUnitOfWork(engine)
+    search_copy = eval_search_copy(environment)
+    deps = CopyDeps(unit_of_work, search_copy, PostgresCopyLocks(engine), lambda: datetime.now(UTC))
+    try:
+        report = await refill_copies(deps)
+        await check_copy_ready(unit_of_work, search_copy)
+    finally:
+        await search_copy.aclose()
+    documents = sum(started.documents for started in report.started)
+    print(f"검색 사본을 새로 채웠다(문서 {documents}건)")

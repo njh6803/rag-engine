@@ -8,6 +8,7 @@
 from collections.abc import Sequence
 from dataclasses import replace
 
+from tests.support.copy_world import CopyWorld, reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.pipeline import LEASE_SECONDS, Pipeline
 
@@ -28,7 +29,7 @@ class _FixedReranker:
 
 
 async def test_설정의_청킹이_바뀌어도_리랭커_풀은_색인된_버전의_청킹을_받는다(
-    pipeline: Pipeline,
+    pipeline: Pipeline, copy_world: CopyWorld
 ) -> None:
     await pipeline.ingest(휴가, "휴가.docx")
     await run_once(pipeline.deps(), worker_id="worker-1", lease_seconds=LEASE_SECONDS)
@@ -44,11 +45,13 @@ async def test_설정의_청킹이_바뀌어도_리랭커_풀은_색인된_버�
         received.append(knowledge_base.chunking)
         return _FixedReranker()
 
+    await reflect(pipeline)
     deps = SearchDeps(
         unit_of_work=pipeline.unit_of_work,
         embedder_for=lambda _version: pipeline.pool(pipeline.version),
         reranker_for=reranker_for,
         tokenize_keywords=tokenize_keywords,
+        search_copy=pipeline.search_copy,
         candidates=20,
         max_top_k=8,
         timeout_seconds=30.0,

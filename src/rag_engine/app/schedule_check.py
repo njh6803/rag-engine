@@ -1,10 +1,10 @@
 """일정 확인 한 번(source-sync 명세 "일정과 일정 확인", 스토리 10, 11, 12, 13, 21, 22).
 
-일정 확인 한 번은 작업 단위 하나다. 다음 실행 시각이 지났고 일시 중지도 지움 표시도 없는 원천의 행을
-`FOR NO KEY UPDATE SKIP LOCKED`로 잠근다. 다른 연결이 잡은 행은 기다리지 않고 건너뛰므로 작업자를
-여럿 띄워도 같은 일정이 한 번만 시작된다(프로브 `schedule-once`의 A2). `FOR UPDATE`가 아니라 키를
-건드리지 않는 잠금인 까닭은, 지금 동기화가 작업 행을 넣을 때 외래 키 확인이 거는 `FOR KEY SHARE`를
-막지 않아 두 요청이 서로를 기다리는 교착을 피하기 위해서다. 잡은 원천마다 동기화
+원천의 일정 확인 한 번은 작업 단위 하나다. 다음 실행 시각이 지났고 일시 중지도 지움 표시도 없는
+원천의 행을 `FOR NO KEY UPDATE SKIP LOCKED`로 잠근다. 다른 연결이 잡은 행은 기다리지 않고 건너뛰므로
+작업자를 여럿 띄워도 같은 일정이 한 번만 시작된다(프로브 `schedule-once`의 A2). `FOR UPDATE`가
+아니라 키를 건드리지 않는 잠금인 까닭은, 지금 동기화가 작업 행을 넣을 때 외래 키 확인이 거는
+`FOR KEY SHARE`를 막지 않아 두 요청이 서로를 기다리는 교착을 피하기 위해서다. 잡은 원천마다 동기화
 기록(`trigger`가 `schedule`)과 동기화 작업을 넣고 다음 실행 시각을 지금 다음의 시각으로 옮긴 뒤 한
 번에 커밋한다. 놓친 회차가 여럿이어도 한 번만 넣는다.
 
@@ -17,25 +17,44 @@
 같은 모듈의 `check_backup_schedules`는 백업 예약을 같은 방식으로 본다(backup-upgrade 명세 "백업
 예약"). 켜진 예약의 행을 잠그고 때가 된 것마다 백업 작업을 넣는다. 백업 작업은 설치 전체에 하나만
 들어갈 수 있어, 못 넣은 예약은 다음 실행 시각을 옮기지 않고 다음 확인이 다시 넣는다.
+
+`check_evaluation_schedules`는 평가 일정을 본다(eval-screen 명세 "일정과 알림"). 때가 된 일정은
+잠그지 않고 찾고, 일정마다 작업 단위를 따로 열어 지식베이스 행, 평가 세트 행(둘은 함께 읽는 잠금),
+일정 행의 차례로 잠근 뒤 켜져 있고 때가 됐는지를 다시 본다. 그래서 작업자가 여럿이어도 회차가 둘
+들어가지 않고, 세트나 지식베이스의 삭제와 서로 기다리다 멈추지 않는다. 그 짝에 대기 중이거나 도는
+평가가 있으면 `not_started` 실행을, 시작 확인에 걸리면 그 코드로 실패한 실행을 남긴다. 둘은 넣은
+때를 끝난 때로도 적는다. 놓친 회차가 여럿이어도 한 번만 넣는다.
 """
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID
 
+from rag_engine.app.evaluation_runs import enqueue_run, record_unstarted_run, start_problem
 from rag_engine.domain.backups import BackupJobOptions, BackupTrigger
 from rag_engine.domain.entities import (
     Job,
     JobKind,
+    KnowledgeBase,
     Source,
     SyncRecord,
     SyncRecordStatus,
     SyncTrigger,
 )
 from rag_engine.domain.errors import ErrorCode
+from rag_engine.domain.evaluation_queries import EvaluationQuery, QueryFilter
+from rag_engine.domain.evaluation_runs import (
+    NotStartedReason,
+    RunStatus,
+    Starter,
+    StarterKind,
+)
+from rag_engine.domain.evaluation_schedules import EvaluationSchedule
+from rag_engine.domain.evaluation_sets import EvaluationSet
 from rag_engine.domain.identifiers import new_id
-from rag_engine.domain.ports import ScheduleCalculator, Transaction, UnitOfWork
+from rag_engine.domain.ports import LockMode, ScheduleCalculator, Transaction, UnitOfWork
 
 # 정리 작업을 넣는 때. 일정 시간대로 매일 새벽 3시다(명세 "정리 작업"). 원천의 일정이 아니라 이
 # 저장소가 정한 값이라 설정으로 열지 않는다.
@@ -108,6 +127,137 @@ async def check_backup_schedules(
             await transaction.backup_schedules.set_next_run_at(schedule.id, following)
             started.append(ScheduledBackup(schedule.name, schedule.id, job.id, request_id))
         return started
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledEvaluation:
+    """일정 확인이 평가 일정 하나에서 넣은 회차. `status`는 대기 중, 실패, 시작하지 않음 가운데
+    하나다. `reason`은 시작하지 않음이면 앞 평가의 상태, 실패면 걸린 확인의 코드다."""
+
+    schedule_id: UUID
+    run_id: UUID
+    status: RunStatus
+    reason: NotStartedReason | ErrorCode | None
+    request_id: UUID
+
+
+async def check_evaluation_schedules(
+    unit_of_work: UnitOfWork,
+    calculator: ScheduleCalculator,
+    *,
+    reranker_installed: bool,
+    now: datetime,
+) -> AsyncIterator[ScheduledEvaluation]:
+    """`now`에 때가 된 켜진 평가 일정마다 회차를 하나 넣고, 다음 실행 시각이 오래된 일정부터
+    회차를 커밋할 때마다 낸다. 뒤 일정에서 예외가 나도 앞에서 넣은 회차는 부르는 쪽이 이미 받았다.
+    `reranker_installed`는 이 설치에 리랭커 서버가 있는지다."""
+    async with unit_of_work.begin() as transaction:
+        due = await transaction.evaluation_schedules.list_due(now)
+    for schedule in due:
+        async with unit_of_work.begin() as transaction:
+            recorded = await _evaluation_round(
+                transaction, calculator, schedule, reranker_installed=reranker_installed, now=now
+            )
+        if recorded is not None:
+            yield recorded
+
+
+async def _evaluation_round(
+    transaction: Transaction,
+    calculator: ScheduleCalculator,
+    found: EvaluationSchedule,
+    *,
+    reranker_installed: bool,
+    now: datetime,
+) -> ScheduledEvaluation | None:
+    """잠그지 않고 찾은 일정 하나의 회차. 잠근 뒤에 보니 삭제됐거나 꺼졌거나 다른 작업자가 이미
+    넣었으면 `None`이다."""
+    locked = await _lock_due(transaction, found, now)
+    if locked is None:
+        return None
+    knowledge_base, evaluation_set, schedule = locked
+    started_by = Starter(StarterKind.SCHEDULE, schedule.schedule)
+    request_id = new_id()
+    reason: NotStartedReason | ErrorCode | None = await _active_reason(transaction, schedule)
+    queries: list[EvaluationQuery] = []
+    if reason is None:
+        queries = await transaction.evaluation_queries.list_page(
+            evaluation_set.id, QueryFilter(), None, None
+        )
+        problem = start_problem(
+            knowledge_base,
+            queries,
+            rerank=schedule.rerank,
+            reranker_installed=reranker_installed,
+        )
+        reason = None if problem is None else problem.code
+    if reason is None:
+        status = RunStatus.QUEUED
+        run_id = await enqueue_run(
+            transaction,
+            knowledge_base,
+            evaluation_set,
+            queries,
+            rerank=schedule.rerank,
+            started_by=started_by,
+            schedule_id=schedule.id,
+            request_id=request_id,
+            now=now,
+            judge=schedule.judge,
+        )
+    else:
+        status = RunStatus.NOT_STARTED if isinstance(reason, NotStartedReason) else RunStatus.FAILED
+        run_id = await record_unstarted_run(
+            transaction,
+            knowledge_base,
+            evaluation_set,
+            rerank=schedule.rerank,
+            started_by=started_by,
+            schedule_id=schedule.id,
+            reason=reason,
+            now=now,
+        )
+    await transaction.evaluation_schedules.set_next_run_at(
+        schedule.id, calculator.next_run(schedule.schedule, now)
+    )
+    return ScheduledEvaluation(schedule.id, run_id, status, reason, request_id)
+
+
+async def _lock_due(
+    transaction: Transaction, found: EvaluationSchedule, now: datetime
+) -> tuple[KnowledgeBase, EvaluationSet, EvaluationSchedule] | None:
+    """지식베이스 행, 세트 행, 일정 행의 차례로 잠근다. 셋 가운데 없는 것이 있거나 일정이 꺼졌거나
+    때가 아니면 `None`이다."""
+    knowledge_bases = await transaction.catalog.lock_knowledge_bases(
+        [found.knowledge_base_id], LockMode.SHARE
+    )
+    evaluation_set = await transaction.evaluation_sets.lock_shared(found.eval_set_id)
+    if not knowledge_bases or evaluation_set is None:
+        return None
+    schedule = await transaction.evaluation_schedules.lock(found.id)
+    if (
+        schedule is None
+        or not schedule.enabled
+        or schedule.next_run_at is None
+        or schedule.next_run_at > now
+    ):
+        return None
+    return knowledge_bases[0], evaluation_set, schedule
+
+
+async def _active_reason(
+    transaction: Transaction, schedule: EvaluationSchedule
+) -> NotStartedReason | None:
+    """그 짝에 대기 중이거나 도는 평가가 있으면 그 상태. 도는 것이 하나라도 있으면 돌고 있었다고
+    적는다."""
+    active = await transaction.evaluation_runs.list_active(
+        [(schedule.eval_set_id, schedule.knowledge_base_id)]
+    )
+    if not active:
+        return None
+    if any(run.status is RunStatus.RUNNING for run in active):
+        return NotStartedReason.RUNNING
+    return NotStartedReason.QUEUED
 
 
 async def check_cleanup(

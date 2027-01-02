@@ -1,0 +1,113 @@
+# qdrant-search 티켓 20의 시험이 주요 조건을 잡는지 보는 변이 표. 대시보드가 "검색을 준비하는 중"에 넣을
+# 지식베이스를 고르는 조건, 채우는 중과 기다리는 중을 가르는 조건, 지식베이스 화면의 알림 차례를
+# 하나씩 뺀다. 이 시험들 가운데 여럿은 구현 뒤에 써서 빨강을 본 적이 없다.
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant, `web/`의 의존성과
+# Chromium이 필요하다).
+
+[runner.storybook]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-storybook-wide"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "조각이 없는 지식베이스도 보인다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Left contains 2 more items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = "if copies[target.index_version_id].progress.total_chunks > 0"
+new = "if copies[target.index_version_id].progress.total_chunks >= 0"
+
+[[mutation]]
+name = "막 다 채운 지식베이스를 함께 보이지 않는다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Right contains 1 more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = "if copy.progress.state is not CopyReadiness.READY or _filled_after(copy, started)"
+new = "if copy.progress.state is not CopyReadiness.READY"
+
+[[mutation]]
+name = "시작보다 앞서 다 채운 지식베이스도 보인다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Left contains 1 more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = "and copy.target.filled_at > started"
+new = "and True"
+
+[[mutation]]
+name = "옛 형식 줄의 시작 때도 센다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Left contains 1 more item"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_dashboard.py"
+old = '''
+            and copy.target.format_version == SEARCH_COPY_FORMAT_VERSION
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "채운 조각이 없어도 채우는 중이다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = "state = CopyReadiness.FILLING if filled > 0 else CopyReadiness.WAITING"
+new = "state = CopyReadiness.FILLING"
+
+[[mutation]]
+name = "옛 형식 사본의 표시 없는 조각을 채운 것으로 센다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = "or target.format_version != SEARCH_COPY_FORMAT_VERSION"
+new = "or target.format_version is None"
+
+[[mutation]]
+name = "지식베이스 화면이 검색 준비보다 재색인 알림을 먼저 세운다"
+runner = "storybook"
+tests = ["KnowledgeBaseDetailView.stories.tsx"]
+expect = "red"
+expect_output = ["Preparing Before Reindex Notice"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/KnowledgeBaseDetailView.tsx"
+old = "{preparing !== null ? ("
+new = "{preparing !== null && knowledgeBase.reindex_needed === false ? ("
+
+[[mutation]]
+name = "읽는 사이 물러난 버전의 진행을 찾다가 터진다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["KeyError: UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/admin_knowledge_bases.py"
+old = "copy = copies.get(current.id)"
+new = "copy = copies[current.id]"
+
+[[mutation]]
+name = "컬렉션이 없는 사본에 뒤에 올린 문서의 조각을 채운 것으로 센다"
+tests = ["tests/app/test_search_copy_progress.py"]
+expect = "red"
+expect_output = ["Differing items"]
+
+[[mutation.edit]]
+file = "src/rag_engine/domain/search_copy.py"
+old = "target.collection_created_at is None"
+new = "target.collection_created_at == 0"

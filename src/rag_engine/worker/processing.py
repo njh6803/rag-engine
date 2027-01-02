@@ -14,7 +14,10 @@
 
 작업 하나는 `job_started`와 `job_finished` 이벤트를 남기고, 끝낸 뒤 물러난 버전에 남은 것을 정리하면
 `retired_version_cleaned`(버전 ID, 지식베이스 ID, 지운 조각 수)를, 정리가 실패하면
-`retired_cleanup_failed`를 남긴다. 요청 ID는 작업 행이 든 수집 요청의 ID다.
+`retired_cleanup_failed`를, 검색 컬렉션을 지우지 못하면 `copy_failed`(버전 ID, 까닭)를 남긴다.
+정리 작업은 견준 버전마다 `copy_compared`(버전 ID, 견준 조각 수, 어긋났는데 표시가 없던 문서 수)를
+남긴다.
+요청 ID는 작업 행이 든 수집 요청의 ID다.
 싣는 칸은 작업 ID, 종류, 문서 ID, 시도 횟수, 결과, 오류 코드, 파싱·임베딩·쓰기 지연이고 문서의 키와
 제목은 싣지 않는다(원칙 V). 결과는 작업이 시도 뒤에 놓인 상태다. 성공은 `succeeded`, 영구 실패는
 `failed`, 다시 예약한 일시 실패는 `queued`, 작업 담당 기록을 잃은 시도는 `lost`이고, 오류 코드는
@@ -55,6 +58,7 @@ from rag_engine.app.job_failure import (
     saved_result_count,
     settle_transient_failure,
 )
+from rag_engine.app.judge_evaluation import judge_evaluation
 from rag_engine.app.reconcile_knowledge_base import (
     ReconcileCounts,
     ReconcileDeps,
@@ -72,10 +76,18 @@ from rag_engine.app.sync_source import (
     sync_source,
 )
 from rag_engine.domain.backups import BackupJobOptions
-from rag_engine.domain.entities import Job, JobKind, JobStatus
-from rag_engine.domain.errors import AttemptLostError, ErrorCode, RagEngineError, TransientFailure
+from rag_engine.domain.entities import EVALUATION_JOB_KINDS, Job, JobKind, JobStatus
+from rag_engine.domain.errors import (
+    AttemptLostError,
+    ErrorCode,
+    JudgeUnavailable,
+    RagEngineError,
+    TransientFailure,
+)
 from rag_engine.domain.ports import JobOutcome, Transaction
 from rag_engine.worker.backup_job import run_backup_job
+from rag_engine.worker.copy_events import log_compared, log_copy_failed, log_undeleted
+from rag_engine.worker.copy_loop import log_job_report
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +98,7 @@ _LOG_LEVELS: Final = {SyncLogLevel.INFO: logging.INFO, SyncLogLevel.WARNING: log
 _EXTENSIONS_PER_LEASE: Final = 3
 
 type _Settle = Callable[[IndexDocumentDeps, Job, ErrorCode], Awaitable[JobOutcome]]
+type _Evaluation = Callable[[IndexDocumentDeps, Job], Coroutine[object, object, JobOutcome]]
 
 
 class _JobRow(Enum):
@@ -126,8 +139,9 @@ async def process_job(
 ) -> None:
     """꺼낸 작업 하나를 처리한다. `lease_seconds`가 `None`이면 작업 담당 기록의 기한을 늘리지 않는다
     (한 번에 끝나는 시험용이다. 작업자는 항상 그 기한을 준다). `stop`은 작업자가 받은 멈추라는
-    신호이고 백업 작업과 평가 작업이 본다. 백업 작업은 멈춰 `interrupted`로 닫고, 평가 작업은 도는
-    질의를 버리고 작업을 대기 중으로 되돌린다. 주지 않으면 멈추지 않는다."""
+    신호이고 백업 작업과 평가·판정 작업이 본다. 백업 작업은 멈춰 `interrupted`로 닫고, 평가 작업은
+    도는 질의를, 판정 작업은 보낸 요청의 답을 버리고 작업을 대기 중으로 되돌린다. 주지 않으면 멈추지
+    않는다."""
     started = time.perf_counter()
     log_event(
         logger,
@@ -173,12 +187,17 @@ def _text(identifier: UUID | None) -> str | None:
 
 
 async def _clean_retired_versions(deps: IndexDocumentDeps, job: Job) -> None:
-    """작업을 마친 뒤 물러난 버전에 남은 색인과 조각을 트랜잭션 밖에서 정리한다(버전 전환을 커밋한
-    작업자가 한다. 전환은 어느 작업이 마지막 `pending`을 끝냈는가에 달려 있어 이 작업이 전환했는지는
-    묻지 않고, 남은 것이 있는지만 본다). 정리가 실패해도 작업의 결과는 그대로이고 다음 정리가 다시
-    지운다."""
+    """작업을 마친 뒤 물러난 버전에 남은 검색 컬렉션, 색인, 조각을 트랜잭션 밖에서 정리한다.
+    전환은 어느 작업이 마지막 `pending`을 끝냈는가에 달려 있고 반영 반복이 커밋하기도 해, 이
+    작업이 전환했는지는 묻지 않고 남은 것이 있는지만 본다. 반영 반복이 전환해 남은 것은 다음 작업,
+    재색인 시작, 하루 한 번의 정리 작업이 치운다. 정리가 실패해도 작업의 결과는
+    그대로이고 다음 정리가 다시 지운다."""
     try:
-        cleaned = await clean_retired_versions(deps.maintenance)
+        cleaned = await clean_retired_versions(
+            deps.maintenance,
+            deps.search_copy,
+            on_undeleted=lambda version_id, reason: log_undeleted(logger, job, version_id, reason),
+        )
     except Exception as error:  # 정리의 실패가 이미 끝난 작업을 되돌리지 않는다
         log_event(
             logger,
@@ -204,7 +223,7 @@ async def _finish(deps: IndexDocumentDeps, job: Job, outcome: JobOutcome) -> Job
     것이라 쓰지 못하고 `None`을 낸다."""
     try:
         async with deps.unit_of_work.begin() as transaction:
-            # 평가 작업을 실패로 닫으면 실행도 같은 작업 단위에서 닫는다.
+            # 평가나 판정의 작업을 실패로 닫으면 실행(판정)도 같은 작업 단위에서 닫는다.
             outcome = await close_failed_run(transaction, job, outcome, deps.now())
             await transaction.jobs.finish(job, outcome, deps.now())
     except AttemptLostError:
@@ -228,26 +247,29 @@ async def _run(
     if deps.retry.is_overrun(job.attempts):
         return await _settle(deps, job, timer, ErrorCode.WORKER_LOST, exhaust)
     try:
-        if job.kind is JobKind.RUN_EVALUATION:
+        if job.kind in EVALUATION_JOB_KINDS:
             measured_before = await saved_result_count(deps, job)
         result: IndexResult = await _dispatch(deps, job, timer, lease_seconds, stop)
     except AttemptLostError:
         return _Settled(None, timer.timings())
     except TransientFailure as failure:
+        category = failure.category if isinstance(failure, JudgeUnavailable) else None
         return await _settle(
             deps,
             job,
             timer,
             failure.code,
-            lambda deps, job, code: settle_transient_failure(deps, job, code, measured_before),
+            lambda deps, job, code: settle_transient_failure(
+                deps, job, code, measured_before, category
+            ),
         )
     except RagEngineError as error:
         return _Settled(JobOutcome(JobStatus.FAILED, error.code), timer.timings())
     except Exception as error:  # 어느 갈래에도 들지 않는 예외는 `internal_error`다
         _log_crashed(job, error)
         return await _settle(deps, job, timer, ErrorCode.INTERNAL_ERROR, exhaust)
-    if job.kind is JobKind.RUN_EVALUATION:
-        # 평가는 실행과 작업 행을 같은 작업 단위에서 스스로 닫는다.
+    if job.kind in EVALUATION_JOB_KINDS:
+        # 평가와 판정은 실행과 작업 행을 같은 작업 단위에서 스스로 닫는다.
         return _Settled(result.outcome, result.timings, _JobRow.WRITTEN)
     return _Settled(result.outcome, result.timings)
 
@@ -305,9 +327,11 @@ async def _dispatch(
     `sync_source`, 원천 삭제 작업은 `delete_source_documents`, 원천 복구 작업은
     `restore_source_documents`, 그룹 옮기기 작업은
     `move_source_documents`, 정리 작업은 `run_cleanup`, 맞추기 작업은 `run_reconcile`, 평가 작업은
-    `run_evaluation`이다."""
+    `run_evaluation`, 판정 작업은 `judge_evaluation`이다."""
     if job.kind is JobKind.INDEX_DOCUMENT:
-        return await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
+        indexed = await _leased(deps, job, lease_seconds, lambda: index_document(deps, job, timer))
+        log_job_report(indexed.copies, job.request_id)
+        return indexed
     if job.kind is JobKind.SYNC_SOURCE:
         sync_deps = _sync_deps(deps)
         counts = SyncCounts()
@@ -351,22 +375,30 @@ async def _dispatch(
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
     if job.kind is JobKind.RECONCILE_KNOWLEDGE_BASE:
         reconciled = await _leased(
-            deps, job, lease_seconds, lambda: run_reconcile(_reconcile_deps(deps), job)
+            deps, job, lease_seconds, lambda: run_reconcile(_reconcile_deps(deps, job), job)
         )
         _log_reconcile(job, reconciled)
         return IndexResult(JobOutcome(JobStatus.SUCCEEDED, None), timer.timings())
-    if job.kind is JobKind.RUN_EVALUATION:
-        outcome = await _leased(deps, job, lease_seconds, lambda: _evaluate(deps, job, stop))
+    if job.kind in EVALUATION_JOB_KINDS:
+        usecase = run_evaluation if job.kind is JobKind.RUN_EVALUATION else judge_evaluation
+        outcome = await _leased(
+            deps, job, lease_seconds, lambda: _evaluate(deps, job, stop, usecase)
+        )
         return IndexResult(outcome=outcome, timings=timer.timings())
     raise RuntimeError("이 작업자가 처리하지 못하는 종류의 작업이다")
 
 
-async def _evaluate(deps: IndexDocumentDeps, job: Job, stop: asyncio.Event | None) -> JobOutcome:
-    """평가를 돌리다가 종료 신호가 서면, 돌던 질의를 기다리지 않고 취소한 뒤 작업을 대기 중으로
-    되돌린다. 취소가 닿기 전에 끝난 결과는 버리지 않는다."""
+async def _evaluate(
+    deps: IndexDocumentDeps,
+    job: Job,
+    stop: asyncio.Event | None,
+    usecase: _Evaluation,
+) -> JobOutcome:
+    """평가나 판정을 돌리다가 종료 신호가 서면, 돌던 질의(보낸 판정 요청)를 기다리지 않고 취소한 뒤
+    작업을 대기 중으로 되돌린다. 취소가 닿기 전에 끝난 결과는 버리지 않는다."""
     if stop is None:
-        return await run_evaluation(deps, job)
-    work = asyncio.create_task(run_evaluation(deps, job))
+        return await usecase(deps, job)
+    work = asyncio.create_task(usecase(deps, job))
     stopping = asyncio.create_task(stop.wait())
     try:
         await asyncio.wait({work, stopping}, return_when=asyncio.FIRST_COMPLETED)
@@ -403,6 +435,7 @@ def _cleanup_deps(deps: IndexDocumentDeps) -> CleanupDeps:
         search_timings=deps.search_timings,
         search_timing_retention_days=deps.search_timing_retention_days,
         evaluation_retention_days=deps.evaluation_retention_days,
+        search_copy=deps.search_copy,
     )
 
 
@@ -421,12 +454,23 @@ def _log_cleanup(job: Job, counts: CleanupCounts) -> None:
         search_timings_deleted=counts.search_timings_deleted,
         evaluation_runs_deleted=counts.evaluation_runs_deleted,
         rerank_scores_deleted=counts.rerank_scores_deleted,
+        judgment_records_deleted=counts.judgment_records_deleted,
         reconcile_jobs_requested=counts.reconcile_jobs_requested,
+        orphan_collections_removed=counts.copy_check.orphans_removed,
     )
+    log_compared(logger, counts.copy_check.compared, request_id=job.request_id)
+    for failure in counts.copy_check.failures:
+        log_copy_failed(logger, failure, request_id=job.request_id)
 
 
-def _reconcile_deps(deps: IndexDocumentDeps) -> ReconcileDeps:
-    return ReconcileDeps(unit_of_work=deps.unit_of_work, maintenance=deps.maintenance, now=deps.now)
+def _reconcile_deps(deps: IndexDocumentDeps, job: Job) -> ReconcileDeps:
+    return ReconcileDeps(
+        unit_of_work=deps.unit_of_work,
+        maintenance=deps.maintenance,
+        search_copy=deps.search_copy,
+        now=deps.now,
+        on_undeleted=lambda version_id, reason: log_undeleted(logger, job, version_id, reason),
+    )
 
 
 def _log_reconcile(job: Job, counts: ReconcileCounts) -> None:
@@ -439,7 +483,6 @@ def _log_reconcile(job: Job, counts: ReconcileCounts) -> None:
         job_id=str(job.id),
         knowledge_base_id=_text(job.reconcile_knowledge_base_id),
         knowledge_base_found=counts.knowledge_base_found,
-        vector_indexes_created=counts.vector_indexes_created,
         index_jobs_enqueued=counts.index_jobs_enqueued,
         chunks_deleted=counts.chunks_deleted,
         versions_cleaned=counts.versions_cleaned,

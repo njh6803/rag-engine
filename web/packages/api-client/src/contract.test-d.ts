@@ -96,12 +96,25 @@ expectTypeOf<keyof operations>().toEqualTypeOf<
   | "import_evaluation_queries"
   | "export_evaluation_set"
   | "start_evaluation"
+  | "start_evaluation_judgment"
+  | "cancel_evaluation_judgment"
   | "list_evaluation_runs"
   | "get_evaluation_run"
   | "cancel_evaluation"
   | "delete_evaluation_run"
   | "list_evaluation_run_queries"
   | "get_evaluation_run_query"
+  | "list_evaluation_candidates"
+  | "add_evaluation_candidate_evidence"
+  | "set_evaluation_baseline"
+  | "list_evaluation_pairs"
+  | "get_evaluation_pair"
+  | "compare_evaluations"
+  | "create_evaluation_schedule"
+  | "update_evaluation_schedule"
+  | "delete_evaluation_schedule"
+  | "preview_evaluation_schedule"
+  | "list_evaluation_attention"
 >();
 
 expectTypeOf<keyof paths>().toEqualTypeOf<
@@ -172,8 +185,20 @@ expectTypeOf<keyof paths>().toEqualTypeOf<
   | "/api/v1/admin/evaluation-runs"
   | "/api/v1/admin/evaluation-runs/{run_id}"
   | "/api/v1/admin/evaluation-runs/{run_id}/cancel"
+  | "/api/v1/admin/evaluation-runs/{run_id}/judgment"
+  | "/api/v1/admin/evaluation-runs/{run_id}/judgment/cancel"
   | "/api/v1/admin/evaluation-runs/{run_id}/queries"
   | "/api/v1/admin/evaluation-runs/{run_id}/queries/{run_query_id}"
+  | "/api/v1/admin/evaluation-runs/{run_id}/baseline"
+  | "/api/v1/admin/evaluation-runs/{run_id}/candidates"
+  | "/api/v1/admin/evaluation-runs/{run_id}/candidates/{hit_id}/evidence"
+  | "/api/v1/admin/evaluation-pairs"
+  | "/api/v1/admin/evaluation-pairs/{set_id}/{knowledge_base_id}"
+  | "/api/v1/admin/evaluation-schedules"
+  | "/api/v1/admin/evaluation-schedules/{schedule_id}"
+  | "/api/v1/admin/evaluation-schedules/preview"
+  | "/api/v1/admin/evaluation-attention"
+  | "/api/v1/admin/evaluation-comparisons"
 >();
 
 // 서버가 응답의 칸 이름을 바꾸면 화면이 읽는 자리에서 컴파일이 실패한다. 칸 하나를 골라 이름을 고정한다.
@@ -270,7 +295,7 @@ expectTypeOf<keyof components["schemas"]["ContractVersionResponse"]>().toEqualTy
 // 진단 묶음의 목록은 묶음 목록, 남기는 개수, 일정 시간대, 가장 최근 묶음의 점검 결과다. 점검 결과의 `details`와
 // 사실 칸은 싣지 않는다. 가장 최근 묶음을 읽지 못하면 `checks` 만 `null` 이다(diag-bundle 12).
 expectTypeOf<keyof components["schemas"]["DiagnosticBundleListResponse"]>().toEqualTypeOf<
-  "items" | "retention" | "timezone" | "latest"
+  "diagnostic_bundles" | "retention" | "timezone" | "latest"
 >();
 expectTypeOf<keyof components["schemas"]["DiagnosticBundleResponse"]>().toEqualTypeOf<
   "name" | "created_at" | "created_via" | "size_bytes"

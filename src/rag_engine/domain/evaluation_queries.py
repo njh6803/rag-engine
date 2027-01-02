@@ -21,6 +21,8 @@ from enum import StrEnum
 from typing import Final
 from uuid import UUID
 
+from rag_engine.domain.nfc import compose_within
+
 QUERY_MAX_LENGTH: Final = 1000
 PASSAGE_MAX_LENGTH: Final = 2000
 TAG_MAX_LENGTH: Final = 50
@@ -30,8 +32,6 @@ MAX_EVIDENCE: Final = 20
 MAX_PAGE: Final = 2**31 - 1
 
 _SURROGATE_CATEGORY: Final = "Cs"
-# NFC가 글자 수를 가장 많이 줄이는 배수. 유니코드의 글자 하나는 풀어(NFD) 많아야 네 글자다.
-MAX_NFC_SHRINK: Final = 4
 
 _QUERY_RULE: Final = f"질의는 1자 이상 {QUERY_MAX_LENGTH}자 이하로 적는다"
 _PASSAGE_RULE: Final = f"글귀는 1자 이상 {PASSAGE_MAX_LENGTH}자 이하로 적는다"
@@ -216,15 +216,11 @@ def tidy_text(raw: str, max_length: int) -> str:
     """질의, 글귀, 꼬리표를 저장하기 전에 다듬는 방식(앞뒤 공백, NFC). `max_length`는 다듬은 글의
     상한이다.
 
-    정리해도 상한 안에 들 수 없게 긴 글은 NFC를 하지 않고 앞뒤 공백만 뗀다. 순서가 어긋난 결합
-    문자가 길게 이어진 글의 NFC는 파이썬의 판에 따라 글자 수의 제곱만큼 걸리기 때문이다(프로브
-    `.scratch/eval-screen/probes/nfc-long-cells/`). 돌려주는 글은 `max_length`보다 길어서 길이
-    검사를 지나지 못하고, 저장한 값과 견주면 같은 것이 없다.
+    정리해도 상한 안에 들 수 없게 긴 글은 NFC를 하지 않고 앞뒤 공백만 뗀다(`compose_within`).
+    돌려주는 글은 `max_length`보다 길어서 길이 검사를 지나지 못하고, 저장한 값과 견주면 같은 것이
+    없다.
     """
-    stripped = raw.strip()
-    if len(stripped) > max_length * MAX_NFC_SHRINK:
-        return stripped
-    return unicodedata.normalize("NFC", stripped)
+    return compose_within(raw.strip(), max_length)
 
 
 def is_storable(text: str) -> bool:

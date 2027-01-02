@@ -10,9 +10,12 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from pathlib import Path
+from uuid import UUID
 
 import pytest
+from tests.records import NOW
 from tests.support.evaluation_run_world import (
+    STARTER,
     Query,
     Rerank,
     Reranking,
@@ -25,11 +28,26 @@ from tests.support.evaluation_run_world import (
     start,
     worker_deps,
 )
+from tests.support.judgment_world import (
+    ScriptedJudge,
+    allow_export,
+    judge_queued,
+    request_judgment,
+)
 from tests.support.pipeline import Pipeline
 
 from rag_engine.adapters.log_format import JsonLinesFormatter
-from rag_engine.domain.evaluation_runs import RunStatus
+from rag_engine.app.evaluation_candidates import (
+    add_candidate_evidence,
+    list_evaluation_candidates,
+)
+from rag_engine.domain.errors import InvalidInput
+from rag_engine.domain.evaluation_queries import EvidenceKind
+from rag_engine.domain.evaluation_runs import RunQueryFilter, RunStatus
 from rag_engine.main import main
+
+# 평가는 검색 사본(Qdrant)에서 후보를 받는다(qdrant-search 18).
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 QUERY_MARK = "표식질의가"
 PASSAGE_MARK = "표식글귀나"
@@ -90,6 +108,75 @@ async def test_평가의_질의와_글귀와_조각의_글은_로그와_진단_�
     for mark in MARKS:
         assert mark not in logged
         assert mark not in bundle.read_text("utf-8")
+
+
+async def test_판정을_끝낸_뒤와_실패한_뒤에도_로그와_진단_묶음에_글이_없다(
+    pipeline: Pipeline,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    caplog.set_level(logging.INFO)
+    await index_file(pipeline, KEY, f"{PASSAGE_MARK} 내용과 {CHUNK_MARK} 내용이다.", "안내")
+    await allow_export(pipeline)
+    set_id = await make_set(pipeline, Query(f"{QUERY_MARK} 내용", (passage(PASSAGE_MARK, KEY),)))
+    run_id = await start(pipeline, set_id)
+    await run_queued(pipeline)
+    await request_judgment(pipeline, run_id)
+    finished = ScriptedJudge()
+    await judge_queued(pipeline, finished)
+    assert finished.calls
+
+    def echoing(number: int, query: str, text: str) -> Exception:
+        del number
+        return RuntimeError(f"{query} {text}")
+
+    other = await make_set(
+        pipeline, Query(f"{QUERY_MARK} 다른 물음", (passage(PASSAGE_MARK, KEY),))
+    )
+    second = await start(pipeline, other)
+    await run_queued(pipeline)
+    await request_judgment(pipeline, second)
+    failing = ScriptedJudge(fail=echoing)
+    await judge_queued(pipeline, failing)
+    assert all(mark in " ".join(failing.calls[0]) for mark in MARKS)
+    await _refused_addition(pipeline, set_id)
+
+    bundles = tmp_path / "diag"
+    bundles.mkdir()
+    _diag_environment(pipeline, monkeypatch, tmp_path, bundles)
+    await asyncio.to_thread(main, ["diag", "create"])
+
+    logged = _logged(caplog)
+    [bundle] = bundles.glob("rag-engine-diag-*.json")
+    assert "builtins.RuntimeError" in logged
+    assert "judge_evaluation" in bundle.read_text("utf-8")
+    for mark in MARKS:
+        assert mark not in logged
+        assert mark not in bundle.read_text("utf-8")
+
+
+async def _refused_addition(pipeline: Pipeline, set_id: UUID) -> None:
+    """기대 근거에 없는 문서를 더 색인하고 평가와 판정을 돌린 뒤, 그 후보를 조각에 없는 글귀로
+    추가하려다 거절당한다."""
+    await index_file(pipeline, "다른.docx", f"{CHUNK_MARK} 다른 안내다.", "다른")
+    run_id = await start(pipeline, set_id)
+    await run_queued(pipeline)
+    await request_judgment(pipeline, run_id)
+    await judge_queued(pipeline, ScriptedJudge(relevant=(CHUNK_MARK,)))
+    [candidate] = await list_evaluation_candidates(
+        pipeline.unit_of_work, run_id, RunQueryFilter(), 10, None
+    )
+    with pytest.raises(InvalidInput):
+        await add_candidate_evidence(
+            pipeline.unit_of_work,
+            run_id,
+            candidate.candidate.hit_id,
+            kind=EvidenceKind.PASSAGE,
+            passage=f"{PASSAGE_MARK} 없는 글",
+            added_by=STARTER,
+            now=NOW,
+        )
 
 
 def _diag_environment(

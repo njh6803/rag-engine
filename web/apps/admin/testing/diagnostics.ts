@@ -18,11 +18,12 @@ export function aCheck(name: string, overrides: Partial<DiagnosticCheck> = {}): 
   return { name, status: "ok", code: "ok", message: "정상입니다.", ...overrides };
 }
 
-/** 일곱 점검 모두 정상이고 리랭커만 쓰지 않는 결과. 보드의 "모두 정상" 표본이다. */
+/** 여덟 점검 모두 정상이고 리랭커만 쓰지 않는 결과. 보드의 "모두 정상" 표본이다. */
 export function allOkChecks(): DiagnosticCheck[] {
   return [
     aCheck("database"),
     aCheck("migration"),
+    aCheck("qdrant"),
     aCheck("index"),
     aCheck("embedding"),
     aCheck("reranker", { status: "unused", code: "unused", message: "리랭커를 쓰지 않습니다." }),
@@ -134,7 +135,7 @@ export function aBundleList(
   overrides: Partial<DiagnosticBundleList> = {},
 ): DiagnosticBundleList {
   return {
-    items: [...items],
+    diagnostic_bundles: [...items],
     retention: 10,
     timezone: "Asia/Seoul",
     latest: items.length === 0 ? null : aLatest(),

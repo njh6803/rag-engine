@@ -18,12 +18,10 @@ import sqlalchemy as sa
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork, interrupting_embedder_for
 from tests.support.pipeline import Pipeline
-from tests.support.reconcile_world import claim_reconcile, reconcile_deps
 from tests.support.reindex import (
     MOMENT_SECONDS,
     POLL_LIMIT,
     POLL_SECONDS,
-    index_exists,
     ingest_and_index,
     wait_for_lock_waiter,
 )
@@ -34,7 +32,6 @@ from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintena
 from rag_engine.app.admin_document_views import ChunkPage, get_document_chunks
 from rag_engine.app.delete_knowledge_base import delete_knowledge_base
 from rag_engine.app.index_document import index_document
-from rag_engine.app.reconcile_knowledge_base import run_reconcile
 from rag_engine.app.reindex import start_reindex
 from rag_engine.app.retire_cleanup import clean_retired_versions
 from rag_engine.domain.entities import IndexVersion, JobStatus
@@ -141,14 +138,11 @@ async def test_주인_없는_버전을_비우는_사이의_문서_삭제는_커�
     document_id = await ingest_and_index(pipeline, 휴가)
     await _delete(pipeline, second_id)
     maintenance = PostgresIndexMaintenance(pipeline.engine)
-    # 벡터 색인을 미리 지운다. `DROP INDEX CONCURRENTLY`는 그 표를 읽는 작업 단위를 기다려,
-    # 멈춘 문서 삭제가 있으면 비우기가 색인 단계에서 선다.
-    await maintenance.drop_version_index(version.id)
 
     async with archive_insert_paused(pipeline) as release:
         deleting = asyncio.create_task(pipeline.delete())
         await _wait_for_advisory_waiter(pipeline, deleting)
-        cleaning = asyncio.create_task(clean_retired_versions(maintenance))
+        cleaning = asyncio.create_task(clean_retired_versions(maintenance, pipeline.search_copy))
         # 비우기가 끝나거나(버전 행을 먼저 잡지 않는 구현) 버전 행의 잠금을 기다릴 때까지 둔다.
         for _ in range(POLL_LIMIT):
             if cleaning.done() or await _waiters(pipeline, advisory=False) > 0:
@@ -163,41 +157,10 @@ async def test_주인_없는_버전을_비우는_사이의_문서_삭제는_커�
     assert await _count(pipeline, "archived_chunks", version.id) > 0
     assert await _version_exists(pipeline, version.id)
 
-    await clean_retired_versions(maintenance)
+    await clean_retired_versions(maintenance, pipeline.search_copy)
 
     assert await _count(pipeline, "archived_chunks", version.id) == 0
     assert not await _version_exists(pipeline, version.id)
-
-
-async def test_맞추기_작업이_벡터_색인을_만드는_사이의_삭제는_기다리고_버전_없는_색인이_없다(
-    pipeline: Pipeline,
-) -> None:
-    second_id, version = await _second(pipeline)
-    await PostgresIndexMaintenance(pipeline.engine).drop_version_index(version.id)
-    job = await claim_reconcile(pipeline, second_id)
-    # 첫 작업 단위(벡터 색인 만들기)를 다 쓰고 커밋 직전에 멈춘다.
-    pausing = PausingUnitOfWork(pipeline.unit_of_work, pause_on=1)
-
-    running = asyncio.create_task(
-        run_reconcile(reconcile_deps(pipeline, unit_of_work=pausing), job)
-    )
-    reached = asyncio.create_task(pausing.paused.wait())
-    done, _ = await asyncio.wait(
-        {running, reached}, timeout=MOMENT_SECONDS, return_when=asyncio.FIRST_COMPLETED
-    )
-    assert reached in done, "맞추기 작업이 멈춤 지점에 닿지 못했다"
-    deleting = asyncio.create_task(_delete(pipeline, second_id))
-    try:
-        await wait_for_lock_waiter(pipeline, deleting)
-    finally:
-        pausing.release.set()
-        await asyncio.wait_for(running, timeout=MOMENT_SECONDS)
-        await asyncio.wait_for(deleting, timeout=MOMENT_SECONDS)
-
-    await clean_retired_versions(PostgresIndexMaintenance(pipeline.engine))
-
-    assert not await _version_exists(pipeline, version.id)
-    assert not await index_exists(pipeline, version)
 
 
 async def test_임베딩하는_사이에_삭제하면_색인_작업은_주인_없는_버전에_아무것도_쓰지_않는다(
@@ -273,6 +236,7 @@ async def test_삭제가_먼저_커밋되면_재색인_시작은_knowledge_base_
         start_reindex(
             pipeline.unit_of_work,
             PostgresIndexMaintenance(pipeline.engine),
+            pipeline.search_copy,
             compute_index_elements,
             second_id,
             request_id=new_id(),

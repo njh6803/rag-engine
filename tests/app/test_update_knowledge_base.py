@@ -11,6 +11,7 @@ from dataclasses import replace
 from uuid import UUID
 
 import pytest
+from tests.support.copy_world import reflect
 from tests.support.docx_files import docx_bytes
 from tests.support.interleaving import PausingUnitOfWork
 from tests.support.pipeline import Pipeline
@@ -34,6 +35,9 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.errors import ErrorCode, InvalidInput, RequestError
 from rag_engine.domain.identifiers import new_id
+
+# 버전 전환은 검색 사본이 따라온 뒤에만 일어나, 파이프라인에 진짜 사본을 끼운다.
+pytestmark = pytest.mark.usefixtures("copy_world")
 
 WITH_RERANKER = RerankerServer("http://rerank:80", "BAAI/bge-reranker-v2-m3")
 WITHOUT_RERANKER = RerankerServer(None, None)
@@ -398,6 +402,7 @@ async def test_재색인_중에_고친_청킹은_버전이_전환된_뒤_다시_
     assert during.building is not None
     assert during.building.version.chunking == first
     await index_all_queued(pipeline)
+    await reflect(pipeline)
     after = (await _detail(pipeline, default_id)).report
     assert after.building is None
     assert after.current is not None

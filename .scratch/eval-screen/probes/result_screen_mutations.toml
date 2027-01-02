@@ -1,0 +1,187 @@
+# eval-screen 14(끝난 평가의 결과를 본다)의 변이. 구현 뒤에 쓴 결과 화면 시험과, 구현 전의 빨강이 모듈 없음이었던 글 짓는 함수의
+# 시험을 겨눈다. 서버의 응답 칸은 시험이 먼저 빨갛게 실패하는 것을 봤으므로 여기 두지 않는다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/result_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[runner.unit]
+command = ["pnpm", "exec", "vitest", "run"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "합칠 때 밀림의 설명이 리랭크를 재지 않아도 같다"
+runner = "unit"
+tests = ["apps/admin/format/evaluationResults.test.ts", "-t", "리랭크를 쟀을 때와 재지 않았을 때"]
+expect = "red"
+expect_output = ["expected '합친 순위가 낮아 리랭커에 들지 못했습니다' to be"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationResults.ts"
+old = '''      return rerank ? "합친 순위가 낮아 리랭커에 들지 못했습니다" : "합친 순위가 10위 밖이었습니다";'''
+new = '''      return "합친 순위가 낮아 리랭커에 들지 못했습니다";'''
+
+[[mutation]]
+name = "함께 든 질의가 없어도 견준 차이라고 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "함께 든 질의가 없으면 오르내림이 없다"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 기준 실행과 함께 든 질의가 없습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationResults.ts"
+old = '''  if (comparison.common_query_count === 0) {'''
+new = '''  if (comparison.common_query_count < 0) {'''
+
+[[mutation]]
+name = "단계 표에 정답 문서 비율 열이 없다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "마지막 열은 정답 문서 비율@10"]
+expect = "red"
+expect_output = ["expected [ '재현율@10', 'nDCG@10' ] to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSummary.tsx"
+old = '''  { key: "ndcg_at_10", label: "nDCG@10", more: false },
+  { key: "expected_document_ratio_at_10", label: "정답 문서 비율@10", more: true },'''
+new = '''  { key: "ndcg_at_10", label: "nDCG@10", more: false },'''
+
+[[mutation]]
+name = "꼬리표 없음 줄을 그리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "꼬리표 없음 줄이 있다"]
+expect = "red"
+expect_output = ["to deeply equal [ '계약', '휴가', '꼬리표 없음' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSummary.tsx"
+old = '''  const untagged = metrics.untagged[stage];'''
+new = '''  const untagged = metrics.untagged[""];'''
+
+[[mutation]]
+name = "놓친 질의 탭이 결과로 거르지 않고 읽는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "그 문체의 놓친 질의를 연다"]
+expect = "red"
+expect_output = ["to contain 'outcome=missed'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationResultAddress.ts"
+old = '''    return { ...filter, outcome: "missed" };'''
+new = '''    return filter;'''
+
+[[mutation]]
+name = "탭과 거르기를 주소에 싣지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "탭을 바꾸면 주소에 실리고"]
+expect = "red"
+expect_output = ["to be 'miss'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunPage.tsx"
+old = '''    history.replaceState(history.state, "", url);'''
+new = ''''''
+
+[[mutation]]
+name = "맞지 않는 기대 근거를 첫 것만 보인다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "기대 근거마다 문서와 까닭"]
+expect = "red"
+expect_output = ["to have a length of 3 but got 2"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunQueries.tsx"
+old = '''  const lines = query.evidence.filter((line) => line.problem !== null);'''
+new = '''  const lines = query.evidence.filter((line) => line.problem !== null).slice(0, 1);'''
+
+[[mutation]]
+name = "문서만 적은 근거를 알리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "섞였으면 알리고"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 문서만 적은 기대 근거가 섞여 있습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSummary.tsx"
+old = '''      {documentOnly === 0 ? null : ('''
+new = '''      {documentOnly >= 0 ? null : ('''
+
+[[mutation]]
+name = "기준이 있어도 되묻지 않고 바꾼다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "언제 것을 언제 것으로 바꾸는지"]
+expect = "red"
+expect_output = ["Unable to find role=\"dialog\" and name \"기준 실행 바꾸기\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/queries/evaluations/results.ts"
+old = '''        if (current === null || current.id === choice.runId || current.id === confirmed) {'''
+new = '''        if (current === null || current.id !== choice.runId || current.id === confirmed) {'''
+
+[[mutation]]
+name = "첫 화면이 읽은 뒤 생긴 기준을 되묻지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultsPage.test.tsx", "-t", "기준이 생긴 짝은 되묻고서"]
+expect = "red"
+expect_output = ["Unable to find role=\"dialog\" and name \"기준 실행 바꾸기\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationsPage.tsx"
+old = '''      {baseline.question === null ? null : ('''
+new = '''      {baseline.question !== null ? null : null}
+      {null === null ? null : ('''
+
+[[mutation]]
+name = "기준 실행의 메뉴에도 기준으로 정하기가 있다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "기준 실행은 기준으로 정하기가 없고"]
+expect = "red"
+expect_output = ["to deeply equal [ '같은 조건으로 다시 시작', '평가 실행 삭제' ]"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/evaluationRunMenu.ts"
+old = '''  if (run.status === "completed" && !run.is_baseline) {'''
+new = '''  if (run.status === "completed") {'''
+
+[[mutation]]
+name = "다음 쪽을 잇지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "50건 더 보기로 잇는다"]
+expect = "red"
+expect_output = ["to have a length of 52"]
+
+[[mutation.edit]]
+file = "web/apps/admin/api/evaluations/runs.ts"
+old = '''    rows.push(...found.slice(0, PAGE_SIZE));
+    if (last || found.length < PAGE_SIZE) {
+      return { rows, hasMore: found.length > PAGE_SIZE };'''
+new = '''    rows.push(...found.slice(0, PAGE_SIZE));
+    if (page > 0) {
+      return { rows, hasMore: found.length > PAGE_SIZE };'''
+
+[[mutation]]
+name = "나머지 지표를 펼치지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "좁은 폭의 나머지 지표"]
+expect = "red"
+expect_output = ["to be 'true'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationSummary.tsx"
+old = '''            setOpen((current) => !current);'''
+new = '''            setOpen(false);'''
+
+[[mutation]]
+name = "최소 점수로 거른 뒤의 참고 줄을 그리지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "거른 뒤의 참고 줄이 있다"]
+expect = "red"
+expect_output = ["Unable to find an accessible element with the role \"row\""]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationResults.ts"
+old = '''export const STAGES = ["vector", "keyword", "fused", "rerank", "min_score"] as const;'''
+new = '''export const STAGES = ["vector", "keyword", "fused", "rerank", "min_score"].slice(0, 4) as Stage[];'''

@@ -20,6 +20,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.records import NOW, make_index_version, make_knowledge_base, seed_source_and_group
 from tests.support.docx_files import docx_bytes
+from tests.support.search_copy import UnreachedSearchCopy
 from tests.support.tei_stub import TeiStub
 
 from rag_engine.adapters.blob_store import LocalBlobStore
@@ -28,6 +29,7 @@ from rag_engine.adapters.connectors.registry import EntryPointConnectorRegistry
 from rag_engine.adapters.kiwi import tokenize_keywords
 from rag_engine.adapters.parsers.registry import ParserRegistry, discover_parser_specs
 from rag_engine.adapters.parsers.runner import SubprocessParseRunner
+from rag_engine.adapters.postgres.copy_locks import PostgresCopyLocks
 from rag_engine.adapters.postgres.index_maintenance import PostgresIndexMaintenance
 from rag_engine.adapters.postgres.search_timing_store import PostgresSearchTimingStore
 from rag_engine.adapters.postgres.unit_of_work import PostgresUnitOfWork
@@ -51,7 +53,7 @@ from rag_engine.domain.entities import (
 )
 from rag_engine.domain.identifiers import new_id
 from rag_engine.domain.parsing import ParseRunner
-from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, UnitOfWork
+from rag_engine.domain.ports import ConnectorRegistry, EmbedderFor, SearchCopy, UnitOfWork
 from rag_engine.worker.schedule_loop import ScheduleDeps
 
 DIMENSIONS = 16
@@ -86,6 +88,9 @@ class Pipeline:
     knowledge_base: KnowledgeBase
     version: IndexVersion
     clock: list[datetime] = field(default_factory=lambda: [NOW])
+    # 색인 작업이 쓰는 검색 사본. 사본의 줄이 없는 세계에서는 Qdrant를 부르지 않는다. 사본을
+    # 보는 시험은 `copy_world`가 진짜 Qdrant의 것으로 바꿔 끼운다.
+    search_copy: SearchCopy = field(default_factory=UnreachedSearchCopy)
 
     def deps(
         self,
@@ -121,6 +126,8 @@ class Pipeline:
             tokenize_keywords=tokenize_keywords,
             now=lambda: self.clock[0],
             maintenance=PostgresIndexMaintenance(self.engine),
+            search_copy=self.search_copy,
+            copy_locks=PostgresCopyLocks(self.engine),
             evaluation=evaluation,
         )
 
@@ -130,6 +137,7 @@ class Pipeline:
             unit_of_work or self.unit_of_work,
             CronsimScheduleCalculator(ZoneInfo("Asia/Seoul")),
             lambda: self.clock[0],
+            reranker_installed=False,
         )
 
     async def ingest(
@@ -229,9 +237,12 @@ class Pipeline:
         """작업 하나를 꺼낸다. `later`초 뒤의 시각에서 꺼내면 작업 담당 기록이 만료된 작업도
         꺼낸다.
 
-        꺼내기는 `FOR UPDATE SKIP LOCKED`라서, 처리 중인 작업의 작업 담당 기록 연장 트랜잭션이 그
-        행을 잠근 순간에 부르면 행을 건너뛰어 아무것도 꺼내지 못한다. 그 순간은 짧으므로 기한 안에서
-        다시 시도한다. 꺼낼 작업이 정말 없으면 기한이 지나 실패한다."""
+        꺼내기는 `FOR UPDATE SKIP LOCKED`라서, 처리 중인 작업의 작업 단위(작업 담당 기록 연장,
+        결과를 저장하며 부르는 `hold_attempt`)가 그 행을 잠근 순간에 부르면 그 행을 건너뛴다.
+        꺼낼 다른 작업이 없으면 아무것도 꺼내지 못하는데, 그 순간은 짧으므로 기한 안에서 다시
+        시도하고, 꺼낼 작업이 정말 없으면 기한이 지나 실패한다.
+        꺼낼 다른 작업이 있으면 다시 시도하지 않고 그 작업을 낸다. 그래서 다른 작업이 남은 채 정해
+        둔 작업을 넘겨받으려는 시험은 나온 작업의 ID를 봐야 한다."""
         when = self.clock[0] + timedelta(seconds=later)
         deadline = time.monotonic() + CLAIM_RETRY_SECONDS
         while True:
@@ -252,7 +263,6 @@ class Pipeline:
         )
         async with self.unit_of_work.begin() as transaction:
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
         return version
 
     async def keep_pending(self, version: IndexVersion) -> None:
@@ -297,7 +307,6 @@ class Pipeline:
             for group in groups:
                 await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
             await transaction.catalog.add_index_version(version)
-            await transaction.index.create_version_index(version)
             await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
         return knowledge_base, version
 
@@ -344,7 +353,6 @@ async def build_pipeline(engine: AsyncEngine, data_dir: Path) -> Pipeline:
         await transaction.catalog.add_knowledge_base(knowledge_base)
         await transaction.catalog.add_group_to_knowledge_base(knowledge_base.id, group.id)
         await transaction.catalog.add_index_version(version)
-        await transaction.index.create_version_index(version)
         await transaction.catalog.switch_current_version(knowledge_base.id, version.id)
     stub = TeiStub(dimensions=DIMENSIONS)
     return Pipeline(

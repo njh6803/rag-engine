@@ -26,17 +26,25 @@ const MESSAGES: Readonly<Record<string, string>> = {
   evaluation_set_not_found: "평가 세트를 찾을 수 없습니다.",
   evaluation_set_name_taken: "같은 이름의 평가 세트가 이미 있습니다.",
   evaluation_query_not_found: "평가 세트에서 질의를 찾을 수 없습니다.",
+  evaluation_candidate_not_found: "빠진 정답 후보를 찾을 수 없습니다. 목록을 다시 확인하세요.",
+  evaluation_query_changed:
+    "평가 세트가 그사이 바뀌어 이 질의를 찾지 못했습니다. 평가 세트에서 직접 추가하세요.",
+  too_many_evidence:
+    "질의 하나의 기대 근거는 20개까지입니다. 평가 세트에서 이 질의의 기대 근거를 줄인 뒤 추가하세요.",
   evaluation_run_not_found: "평가 실행을 찾을 수 없습니다.",
   // 평가를 시작하는 요청의 거절과 삭제의 거절(eval-screen 09).
   evaluation_set_empty: "평가 세트에 질의가 없어 평가를 시작할 수 없습니다. 질의를 먼저 넣으세요.",
   knowledge_base_not_indexed:
     "색인된 버전이 없는 지식베이스라 평가를 시작할 수 없습니다. 색인이 끝난 뒤에 하세요.",
   evaluation_in_progress:
-    "대기 중이거나 도는 평가가 있어 삭제할 수 없습니다. 평가를 취소하거나 끝난 뒤에 삭제하세요.",
+    "대기 중이거나 도는 평가나 판정이 있어 삭제할 수 없습니다. 취소하거나 끝난 뒤에 삭제하세요.",
   evaluation_not_completed:
     "평가가 끝까지 돌지 않아 질의의 결과가 없습니다. 평가가 끝난 뒤에 다시 여세요.",
   evaluation_not_running:
     "이미 끝났거나 취소한 평가라 취소할 수 없습니다. 목록을 새로 고쳐 보세요.",
+  evaluation_schedule_not_found: "그 평가 일정이 이미 없습니다. 목록을 새로 고쳐 보세요.",
+  evaluation_schedule_exists:
+    "이 평가 세트와 지식베이스에는 일정이 이미 있습니다. 있는 일정을 고치세요.",
   too_many_queries: "평가 세트의 질의 수가 상한을 넘어 추가할 수 없습니다.",
   // 새로 적은 기대 근거가 지금 문서와 맞지 않아 질의를 저장하지 않은 거절(eval-screen 05). 어느 기대 근거인지는 응답 본문의 다른
   // 칸(`evidence_index`)에 실린다.
@@ -126,6 +134,8 @@ const MESSAGES: Readonly<Record<string, string>> = {
     "평가하는 동안 색인 버전이 바뀌어 평가를 멈췄습니다. 평가를 다시 시작하세요.",
   reranker_unavailable: "리랭커 서버에 닿지 못했습니다. 서버가 돌고 있는지 확인하세요.",
   reranker_rejected: "리랭커 서버가 요청을 거절했습니다. 리랭커 설정을 확인하세요.",
+  search_copy_unavailable:
+    "검색에 쓰는 Qdrant를 쓸 수 없었습니다. Qdrant가 돌고 있는지 확인한 뒤 다시 하세요.",
   evaluation_cancelled: "취소하거나 삭제한 평가라 작업을 닫았습니다.",
   evaluation_settings_changed:
     "평가하는 동안 리랭커 설정이나 검색 후보 수가 바뀌어 평가를 멈췄습니다. 평가를 다시 시작하세요.",
@@ -151,7 +161,14 @@ const MESSAGES: Readonly<Record<string, string>> = {
   source_path_rejected: "원천이 허용하지 않는 경로라 읽지 않았습니다.",
   connector_unavailable: "원천에 연결하지 못했습니다. 연결 설정과 원천의 상태를 확인하세요.",
   connector_error: "원천을 읽는 중에 오류가 났습니다.",
-  // 검색 평가의 판정기. 평가 도구만 쓰고 화면의 응답에는 나가지 않는다.
+  // LLM 관련성 판정(eval-screen 23). 앞의 둘은 걸 때의 거절이자 판정 작업이 닫는 까닭이고, 판정 서버의 둘은 판정 작업이
+  // 실패한 까닭이다.
+  llm_export_not_allowed:
+    "이 지식베이스는 LLM으로 내보내기를 허용하지 않습니다. 지식베이스 설정에서 허용한 뒤 다시 하세요.",
+  judge_not_configured: "판정할 LLM이 설정되어 있지 않습니다. 서버와 작업자의 설정을 확인하세요.",
+  judgment_in_progress: "이 평가의 판정이 이미 대기 중이거나 돌고 있습니다.",
+  judgment_not_running:
+    "대기 중이거나 도는 판정이 아니라 취소할 수 없습니다. 화면을 새로 고쳐 보세요.",
   judge_unavailable: "판정 서버에 닿지 못했습니다.",
   judge_rejected: "판정 서버가 요청을 받아 주지 않았습니다.",
 };

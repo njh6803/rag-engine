@@ -1,11 +1,13 @@
 // 평가 세트 탭의 본문(eval-screen 명세 "화면", 그려 둔 보드 eval-sets, eval-empty). 세트가 있으면 표와 "50건 더 보기", 없으면
-// 안내와 생성 단추다. 아직 읽은 값이 없으면(`sets` 가 null) 읽는 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면
+// 안내와 CSV 올리기, 직접 입력, 양식 내려받기다. 아직 읽은 값이 없으면(`sets` 가 null) 읽는 중이거나(`reading`) 읽지 못한 채다. 읽지 못한 알림은 화면
 // (pages)이 그린다. 서버 요청은 모르고 처리기로 받는다.
 
 import { Button, Icon, Progress } from "@rag-engine/ui";
 import Link from "next/link";
-import type { EvaluationSetRow } from "../../api/evaluations";
+import { exportPath, type EvaluationSetRow } from "../../api/evaluations";
+import { exportFileName, TEMPLATE_FILE_NAME, templateHref } from "../../format/evaluationCsv";
 import { count, monthDayTime } from "../../format/time";
+import { startDownload } from "../molecules/DownloadLink";
 import { MoreRows } from "../molecules/MoreRows";
 import { ScrollRegion } from "../molecules/ScrollRegion";
 import { EvaluationMenu } from "./EvaluationMenu";
@@ -27,7 +29,12 @@ interface EvaluationSetsViewProps {
   readonly openMenuOf?: string | undefined;
   readonly onMore: () => void;
   readonly onCreate: () => void;
+  /** 새 세트를 CSV 로 올린다. */
+  readonly onUpload: () => void;
+  readonly onUploadAgain: (set: EvaluationSetRow) => void;
   readonly onDelete: (set: EvaluationSetRow) => void;
+  /** 그 세트를 골라 둔 평가 시작 창을 연다. */
+  readonly onStart: (set: EvaluationSetRow) => void;
 }
 
 export function EvaluationSetsView({
@@ -39,7 +46,10 @@ export function EvaluationSetsView({
   openMenuOf,
   onMore,
   onCreate,
+  onUpload,
+  onUploadAgain,
   onDelete,
+  onStart,
 }: EvaluationSetsViewProps) {
   if (sets === null) {
     return reading ? <Progress value={null} label="평가 세트를 읽는 중" /> : null;
@@ -52,9 +62,21 @@ export function EvaluationSetsView({
           평가 세트는 질의와, 그 질의가 찾아야 하는 문서를 모아 둔 것입니다. 자주 받는 질문 열
           건쯤으로 시작해도 검색이 나아졌는지 견줄 수 있습니다.
         </p>
-        <Button variant="primary" onClick={onCreate}>
-          화면에서 한 건씩 입력하기
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={onUpload}>
+            CSV 올리기
+          </Button>
+          <Button variant="secondary" onClick={onCreate}>
+            화면에서 한 건씩 입력하기
+          </Button>
+        </div>
+        <a
+          href={templateHref()}
+          download={TEMPLATE_FILE_NAME}
+          className="text-small text-accent hover:text-text"
+        >
+          CSV 양식 내려받기
+        </a>
       </div>
     );
   }
@@ -134,6 +156,24 @@ export function EvaluationSetsView({
                     label={`${set.name} 동작`}
                     initiallyOpen={set.name === openMenuOf}
                     items={[
+                      {
+                        label: "이 세트로 평가 시작",
+                        onSelect: () => {
+                          onStart(set);
+                        },
+                      },
+                      {
+                        label: "CSV로 내려받기",
+                        onSelect: () => {
+                          startDownload(exportPath(set.id), exportFileName(set.name));
+                        },
+                      },
+                      {
+                        label: "CSV 다시 올리기",
+                        onSelect: () => {
+                          onUploadAgain(set);
+                        },
+                      },
                       {
                         label: "평가 세트 삭제",
                         danger: true,

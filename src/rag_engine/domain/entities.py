@@ -15,7 +15,8 @@ from rag_engine.domain.errors import ErrorCode
 
 type JsonValue = None | bool | int | float | str | Sequence[JsonValue] | Mapping[str, JsonValue]
 
-# `vector` 열의 HNSW 색인이 받는 차원의 상한이다(명세 "데이터 모델과 스키마").
+# 벡터 차원의 상한이다. 속도를 1,024차원의 벡터로만 재 보았으므로 그보다 훨씬 큰 벡터를 막으려는
+# 것이다(qdrant-search 명세 "설정").
 MAX_EMBEDDING_DIMENSIONS: Final = 2000
 
 # 인증 토큰 이름의 글자 수 상한. 관리 API와 `create-reader-token`이 같이 쓴다.
@@ -173,13 +174,30 @@ class OverallStatus(StrEnum):
     DELETED = "deleted"
 
 
+class CopyWaiting(StrEnum):
+    """문서의 색인 버전 하나가 검색 사본에 반영되기를 기다리는 까닭. `queued`는 까닭이 적히지 않은
+    것이고, '값이 잘못됨'은 그 밖의 거절(`rejected`)에 든다(qdrant-search 명세 "문서의 상태와 한
+    줄")."""
+
+    QUEUED = "queued"
+    UNREACHABLE = "unreachable"
+    BAD_KEY = "bad_key"
+    NO_SPACE = "no_space"
+    REJECTED = "rejected"
+
+
 class DocumentNotice(StrEnum):
     """문서 목록과 문서 화면이 상태 아래에 적는 한 줄의 갈래(명세 "문서의 상태와 한 줄"). 글은
     화면이 정한다. `not_searchable`은 실패한 문서가 든 지식베이스 가운데 조각이 없는 곳이 있거나 든
     지식베이스가 없는 것이고, `old_settings`는 옛 설정의 조각으로 검색되는 것이며,
     `still_searchable`은 실패했지만 검색은 그대로 되는 것이다. 모델이 바뀐 지식베이스에 기대서는
-    뒤의 둘을 말하지 않는다. 한 줄이 없는 문서는 값이 없다."""
+    뒤의 둘을 말하지 않는다. `waiting_*`는 '수집 중'인 문서가 검색 사본에 반영되기를 기다리는
+    까닭이고 다른 갈래보다 앞이다. `waiting_refused`는 검색 저장소가 거절한 것(키가 다름, 그 밖의
+    거절)이다. 한 줄이 없는 문서는 값이 없다."""
 
+    WAITING_UNREACHABLE = "waiting_unreachable"
+    WAITING_NO_SPACE = "waiting_no_space"
+    WAITING_REFUSED = "waiting_refused"
     OLD_SETTINGS = "old_settings"
     STILL_SEARCHABLE = "still_searchable"
     NOT_SEARCHABLE = "not_searchable"
@@ -779,7 +797,6 @@ class SearchQuery:
 
     knowledge_base_id: UUID
     index_version_id: UUID
-    dimensions: int
     vector: tuple[float, ...]
     keywords: tuple[str, ...]
     candidates: int
@@ -815,18 +832,70 @@ class SearchHit:
 
 
 @dataclass(frozen=True, slots=True)
-class SearchCandidates:
-    """후보 모으기의 결과. `is_current`는 같은 문장에서 읽은 "질의한 버전이 아직 현재 버전인가"이다.
-    아니면 그사이 버전이 전환된 것이라 호출한 쪽이 결과를 버린다."""
+class ChunkCheck:
+    """검색 저장소에서 받은 조각을 조각 표에서 확인하는 물음(qdrant-search 명세 "검색 한 번의
+    차례"). `filter`는 검색이 고른 그룹과 갱신일 기간이다. 지식베이스에 지금 든 그룹인지는
+    `filter`와 상관없이 늘 본다."""
+
+    knowledge_base_id: UUID
+    index_version_id: UUID
+    chunk_ids: tuple[UUID, ...]
+    filter: SearchFilter = SearchFilter()
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedChunk:
+    """확인을 지난 조각. `SearchHit`에서 점수를 뺀 칸에 문서 안의 순번을 더한 것이다. 점수는 확인을
+    지난 조각끼리 순위를 매긴 뒤에야 정해지므로 `scored`로 붙인다."""
+
+    chunk_id: UUID
+    document_id: UUID
+    source: str
+    key: str
+    title: str
+    text: str
+    location: ChunkLocation
+    updated_at: datetime
+    effective_date: date | None
+    access_groups: tuple[str, ...]
+    metadata: Mapping[str, JsonValue]
+    group_id: UUID
+    group: str
+    ordinal: int
+
+    def scored(self, rrf_score: float) -> SearchHit:
+        return SearchHit(
+            chunk_id=self.chunk_id,
+            document_id=self.document_id,
+            source=self.source,
+            key=self.key,
+            title=self.title,
+            text=self.text,
+            location=self.location,
+            updated_at=self.updated_at,
+            effective_date=self.effective_date,
+            access_groups=self.access_groups,
+            metadata=self.metadata,
+            group_id=self.group_id,
+            group=self.group,
+            rrf_score=rrf_score,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmedChunks:
+    """확인의 결과. `is_current`는 같은 문장에서 읽은 "확인한 버전이 아직 현재 버전인가"이고, 확인을
+    지난 조각이 하나도 없어도 읽는다. `chunks`의 차례는 정하지 않는다."""
 
     is_current: bool
-    hits: tuple[SearchHit, ...]
+    chunks: tuple[ConfirmedChunk, ...]
 
 
 class CandidateScan(StrEnum):
-    """진단용 검색이 벡터 후보를 뽑는 계획(명세 "진단용 검색과 단계"). `INDEX`는 실제 검색과 같은
-    버전의 HNSW 색인 계획이다. `EXACT`는 그 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다.
-    HNSW 색인은 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다."""
+    """벡터 후보를 뽑는 방법(명세 "진단용 검색과 단계", qdrant-search "평가"). `INDEX`는 실제 검색과
+    같은 색인 탐색이고, `EXACT`는 색인을 쓰지 않아 모든 조각과의 거리로 정확히 뽑는다. 색인 탐색은
+    색인을 지을 때마다 다른 후보를 낼 수 있어 평가는 `EXACT`로 단계의 순위를 낸다. Qdrant의 탐색
+    방법이다."""
 
     INDEX = "index"
     EXACT = "exact"
@@ -838,7 +907,7 @@ class DiagnosedHit:
     안에서 조각의 순번이고, `vector_rank`와 `keyword_rank`는 그 쪽 후보에 들지 못했으면 `None`이다.
     `fused_rank`는 합집합 안에서 RRF 점수 순으로 매긴 1부터의 순위다. 합친 점수는 `hit.rrf_score`다.
     `vector_score`는 질의 벡터와의 코사인 유사도(1에서 코사인 거리를 뺀 값)이고 `keyword_score`는
-    키워드 순위를 매긴 `ts_rank_cd` 값이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
+    키워드 순위를 매긴 값(BM25의 합)이며, 그 쪽 후보에 들지 못했으면 `None`이다."""
 
     hit: SearchHit
     ordinal: int
@@ -851,24 +920,31 @@ class DiagnosedHit:
 
 @dataclass(frozen=True, slots=True)
 class SearchDiagnosis:
-    """진단용 검색의 결과. `hits`는 벡터 후보와 키워드 후보의 합집합 전부(많아야 후보 수의 두
-    배)를 `fused_rank` 순으로 담는다. `fused_rank`가 후보 수 이하인 줄이 `search_candidates`의
-    후보와 같다. `is_current`의 뜻은 `SearchCandidates`와 같다."""
+    """후보를 순위와 함께 낸 결과. 검색 사본을 쓰는 검색(`app/find_candidates.py`)이 낸다. `hits`는
+    벡터 후보와 키워드 후보의 합집합 전부(많아야 후보 수의 두 배)를 `fused_rank` 순으로 담는다.
+    `fused_rank`가 후보 수 이하인 줄이 검색의 후보다. `is_current`는 확인하는 문장에서 읽은 "질의한
+    버전이 아직 현재 버전인가"이고, 아니면 그사이 버전이 전환된 것이라 부른 쪽이 결과를 버린다.
+    `qdrant_ms`는 검색 사본을 쓰는 검색이 Qdrant에 후보를 물은 시간의 합(ms)이고, 묻지 않았으면
+    `None`이다. 후보가 같은지 견줄 때는 보지 않는다."""
 
     is_current: bool
     hits: tuple[DiagnosedHit, ...]
+    qdrant_ms: float | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class SearchTiming:
     """검색 한 번에 걸린 시간(ms)과 그 시각. 질의의 내용과 결과, 요청자, 지식베이스의 이름은 담지
-    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표")."""
+    않는다. 리랭커를 쓰지 않은 검색은 `rerank_ms`가 비어 있다(명세 "검색에 걸린 시간의 표").
+    `qdrant_ms`는 Qdrant에 후보를 물은 시간의 합이고, 묻지 않은 검색과 이 칸이 생기기 전의 행은
+    비어 있다."""
 
     searched_at: datetime
     total_ms: float
     embedding_ms: float
     sql_ms: float
     rerank_ms: float | None
+    qdrant_ms: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

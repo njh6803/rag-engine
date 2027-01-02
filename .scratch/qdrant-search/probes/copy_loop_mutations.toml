@@ -1,0 +1,206 @@
+# qdrant-search 티켓 11의 시험이 무엇을 재는지 보는 변이 표. 반영 반복과 채우기, 사본 잠금의 시험은 대부분
+# 구현과 함께 썼고 구현 전의 빨강을 따로 보지 않았으므로, 주요 조건을 잡는지는 이 표로 본다. 조건 모두를
+# 변이로 보지는 않는다(표시의 번호를 조각보다 먼저 읽는 차례, 남은 표시를 고칠 때 잠긴 표시를 건너뛰는 것은 뺐다).
+# `PYTHONUTF8=1 uv run python tools/mutate.py <이 파일>`(시험 PostgreSQL과 Qdrant가 필요하다).
+
+[[mutation]]
+name = "표시를 지울 때 사본의 상태 줄을 잠그지 않는다"
+tests = ["tests/app/test_copy_overlaps.py"]
+expect = "red"
+expect_output = ["E       assert False"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
+        if await self._lock_search_copy(mark.index_version_id) != mark.copy_id:
+            return False
+'''
+new = '''
+    async def delete_mark(self, mark: CopyMark, written: Collection[tuple[UUID, datetime]]) -> bool:
+'''
+
+[[mutation]]
+name = "읽은 뒤에 번호가 바뀐 표시도 지운다"
+tests = ["tests/app/test_copy_reflect.py"]
+expect = "red"
+expect_output = ["') in {}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    " AND m.number = :number"
+'''
+new = '''
+    " AND (m.number = :number OR true)"
+'''
+
+[[mutation]]
+name = "다른 작업자가 사본 잠금을 쥐고 있어도 반영한다"
+tests = ["tests/app/test_copy_filling.py", "tests/app/test_copy_reflect.py", "tests/app/test_copy_overlaps.py"]
+expect = "red"
+expect_output = ["Right contains 1 more item:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+        if not held:
+            return CopyReport()
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "풀지 못한 잠금의 연결을 되돌려 쓴다"
+tests = ["tests/adapters/test_copy_locks.py"]
+expect = "red"
+expect_output = ["asyncio.exceptions.CancelledError"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/copy_locks.py"
+old = '''
+        if not released:
+            await connection.invalidate()
+'''
+new = '''
+        if not released:
+            pass
+'''
+
+[[mutation]]
+name = "값이 거절된 문서의 조각을 사본에 남긴다"
+tests = ["tests/app/test_copy_reflect.py"]
+expect = "red"
+expect_output = ["Left contains 200 more items:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+        await deps.search_copy.delete_other_chunks(mark.copy_id, mark.document_id, keep)
+'''
+new = '''
+        await deps.search_copy.list_collections()
+'''
+
+[[mutation]]
+name = "지우기만 성공해도 자리 없음을 지운다"
+tests = ["tests/app/test_copy_reflect.py"]
+expect = "red"
+expect_output = ["): 'no_space'}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+    if SentRequest.UPSERT in report.sent:
+        reasons.add(CopyFailureReason.NO_SPACE)
+'''
+new = '''
+    reasons.add(CopyFailureReason.NO_SPACE)
+'''
+
+[[mutation]]
+name = "채우기를 시작할 때 버전이 살아 있는지 다시 보지 않는다"
+tests = ["tests/app/test_copy_overlaps.py"]
+expect = "red"
+expect_output = ["Left contains one more item: FillStarted("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/fill_copies.py"
+old = '''
+        if version is None or version.status is IndexVersionStatus.RETIRED:
+            return CopyReport()
+        copy_id = new_id()
+'''
+new = '''
+        if version is None:
+            return CopyReport()
+        copy_id = new_id()
+'''
+
+[[mutation.edit]]
+file = "src/rag_engine/app/fill_copies.py"
+old = '''
+        await transaction.catalog.lock_knowledge_bases(knowledge_base_ids, LockMode.UPDATE)
+        await transaction.catalog.lock_live_index_versions(knowledge_base_ids)
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "넣은 값이 조각 표와 달라도 번호가 같으면 표시를 지운다"
+tests = ["tests/app/test_copy_reflect.py"]
+expect = "red"
+expect_output = ["') in {}"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    " WHERE w.group_id = c.group_id AND w.updated_at = c.updated_at))"
+'''
+new = '''
+    " WHERE w.group_id = c.group_id AND w.updated_at = c.updated_at) AND false)"
+'''
+
+[[mutation]]
+name = "버전이 물러날 때 사본의 상태 줄을 잠그지 않는다"
+tests = ["tests/app/test_copy_overlaps.py"]
+expect = "red"
+expect_output = ["DID NOT RAISE"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/catalog.py"
+old = '''
+            return
+        await self._lock_search_copies(version_ids)
+'''
+new = '''
+            return
+'''
+
+[[mutation]]
+name = "만든 컬렉션에도 늦게 온 만들기 실패를 적는다"
+tests = ["tests/app/test_copy_filling.py"]
+expect = "red"
+expect_output = ["assert 'bad_key' is None"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+                copies.c.collection_created_at.is_(None),
+'''
+new = '''
+'''
+
+[[mutation]]
+name = "그 문서만의 거절을 다른 문서에서 만난 까닭으로 덮는다"
+tests = ["tests/app/test_copy_reflect.py"]
+expect = "red"
+expect_output = ["Differing items:"]
+
+[[mutation.edit]]
+file = "src/rag_engine/adapters/postgres/vector_index.py"
+old = '''
+    " AND failure_code <> ALL(CAST(:own_reasons AS text[])))"
+'''
+new = '''
+    " AND (failure_code <> ALL(CAST(:own_reasons AS text[])) OR true))"
+'''
+
+[[mutation]]
+name = "지우기의 404를 사본을 잃은 것으로 보지 않는다"
+tests = ["tests/app/test_copy_filling.py"]
+expect = "red"
+expect_output = ["!= UUID("]
+
+[[mutation.edit]]
+file = "src/rag_engine/app/reflect_marks.py"
+old = '''
+    except SearchCopyError as error:
+        return await record_failure(deps, mark, error.reason, sent=sent)
+    written = {(chunk.group_id, chunk.updated_at) for chunk in chunks}
+'''
+new = '''
+    except SearchCopyError as error:
+        return await _write_failure(deps, mark, error.reason)
+    written = {(chunk.group_id, chunk.updated_at) for chunk in chunks}
+'''

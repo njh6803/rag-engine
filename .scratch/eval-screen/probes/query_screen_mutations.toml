@@ -1,0 +1,233 @@
+# eval-screen 15(놓친 질의 하나를 열어 대신 무엇이 올라왔는지 읽는다)의 변이. 화면 시험과 글 짓는 함수의 시험은 구현 전의 빨강이
+# 모듈 없음이라, 지키는 동작을 골라 겨눈다.
+# 실행: PYTHONUTF8=1 uv run python tools/mutate.py .scratch/eval-screen/probes/query_screen_mutations.toml
+
+[runner.vitest]
+command = ["pnpm", "exec", "vitest", "run", "--project", "admin-pages"]
+cwd = "web"
+judge = "vitest"
+
+[runner.unit]
+command = ["pnpm", "exec", "vitest", "run"]
+cwd = "web"
+judge = "vitest"
+
+[[mutation]]
+name = "10위 밖의 순위도 위쪽 10개로 친다"
+runner = "unit"
+tests = ["apps/admin/format/evaluationQueryResult.test.ts", "-t", "위쪽 10개를 순위의 차례로"]
+expect = "red"
+expect_output = ["to deeply equal"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationQueryResult.ts"
+old = '''  return rank === undefined || rank > TOP ? null : rank;'''
+new = '''  return rank === undefined ? null : rank;'''
+
+[[mutation]]
+name = "합칠 때 밀림의 문장이 리랭크를 재지 않아도 같다"
+runner = "unit"
+tests = ["apps/admin/format/evaluationQueryResult.test.ts", "-t", "놓친 질의 lost_in_fusion"]
+expect = "red"
+expect_output = ["expected '기대 근거가 든 조각의 합친 순위가 낮아 리랭커에 들지 못했습니다.' to be"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationQueryResult.ts"
+old = '''      return rerank
+        ? "기대 근거가 든 조각의 합친 순위가 낮아 리랭커에 들지 못했습니다."
+        : "기대 근거가 든 조각의 합친 순위가 10위 밖이었습니다.";'''
+new = '''      return "기대 근거가 든 조각의 합친 순위가 낮아 리랭커에 들지 못했습니다.";'''
+
+[[mutation]]
+name = "맞는 조각이 없는 질의도 10위 밖이라고 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "맞는 조각이 색인에 없으면"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 맞는 조각 없음"]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationQueryResult.ts"
+old = '''  return query.miss_cause === "no_matching_chunk";'''
+new = '''  return query.miss_cause === null;'''
+
+[[mutation]]
+name = "없는 문서의 이름도 링크다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "문서가 지금 있을 때만"]
+expect = "red"
+expect_output = ["to be null"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryParts.tsx"
+old = '''  return hit.document_id === null ? ('''
+new = '''  return hit.document_id === "없음" ? ('''
+
+[[mutation]]
+name = "비운 글의 자리에 아무것도 적지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "완전히 지워진 문서의 줄은"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 문서가 완전히 삭제되어 조각의 글이 없습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryParts.tsx"
+old = '''    <p className={`m-0 ${size} text-text-muted`}>{GONE_TEXT}</p>'''
+new = '''    <p className={`m-0 ${size} text-text-muted`}>{""}</p>'''
+
+[[mutation]]
+name = "저장된 조각이 없어도 빈 표를 그린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "저장된 조각이 하나도 없으면"]
+expect = "red"
+expect_output = ["Unable to find an element with the text: 저장된 조각이 없습니다"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryView.tsx"
+old = '''  if (query.hits.length === 0) {'''
+new = '''  if (query.hits.length < 0) {'''
+
+[[mutation]]
+name = "고른 보기를 저장하지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "브라우저에 값 하나로 두고"]
+expect = "red"
+expect_output = ["to have a length of 1"]
+
+[[mutation.edit]]
+file = "web/apps/admin/hooks/useQueryView.ts"
+old = '''      localStorage.setItem(KEY, next);'''
+new = '''      void next;'''
+
+[[mutation]]
+name = "좁은 화면에서도 목록 옆을 그대로 그린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "폭 375로 열면 단계별로 보인다"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunQueryPage.tsx"
+old = '''  const view = chosen === "side" && !wide ? "stage" : chosen;'''
+new = '''  const view = chosen;'''
+
+[[mutation]]
+name = "다음 질의가 거르기를 버린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "거르기를 그대로 두고 옮겨 간다"]
+expect = "red"
+expect_output = ["to be '/evaluations/runs/"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunQueryPage.tsx"
+old = '''    return found === undefined ? null : runQueryAddress(runId, found.id, address);'''
+new = '''    return found === undefined
+      ? null
+      : runQueryAddress(runId, found.id, { tab: address.tab, filter: NO_RUN_FILTER });'''
+
+[[mutation]]
+name = "주소에 탭이 없는 놓친 질의를 모든 질의의 목록으로 본다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "주소에 탭이 없으면"]
+expect = "red"
+expect_output = ["Unable to find"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/pages/EvaluationRunQueryPage.tsx"
+old = '''  return { tab: query.outcome === "missed" ? "miss" : "all", filter: NO_RUN_FILTER };'''
+new = '''  return { tab: "all", filter: NO_RUN_FILTER };'''
+
+[[mutation]]
+name = "놓친 질의 목록의 링크가 어느 목록인지 싣지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationResultPage.test.tsx", "-t", "그 질의의 화면으로 간다"]
+expect = "red"
+expect_output = ["to be '/evaluations/runs/"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationRunQueries.tsx"
+old = '''                        href={runQueryAddress(run.id, query.id, { tab: "miss", filter })}'''
+new = '''                        href={runQueryAddress(run.id, query.id, { tab: "summary", filter })}'''
+
+[[mutation]]
+name = "조각별 보기가 모든 줄의 글을 펼쳐 둔다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "줄을 누르면 그때 검색한 글이 펼쳐진다"]
+expect = "red"
+expect_output = ["not to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryPieces.tsx"
+old = '''  const open = [...rows.filter(isEvidenceHit), ...(other === undefined ? [] : [other])];'''
+new = '''  const open = [...rows, ...(other === undefined ? [] : [other])];'''
+
+[[mutation]]
+name = "위쪽 10개 밖의 기대 근거 조각을 따로 보이지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "목록 옆 판은 위쪽 10개에 없는"]
+expect = "red"
+expect_output = ["Unable to find role="]
+
+[[mutation.edit]]
+file = "web/apps/admin/format/evaluationQueryResult.ts"
+old = '''    stages.every((stage) => rankIn(hit, stage) === null),'''
+new = '''    stages.every(() => false),'''
+
+[[mutation]]
+name = "좁은 조각별 보기가 둘째 카드도 펼친다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "조각마다의 순위를 카드로 보인다"]
+expect = "red"
+expect_output = ["not to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryPieces.tsx"
+old = '''  const pieces = usePieces(hits, order, false);'''
+new = '''  const pieces = usePieces(hits, order, true);'''
+
+[[mutation]]
+name = "목록 옆의 판이 순위를 접지 않는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "접어 둔 순위를 단추로 펼친다"]
+expect = "red"
+expect_output = ["not to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQuerySide.tsx"
+old = '''index < 2 ||'''
+new = '''index < 10 ||'''
+
+[[mutation]]
+name = "10위 밖의 기대 근거 줄에 실제 순위를 적는다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "모두 10위 밖으로 보인다"]
+expect = "red"
+expect_output = ["to contain '10위 밖'"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryStages.tsx"
+old = '''      {rankText(rankIn(hit, stage))}'''
+new = '''      {rankText(hit.stages[stage]?.rank ?? null)}'''
+
+[[mutation]]
+name = "펼친 글을 누르면 접힌다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "펼친 글을 누르거나 선택해도"]
+expect = "red"
+expect_output = ["to contain"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryPieces.tsx"
+old = '''event.target.closest("a, button, p") === null'''
+new = '''event.target.closest("a, button") === null'''
+
+[[mutation]]
+name = "넓은 단계별이 다른 기대 근거 조각을 빠뜨린다"
+runner = "vitest"
+tests = ["apps/admin/components/pages/EvaluationRunQueryPage.test.tsx", "-t", "다른 기대 근거 조각의 글도 함께 보인다"]
+expect = "red"
+expect_output = ["to have a length of 2"]
+
+[[mutation.edit]]
+file = "web/apps/admin/components/organisms/EvaluationQueryStages.tsx"
+old = '''  const beyond = evidenceBeyondTop(hits, rerank).filter((hit) => hit !== evidence);'''
+new = '''  const beyond = evidenceBeyondTop(hits, rerank).filter(() => false);'''
